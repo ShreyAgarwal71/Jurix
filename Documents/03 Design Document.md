@@ -1,10 +1,16 @@
 # 03 Design Document Group 8 • Jurix
 
+# Team Members
+
+Shrey Agarwal, Khue Pham, Noah Pien, Rachel Rafik
+
 # Purpose
 
-Jurix is a web application that helps people without legal training understand their rights in everyday situations: a housing dispute, a workplace issue, or a contract or Terms of Service they have been asked to sign. Professional tools such as Westlaw and LexisNexis are priced and designed for attorneys, and consumer Terms-of-Service summarizers only look at the one document in front of them. Jurix brings three things together in one citation-grounded tool: jurisdiction-scoped search of case law and statutes with plain-language explanations; clause-by-clause analysis of uploaded contracts, with risky clauses flagged and linked to relevant law; and "matters" that let users save, organize, and export their research.
+Jurix is a web app that helps people without legal training understand their rights in everyday situations: a housing dispute, a workplace issue, a contract or Terms of Service they've been asked to sign. Professional tools like Westlaw and LexisNexis are priced and built for attorneys, and the consumer Terms-of-Service summarizers that exist only look at the one document in front of them.
 
-Every explanation is tied to a real source the user can open and check, and Jurix never recommends a legal course of action. It is a research and explanation tool, not a lawyer. The 50 user stories and 20 non-functional requirements (NFR-01 to NFR-20) are in the Product Backlog (Group 8), and this document cites them by ID.
+Jurix pulls three things into one citation-grounded tool: jurisdiction-scoped search of case law and statutes with plain-language explanations, clause-by-clause analysis of uploaded contracts that flags risky clauses and links them to the relevant law, and "matters" where users can save, organize, and export their research.
+
+Every explanation ties back to a real source the user can open and check, and Jurix never recommends a legal course of action. It's a research and explanation tool, not a lawyer. The 50 user stories and 20 non-functional requirements (NFR-01 to NFR-20) live in the Product Backlog (Group 8), and this document cites them by ID.
 
 # Design Outline
 
@@ -12,12 +18,12 @@ Every explanation is tied to a real source the user can open and check, and Juri
 
 - **Client-server, three tiers.** Many browser clients talk to one stateless REST server, which is the only component that touches the data stores, the AI model, and the law data. Keeping all of that behind one server means access checks, citation validation, and the disclaimer happen in exactly one place.
 - **Retrieval-augmented generation (RAG), not a bare AI model.** The server retrieves passages from the law database, hands only those to the model, requires a source ID on every sentence, and validates each citation before anything reaches the user (NFR-12).
-- **Split storage.** PostgreSQL holds small, structured metadata and relationships. A NoSQL document store holds long text (responses, uploaded documents, notes) so it does not bloat PostgreSQL. Each PostgreSQL row points to its text by ID.
-- **Separate, read-only law database.** Case law and statutes are ingested, embedded, and refreshed at least monthly (NFR-13), on a different lifecycle from user data.
+- **Split storage.** PostgreSQL holds small, structured metadata and relationships. A NoSQL document store holds long text (responses, uploaded documents, notes) so it doesn't bloat PostgreSQL. Each PostgreSQL row points to its text by ID.
+- **Separate, read-only law database.** The server ingests, embeds, and refreshes case law and statutes at least monthly (NFR-13), on a different lifecycle from user data.
 - **Background jobs for slow work.** Contract analysis, exports, the corpus refresh, and account deletion run in Celery workers backed by Redis, with up to 3 attempts before an error is shown (NFR-16).
 - **AI model behind an interface.** The server talks to Purdue GenAI through a single client class, so the provider can change without touching other code.
 - **Delegated authentication.** An auth provider handles sign-up, sessions, and OAuth. The server only verifies tokens.
-- **Compliance built into the server.** The disclaimer is injected into every API response and an advice-language check runs on every generated answer (NFR-14).
+- **Compliance built into the server.** The server injects the disclaimer into every API response and runs an advice-language check on every generated answer (NFR-14).
 
 ## Components
 
@@ -33,7 +39,11 @@ Every explanation is tied to a real source the user can open and check, and Juri
 
 ## Interactions between components
 
-The `client` and `server` talk over HTTPS using JSON, and the client attaches its login token to every call. The `server` checks that token with the auth provider, then reads or writes `PostgreSQL` for metadata and the `NoSQL` store for long text. For a research question the `server` searches the law database, sends the question and retrieved passages to `Purdue GenAI`, checks every citation in the reply against its source, and returns the answer with the disclaimer. Contract analysis works the same way except that the `server` hands the job to a background worker, which does the `model` and `law-database` calls and writes results back while the `client` polls for progress. Scheduled workers also refresh the `law database` from the government sources each month. Section 4.3 walks through each of these flows step by step.
+The `client` and `server` talk over HTTPS using JSON, and the client attaches its login token to every call. The `server` checks that token with the auth provider, then reads or writes `PostgreSQL` for metadata and the `NoSQL` store for long text. For a research question the `server` searches the law database, sends the question and retrieved passages to `Purdue GenAI`, checks every citation in the reply against its source, and returns the answer with the disclaimer. 
+
+Contract analysis works the same way except that the `server` hands the job to a background worker, which does the `model` and `law-database` calls and writes results back while the `client` polls for progress. Scheduled workers also refresh the `law database` from the government sources each month. 
+
+Section 4.3 walks through each of these flows step by step.
 
 ![UML Interactions between components (high level)](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/interactions_between_components_(high_level).png)
 
@@ -279,7 +289,12 @@ UML Interactions between components (high level)
 | **MatterStatus** *(enum)* | ACTIVE, ON_HOLD, RESOLVED. |
 | **ItemType** *(enum)* | QUERY, DOCUMENT, SOURCE, CLAUSE: what kind of thing a `MatterItem` points to. |
 
-**Interactions.** A `User` owns everything on this diagram except the enums: sessions, terms acceptances, problem reports, matters, and saved sources all hang off `User` with a one-to-many relationship. A `Matter` is the aggregation point; it contains `Note`s and `ActivityEvent`s (composition: they die with the matter) and groups `MatterItems` (which reference content living elsewhere, so removing one never deletes the original). `SavedSource` can independently point at a `LegalSource` and optionally be filed under a `Matter`. `Matter.exportCitations()` walks the matter's attached sources and calls `LegalSource.toBluebook()` on each.
+**Interactions.** 
+
+- User owns almost everything else on this diagram, except the enums. Sessions, terms acceptances, problem reports, matters, and saved sources are all one-to-many off User.
+- Matter is where things aggregate. It contains Notes and ActivityEvents directly, as composition, so they disappear when the matter does. It also groups MatterItems, but those just reference content living elsewhere, so deleting a MatterItem never deletes the original.
+- SavedSource is more independent: it can point at a LegalSource on its own, and optionally get filed under a Matter too.
+- For citations, Matter.exportCitations() walks the matter's attached sources and calls LegalSource.toBluebook() on each one.
 
 ### Research, Law Sources, and Uploaded Documents
 
@@ -305,7 +320,13 @@ UML Interactions between components (high level)
 | **AnswerStatus** *(enum)* | ANSWERED, NO_LAW_FOUND, BELOW_CITATION_THRESHOLD. |
 | **Comparison** | Holds two jurisdictions and the two `Answer`s generated for them side by side, with a method to lay them out as a table. |
 
-**Interactions.** A `ResearchQuery` produces at most one `Answer`, which in turn is composed of one-or-more `Citation`s, each pointing at a `LegalSource`. `LegalSource` is the abstract parent of `CaseOpinion` and `Statute`, and every source traces back to the `CorpusRun` that loaded it. A `Comparison` bundles exactly two `Answer`s from two different jurisdictions for the same underlying question. On the document side, an `UploadedDocument` is split into `Clause`s, each of which can point at up to three related `LegalSource`s. `Feedback` rates an `Answer`; `GlossaryTerm` and `LegalAidOrg` are standalone lookup tables consumed by services on page 3/4 rather than linked by relationship arrows on this page.
+**Interactions**
+
+- `ResearchQuery` produces at most one `Answer`, and that `Answer` is made up of one or more `Citations`, each pointing at a `LegalSource`.
+- `LegalSource` is the abstract parent of `CaseOpinion` and `Statute`, and every source traces back to the `CorpusRun` that loaded it.
+- `Comparison` bundles exactly two `Answers` from two different jurisdictions, answering the same underlying question.
+- On the document side, an `UploadedDocument` gets split into `Clauses`, and each `Clause` can point at up to three related `LegalSources`.
+- `Feedback` rates an `Answer`. `GlossaryTerm` and `LegalAidOrg` are just standalone lookup tables that services use directly. They're on page 3/4, not linked by arrows here.
 
 ### Request Path → Core Research Pipeline
 
@@ -324,7 +345,13 @@ UML Interactions between components (high level)
 | **PurdueGenAiClient** | The concrete implementation of `AiClient` that calls Purdue GenAI. |
 | **LawRepository** | Read-only access to the Law database for the request path; the only thing allowed to write to it is the ingest job on page 5. |
 
-**Interactions.** Every request passes through `AuthMiddleware`, gets routed by `ApiRouter` to `ResearchService`, and has `DisclaimerMiddleware` applied to the response on the way out. `ResearchService` is the hub, it calls `RagEngine` to retrieve and draft, `CitationValidator` to check the draft, and `UrgencyClassifier` to decide whether to show a legal-aid banner. `RagEngine` and `UrgencyClassifier` both depend on `AiClient` rather than on `PurdueGenAiClient` directly.  Swapping model providers means writing one new class that implements `AiClient.` `RagEngine` also depends on `LawRepository` to fetch candidate chunks.
+**Interactions**
+
+- Every request passes through `AuthMiddleware`, gets routed by `ApiRouter` to `ResearchService`, and picks up `DisclaimerMiddleware` on the response on the way back out.
+- ResearchService is the hub. It calls `RagEngine` to retrieve and draft, `CitationValidator` to check the draft, and`UrgencyClassifier` to decide whether to show a legal-aid banner.
+- `RagEngine` and `UrgencyClassifier` both depend on `AiClient`, not on `PurdueGenAiClient` directly, so swapping model providers just means writing one new class that implements `AiClient`.
+- `RagEngine` also depends on `LawRepository` to fetch candidate
+chunks.
 
 ### Request Path → Support Services
 
@@ -340,7 +367,11 @@ UML Interactions between components (high level)
 
 **Interactions.**
 
-All four services hang off `ApiRouter` the same way `ResearchService` does. Each is a separate, independently callable entry point, not a sub-step of the research pipeline. `GlossaryService` calls `AiClient` for definitions it hasn't cached yet. `HistoryService` doesn't duplicate query logic; a re-run goes back through `ResearchService` (defined in a different class diagram), which is why that class appears here only as a name-only stub. `SearchService` returns `SearchResult` rows rather than the underlying entities directly, so the search index doesn't need to know the internal shape of a matter, document, or note. `SupportService` is a thin, deliberately dumb service. It exists so that `Feedback` and `ProblemReport` have something that  creates them.
+- All four services hang off `ApiRouter` the same way `ResearchService` does. Each one is a separate, independently callable entry point rather than a step inside the research pipeline.
+- `GlossaryService` calls `AiClient` for definitions it hasn't cached yet.
+- `HistoryService` doesn't duplicate query logic. A re-run just goes back through `ResearchService` (defined in a different class diagram), so that class only appears here as a name-only stub.
+- `SearchService` returns `SearchResult` rows rather than the underlying entities directly, so the search index doesn't need to know the internal shape of a matter, document, or note.
+- `SupportService` is thin, deliberately dumb: it exists mainly to give `Feedback` and `ProblemReport` somewhere to be created.
 
 ### Documents, Matters, and Background Jobs
 
@@ -359,7 +390,12 @@ All four services hang off `ApiRouter` the same way `ResearchService` does. Each
 | **ContentStore** *(interface)* | The seam for long-text storage: `put`, `get`, `delete` by `ContentRef`. |
 | **NoSqlContentStore** | The concrete implementation of `ContentStore`.  |
 
-**Interactions.** `DocumentService` and `MatterService` are the two entry points on this page (called from `ApiRouter`, so it’s not redrawn here); both enqueue work onto `JobQueue` rather than doing slow work inline, and both read/write through `MetadataRepository`. `JobQueue` runs all four job types: `DocumentAnalysisJob`, `ExportJob`, `CorpusIngestJob`, `AccountDeletionJob` ; each of which talks to `ContentStore` for long text rather than to `NoSqlContentStore` directly, so the storage backend can change without touching job code. `DocumentAnalysisJob` additionally depends on `AiClient` and `LawRepository` (both defined elsewhere) to explain and tag clauses. `AccountDeletionJob` is the one job that touches both `ContentStore` and `MetadataRepository`, and reads from `MetadataRepository` first. It needs the `ContentRef` pointers stored there before it can delete the matching NoSQL documents, so nothing gets orphaned.
+**Interactions.** 
+
+- `DocumentService` and `MatterService` are the two entry points on this page (both are called from `ApiRouter`, which isn't redrawn here). Both enqueue work onto `JobQueue` instead of doing slow work inline, and both read and write through `MetadataRepository`.
+- `JobQueue` runs four job types: `DocumentAnalysisJob`, `ExportJob`, `CorpusIngestJob`, and `AccountDeletionJob`. Each one talks to `ContentStore` for long text rather than to `NoSqlContentStore` directly, so the storage backend can change without touching job code.
+- `DocumentAnalysisJob` also depends on `AiClient` and `LawRepository` (both defined elsewhere) to explain and tag clauses.
+- `AccountDeletionJob` is the one job that touches both `ContentStore` and `MetadataRepository`, and it reads from `MetadataRepository` first: it needs the `ContentRef` pointers stored there before it can delete the matching NoSQL documents, so nothing gets orphaned.
 
 ## Sequence diagrams for different activities in system
 
@@ -414,7 +450,7 @@ Navigation flow
 ### UI Mockups (AI prompted)
 
 > “Using the context of Jurix, make a UI mockup of all the functionality and navigation that we described” 
-***NOTE*: *This document was provided as reference and we provided the most important ones we thought***
+***NOTE*: *This document and important deigns were provided as reference***
 > 
 
 #### Research Home
