@@ -1,7 +1,6 @@
 PROMPT 1] Design document UI mockup (also stated in the actual UI mockup)
 
-"Using the context of Jurix, make a UI mockup of all the functionality and 
-navigation that we described"
+"Using the context of Jurix, make a UI mockup of all the functionality and navigation that we described"
 NOTE: This document and important designs were provided as reference
 
 *response is provided in the Design Document, which were images of design mockups*
