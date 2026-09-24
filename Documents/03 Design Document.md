@@ -45,7 +45,7 @@ Contract analysis works the same way except that the `server` hands the job to a
 
 Section 4.3 walks through each of these flows step by step.
 
-![UML Interactions between components (high level)](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/interactions_between_components_(high_level).png)
+![UML Interactions between components (high level)](images/interactions_between_components_(high_level).png)
 
 UML Interactions between components (high level)
 
@@ -271,7 +271,7 @@ UML Interactions between components (high level)
 
 ### Accounts, Matters, and Saved Work
 
-![image.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/image.png)
+![image.png](images/image.png)
 
 | Class | Description |
 | --- | --- |
@@ -298,7 +298,7 @@ UML Interactions between components (high level)
 
 ### Research, Law Sources, and Uploaded Documents
 
-![2.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/2.png)
+![2.png](images/2.png)
 
 | Class | Description |
 | --- | --- |
@@ -330,7 +330,7 @@ UML Interactions between components (high level)
 
 ### Request Path → Core Research Pipeline
 
-![image.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/image%201.png)
+![image.png](images/image%201.png)
 
 | Class | Description |
 | --- | --- |
@@ -355,7 +355,7 @@ chunks.
 
 ### Request Path → Support Services
 
-![Request Path — Support Services.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/Request_Path__Support_Services.png)
+![Request Path — Support Services.png](images/Request_Path__Support_Services.png)
 
 | Class | Description |
 | --- | --- |
@@ -375,7 +375,7 @@ chunks.
 
 ### Documents, Matters, and Background Jobs
 
-![image.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/image%202.png)
+![image.png](images/image%202.png)
 
 | Class | Description |
 | --- | --- |
@@ -401,7 +401,7 @@ chunks.
 
 ### Sign-up, verification, and first sign-in
 
-![Sign-up, verification, and first sign-in](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/image%203.png)
+![Sign-up, verification, and first sign-in](images/image%203.png)
 
 Sign-up, verification, and first sign-in
 
@@ -409,7 +409,7 @@ Sign-up, verification, and first sign-in
 
 Covers US-01-F, US-03-F, US-04-F, US-06-F and US-07-F. Every matter read first checks the owner in PostgreSQL (NFR-06). Note bodies go to the NoSQL store. Export is a background job because a PDF can pull many answers and notes together. A visitor who opens the share link sees a read-only view until it expires or is revoked.
 
-![Save to a matter, add notes, export or share](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/save_to_matter.png)
+![Save to a matter, add notes, export or share](images/save_to_matter.png)
 
 Save to a matter, add notes, export or share
 
@@ -417,7 +417,7 @@ Save to a matter, add notes, export or share
 
 This diagram covers US-01-C, US-02-C, US-04-D, US-05-D, US-06-D, US-03-H and US-06-H. The two "cannot answer" exits are the cases required by US-06-H.
 
-![Research query, from intake to validated answer](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/Research_query_from_intake_to_validated_answer.png)
+![Research query, from intake to validated answer](images/Research_query_from_intake_to_validated_answer.png)
 
 Research query, from intake to validated answer
 
@@ -425,7 +425,7 @@ Research query, from intake to validated answer
 
 Covers US-01-D, US-02-D, US-03-D and NFR-13. The scheduler triggers one job per month; the worker pulls each source, embeds the chunks through Purdue GenAI, and upserts them into the Law database. If a step fails after 3 attempts, the run is marked failed and the previous data stays in place, so users never lose searchable law.
 
-![Monthly corpus refresh](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/image%204.png)
+![Monthly corpus refresh](images/image%204.png)
 
 Monthly corpus refresh
 
@@ -435,7 +435,7 @@ Monthly corpus refresh
 
 The states match the `DocumentStatus` enumeration in Figure 3, plus Deleted. Processing is a composite state because the worker moves through three internal stages, which is what the progress display in US-05-E shows. A failed attempt goes to Retrying and re-enters the queue until the third attempt is used (NFR-16). Only Complete and Failed documents can be deleted by the user (US-06-E).
 
-![image.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/image%205.png)
+![image.png](images/image%205.png)
 
 ## Navigation Flow + UI Mockup
 
@@ -443,7 +443,7 @@ The states match the `DocumentStatus` enumeration in Figure 3, plus Deleted. Pro
 
 Every primary action (new search, upload, matter board) is one click from the main page, which satisfies NFR-09 (three clicks from anywhere).
 
-![Navigation flow](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/image%206.png)
+![Navigation flow](images/image%206.png)
 
 Navigation flow
 
@@ -455,16 +455,16 @@ Navigation flow
 
 #### Research Home
 
-![image.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/image%207.png)
+![image.png](images/image%207.png)
 
 #### Matter Board Dashboard
 
-![Screenshot 2026-09-24 at 5.24.21 PM.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/Screenshot_2026-09-24_at_5.24.21_PM.png)
+![Screenshot 2026-09-24 at 5.24.21 PM.png](images/Screenshot_2026-09-24_at_5.24.21_PM.png)
 
 ### Individual Matter View
 
-![Screenshot 2026-09-24 at 5.24.38 PM.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/Screenshot_2026-09-24_at_5.24.38_PM.png)
+![Screenshot 2026-09-24 at 5.24.38 PM.png](images/Screenshot_2026-09-24_at_5.24.38_PM.png)
 
 #### Upload Contracts
 
-![Screenshot 2026-09-24 at 5.25.07 PM.png](03%20Design%20Document%20Group%208%20%E2%80%A2%20Jurix/Screenshot_2026-09-24_at_5.25.07_PM.png)
+![Screenshot 2026-09-24 at 5.25.07 PM.png](images/Screenshot_2026-09-24_at_5.25.07_PM.png)
