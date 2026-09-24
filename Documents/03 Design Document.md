@@ -414,7 +414,7 @@ Navigation flow
 ### UI Mockups (AI prompted)
 
 > “Using the context of Jurix, make a UI mockup of all the functionality and navigation that we described” 
-***NOTE*: *This document was provided as reference and we provided the most important ones we thought***
+***NOTE*: *This document was provided as reference and we provided the designs we thought were most important***
 > 
 
 #### Research Home
