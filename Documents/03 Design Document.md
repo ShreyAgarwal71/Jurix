@@ -181,7 +181,7 @@ UML Interactions between components (high level)
 
 The states match the `DocumentStatus` enumeration in Figure 3, plus Deleted. Processing is a composite state because the worker moves through three internal stages, which is what the progress display in US-05-E shows. A failed attempt goes to Retrying and re-enters the queue until the third attempt is used (NFR-16). Only Complete and Failed documents can be deleted by the user (US-06-E).
 
-![image.png](images/image.png)
+![image.png](images/image%205.png)
 
 ---
 
@@ -386,7 +386,7 @@ The states match the `DocumentStatus` enumeration in Figure 3, plus Deleted. Pro
 
 ### Accounts, Matters, and Saved Work
 
-![image.png](images/image%201.png)
+![image.png](images/image.png)
 
 | Class | Description |
 | --- | --- |
@@ -445,7 +445,7 @@ The states match the `DocumentStatus` enumeration in Figure 3, plus Deleted. Pro
 
 ### Request Path → Core Research Pipeline
 
-![image.png](images/image%202.png)
+![image.png](images/image%201.png)
 
 | Class | Description |
 | --- | --- |
@@ -490,7 +490,7 @@ chunks.
 
 ### Documents, Matters, and Background Jobs
 
-![image.png](images/image%203.png)
+![image.png](images/image%202.png)
 
 | Class | Description |
 | --- | --- |
@@ -516,7 +516,7 @@ chunks.
 
 ### Sign-up, verification, and first sign-in
 
-![Sign-up, verification, and first sign-in](images/image%204.png)
+![Sign-up, verification, and first sign-in](images/image%203.png)
 
 Sign-up, verification, and first sign-in
 
@@ -540,7 +540,7 @@ Research query, from intake to validated answer
 
 Covers US-01-D, US-02-D, US-03-D and NFR-13. The scheduler triggers one job per month; the worker pulls each source, embeds the chunks through Purdue GenAI, and upserts them into the Law database. If a step fails after 3 attempts, the run is marked failed and the previous data stays in place, so users never lose searchable law.
 
-![Monthly corpus refresh](images/image%205.png)
+![Monthly corpus refresh](images/image%204.png)
 
 Monthly corpus refresh
 
