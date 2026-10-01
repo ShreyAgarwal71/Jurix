@@ -1,0 +1,19 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: jurix
+      POSTGRES_PASSWORD: jurix
+      POSTGRES_DB: jurix
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - jurix_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jurix -d jurix"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  jurix_pgdata:
