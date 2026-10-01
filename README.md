@@ -28,7 +28,8 @@ If you already run Postgres on port 5432, copy `.env.example` to `.env` and chan
   routers/       one file per feature area
   services/      business logic
   ingestion/     case_law/ and statutes/ ingestion scripts
-  ai/            AiClient interface; the only place that talks to the model provider
+  ai/            AiClient interface (the only place that talks to the model provider)
+                 and embeddings.py (the shared embedding model, dimension, and chunk limit)
 ```
 
 User data goes in the `app` Postgres schema and the legal corpus in the `law` schema.
