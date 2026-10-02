@@ -100,3 +100,6 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+
+# downloaded law corpora (hundreds of MB); never commit
+02_backend/data/
