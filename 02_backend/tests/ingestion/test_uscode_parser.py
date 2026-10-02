@@ -3,23 +3,32 @@
 Most tests parse fixtures/uslm_sample.xml, trimmed from the official USLM files of release point
 119-102not101; its header comment lists each excerpt and marks the synthetic sections. A few
 tests use smaller real excerpts, inline below, for structures the fixture does not contain.
+No test uses the network: the ones that download replace uscode.fetch with a fake, and every zip
+is written to pytest's tmp_path.
 """
 
 import io
 import logging
+import re
 import xml.etree.ElementTree as ET
+import zipfile
 from collections import Counter
 from pathlib import Path
+from typing import IO
 
 import pytest
 
+from app.ingestion.statutes import uscode
 from app.ingestion.statutes.records import StatuteSection, Unit
 from app.ingestion.statutes.uscode import (
     USLM_NAMESPACE,
     ReleasePoint,
+    discover_release_point,
+    download_title,
     find_release_point_in_page,
     flatten_text,
     parse_release_point,
+    parse_title_zip,
     parse_uslm,
     title_zip_url,
 )
@@ -27,6 +36,10 @@ from app.ingestion.statutes.uscode import (
 FIXTURE = Path(__file__).parent / "fixtures" / "uslm_sample.xml"
 EN_DASH = "\u2013"
 FRACTION_SLASH = "\u2044"
+RELEASE_POINT = ReleasePoint(congress="119", token="102not101")
+# .test is a reserved domain that never resolves, so even a request that got past the fake fetch
+# could not reach a real server.
+EXAMPLE_BASE_URL = "https://example.test/download/"
 
 
 def parse_fixture() -> tuple[list[StatuteSection], Counter[str]]:
@@ -43,18 +56,49 @@ def sections() -> dict[str, StatuteSection]:
     return {section.section: section for section in parsed}
 
 
+def uslm_document(main: str) -> io.BytesIO:
+    """A minimal USLM document whose <main> element holds `main`."""
+    document = f'<uscDoc xmlns="{USLM_NAMESPACE}"><main>{main}</main></uscDoc>'
+    return io.BytesIO(document.encode("utf-8"))
+
+
 def units_of(body: str) -> list[Unit]:
     """The units parse_uslm yields for a section whose body is `body`.
 
     The body is wrapped in a minimal one-section document; its title and section numbers are
     placeholders.
     """
-    document = (
-        f'<uscDoc xmlns="{USLM_NAMESPACE}"><main><title identifier="/us/usc/t0">'
-        f'<section identifier="/us/usc/t0/s0">{body}</section></title></main></uscDoc>'
+    document = uslm_document(
+        '<title identifier="/us/usc/t0">'
+        f'<section identifier="/us/usc/t0/s0">{body}</section></title>'
     )
-    [section] = parse_uslm(io.BytesIO(document.encode("utf-8")), Counter())
+    [section] = parse_uslm(document, Counter())
     return section.units
+
+
+def zip_bytes(members: dict[str, bytes]) -> bytes:
+    """A zip archive holding `members` (file name -> content), built in memory."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, content in members.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+def stub_fetch(monkeypatch: pytest.MonkeyPatch, body: bytes) -> list[str]:
+    """Make uscode.fetch write `body` instead of downloading; return the URLs it is asked for.
+
+    Tests must not use the network: uscode.house.gov is sometimes down for maintenance, and what
+    it serves changes with every release point.
+    """
+    requested: list[str] = []
+
+    def fetch(url: str, out: IO[bytes]) -> None:
+        requested.append(url)
+        out.write(body)
+
+    monkeypatch.setattr(uscode, "fetch", fetch)
+    return requested
 
 
 # --- Which sections are yielded ------------------------------------------------------------------
@@ -77,6 +121,28 @@ def test_malformed_sections_are_logged_with_their_identifier(caplog):
     ]
 
 
+def test_unknown_status_is_logged_and_skipped_as_non_operative(caplog):
+    # "superseded" is not one of NON_OPERATIVE_STATUSES. The section has a body, so its status
+    # alone is the reason it is skipped.
+    document = uslm_document(
+        '<title identifier="/us/usc/t4">'
+        '<section identifier="/us/usc/t4/s1" status="superseded">'
+        "<content>Text of a section.</content></section></title>"
+    )
+    skipped: Counter[str] = Counter()
+
+    with caplog.at_level(logging.WARNING, logger="app.ingestion.statutes.uscode"):
+        parsed = list(parse_uslm(document, skipped))
+
+    assert parsed == []
+    assert skipped == Counter({"non_operative": 1})
+    [record] = caplog.records
+    assert record.name == "app.ingestion.statutes.uscode"
+    assert record.levelno == logging.WARNING
+    assert "unrecognised status" in record.getMessage()
+    assert "/us/usc/t4/s1" in record.getMessage()
+
+
 def test_sections_quoted_in_notes_are_not_yielded():
     parsed, _ = parse_fixture()
 
@@ -88,6 +154,16 @@ def test_sections_quoted_in_notes_are_not_yielded():
 def test_document_that_is_not_uslm_is_rejected():
     with pytest.raises(ValueError, match="Not a USLM document"):
         list(parse_uslm(io.BytesIO(b"<html><body>Under Maintenance</body></html>"), Counter()))
+
+
+def test_section_outside_a_code_title_is_rejected():
+    # Without a title element there is no title number to build the section's citation from.
+    document = uslm_document(
+        '<section identifier="/us/usc/t4/s1"><content>Text of a section.</content></section>'
+    )
+
+    with pytest.raises(ValueError, match="outside a Code title"):
+        list(parse_uslm(document, Counter()))
 
 
 # --- Section metadata ----------------------------------------------------------------------------
@@ -268,6 +344,16 @@ def test_proviso_is_a_unit_after_the_children_it_qualifies():
 # --- Text flattening -----------------------------------------------------------------------------
 
 
+def test_subsection_heading_with_inline_markup_is_flattened(sections):
+    # Subsection (b) of 4 U.S.C. § 116, whose source heading is
+    # <heading> <inline class="small-caps">General Exceptions</inline>.—</heading>.
+    # The markup must add no space: "Exceptions" and the period after it stay together.
+    subsection_b = sections["116"].units[1]
+
+    assert subsection_b.label == "(b)"
+    assert subsection_b.text.startswith("(b) General Exceptions.—")
+
+
 def test_inline_footnote_is_dropped_and_its_sentence_kept(sections):
     text = sections["116"].units[0].text
 
@@ -382,3 +468,87 @@ def test_title_zip_url_follows_the_release_point_layout():
         "https://uscode.house.gov/download/"
         "releasepoints/us/pl/119/102not101/xml_usc04@119-102not101.zip"
     )
+
+
+# --- Fetching and zips ---------------------------------------------------------------------------
+
+
+def test_discover_release_point_reads_the_fetched_page(monkeypatch):
+    page = b'<a href="releasepoints/us/pl/119/102not101/xml_uscAll@119-102not101.zip">XML</a>'
+    requested = stub_fetch(monkeypatch, page)
+
+    assert discover_release_point(EXAMPLE_BASE_URL) == RELEASE_POINT
+    assert requested == ["https://example.test/download/download.shtml"]
+
+
+def test_discover_release_point_names_the_page_in_its_error(monkeypatch):
+    stub_fetch(monkeypatch, b"<html><body><h1>Under Maintenance</h1></body></html>")
+    page_url = "https://example.test/download/download.shtml"
+
+    with pytest.raises(ValueError, match=re.escape(page_url)):
+        discover_release_point(EXAMPLE_BASE_URL)
+
+
+def test_download_title_saves_the_fetched_zip_under_the_release_point(tmp_path, monkeypatch):
+    requested = stub_fetch(monkeypatch, zip_bytes({"usc04.xml": b"<uscDoc/>"}))
+
+    path = download_title(4, RELEASE_POINT, base_url=EXAMPLE_BASE_URL, data_dir=tmp_path)
+
+    assert path == tmp_path / "119-102not101" / "usc04.zip"
+    assert zipfile.is_zipfile(path)
+    assert requested == [title_zip_url(4, RELEASE_POINT, EXAMPLE_BASE_URL)]
+    # The download goes to usc04.zip.part first and is then renamed; no .part file may remain.
+    assert list(path.parent.iterdir()) == [path]
+
+
+def test_download_title_reuses_a_valid_zip_already_on_disk(tmp_path, monkeypatch):
+    on_disk = tmp_path / "119-102not101" / "usc04.zip"
+    on_disk.parent.mkdir()
+    on_disk.write_bytes(zip_bytes({"usc04.xml": b"<uscDoc/>"}))
+
+    def fetch(url: str, out: IO[bytes]) -> None:
+        raise AssertionError("network must not be used")
+
+    monkeypatch.setattr(uscode, "fetch", fetch)
+
+    assert download_title(4, RELEASE_POINT, data_dir=tmp_path) == on_disk
+
+
+def test_download_title_rejects_a_download_that_is_not_a_zip(tmp_path, monkeypatch):
+    # While it is under maintenance the site answers with an HTML page, not an error status.
+    stub_fetch(monkeypatch, b"<html>Under Maintenance</html>")
+    url = title_zip_url(4, RELEASE_POINT, EXAMPLE_BASE_URL)
+
+    with pytest.raises(ValueError, match="not a zip file") as error:
+        download_title(4, RELEASE_POINT, base_url=EXAMPLE_BASE_URL, data_dir=tmp_path)
+
+    assert url in str(error.value)
+    # Nothing is left for a later run to trust: no usc04.zip and no usc04.zip.part.
+    assert list((tmp_path / "119-102not101").glob("usc04.zip*")) == []
+
+
+def test_parse_title_zip_yields_the_sections_of_its_single_xml_member(tmp_path):
+    # The fixture stands in for the one XML file of a title's zip.
+    zip_path = tmp_path / "usc04.zip"
+    zip_path.write_bytes(zip_bytes({"usc04.xml": FIXTURE.read_bytes()}))
+    skipped: Counter[str] = Counter()
+
+    parsed = list(parse_title_zip(zip_path, skipped))
+
+    assert [section.section for section in parsed] == ["113", "116", "7589", "210-1"]
+    assert skipped == Counter({"non_operative": 1, "malformed": 2})
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        pytest.param({"usc04.xml": b"<uscDoc/>", "usc05.xml": b"<uscDoc/>"}, id="two-xml-files"),
+        pytest.param({"readme.txt": b"No XML in this zip."}, id="no-xml-file"),
+    ],
+)
+def test_parse_title_zip_requires_exactly_one_xml_member(tmp_path, members):
+    zip_path = tmp_path / "usc04.zip"
+    zip_path.write_bytes(zip_bytes(members))
+
+    with pytest.raises(ValueError, match=re.escape("exactly one .xml file")):
+        list(parse_title_zip(zip_path, Counter()))

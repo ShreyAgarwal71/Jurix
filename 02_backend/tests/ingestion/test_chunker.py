@@ -8,6 +8,7 @@ because the chunker's promise is about exactly what the model sees.
 
 import re
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -119,6 +120,15 @@ def test_short_section_is_one_chunk_led_by_its_heading_line():
     # The lead-in of the chunk's first unit; (a)(1)'s lead-in is (a), already in the chunk.
     assert chunk.lead_in == ""
     assert embedding_text(chunk) == f"{HEADING_LINE}\n{section.text}"
+
+
+def test_heading_line_is_just_the_citation_when_the_heading_is_empty():
+    section = replace(make_section([SUBSECTION_113_A]), heading="")
+
+    [chunk] = chunk_section(section)
+
+    # No space is left after the citation where the heading would have gone.
+    assert embedding_text(chunk).startswith(f"{CITATION}\n")
 
 
 def test_section_parsed_from_the_fixture_is_one_chunk_with_its_whole_text():

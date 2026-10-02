@@ -152,9 +152,14 @@ def find_release_point_in_page(html: str) -> ReleasePoint:
     return ReleasePoint(congress=match.group(1), token=match.group(2))
 
 
+def download_url(base_url: str, path: str) -> str:
+    """`path` under the download area, whether or not `base_url` ends with a slash."""
+    return base_url.rstrip("/") + "/" + path
+
+
 def discover_release_point(base_url: str = USCODE_BASE_URL) -> ReleasePoint:
     """The release point that the download page currently links to."""
-    page_url = base_url + DOWNLOAD_PAGE
+    page_url = download_url(base_url, DOWNLOAD_PAGE)
     page = io.BytesIO()
     fetch(page_url, page)
     try:
@@ -166,7 +171,7 @@ def discover_release_point(base_url: str = USCODE_BASE_URL) -> ReleasePoint:
 def title_zip_url(title: int, release_point: ReleasePoint, base_url: str = USCODE_BASE_URL) -> str:
     """URL of one title's XML zip, e.g. .../xml_usc04@119-102not101.zip."""
     file_name = f"xml_usc{title:02d}@{release_point.name}.zip"
-    return f"{base_url}releasepoints/{release_point.path}/{file_name}"
+    return download_url(base_url, f"releasepoints/{release_point.path}/{file_name}")
 
 
 def download_title(
@@ -294,7 +299,7 @@ def is_non_operative(section: ET.Element) -> bool:
     if status is not None and status not in NON_OPERATIVE_STATUSES:
         log.warning(
             "Section %s has unrecognised status %r; skipping it as non-operative",
-            section.get("identifier"),
+            section.get("identifier") or "<no identifier>",
             status,
         )
     return status is not None
