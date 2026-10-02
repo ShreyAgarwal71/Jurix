@@ -103,3 +103,6 @@ __pycache__/
 
 # downloaded law corpora (hundreds of MB); never commit
 02_backend/data/
+
+# onnxruntime telemetry file written into the cwd when its own cache dir is unwritable
+:memory:.ses
