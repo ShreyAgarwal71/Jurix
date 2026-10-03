@@ -104,3 +104,9 @@ __pycache__/
 # Block all Claude Code configuration and history for everyone
 .claude/
 CLAUDE.md
+
+# downloaded law corpora (hundreds of MB); never commit
+02_backend/data/
+
+# onnxruntime telemetry file written into the cwd when its own cache dir is unwritable
+:memory:.ses

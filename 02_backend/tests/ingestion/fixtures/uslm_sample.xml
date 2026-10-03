@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Test fixture for app/ingestion/statutes/uscode.py, hand-trimmed from the official USLM files of
+  U.S. Code release point 119-102not101 (https://uscode.house.gov/download/download.shtml):
+  usc04.xml for Title 4 and usc42.xml for Title 42. Markup inside each excerpt is copied byte for
+  byte, including the narrow no-break space (U+202F) after each section sign.
+
+  A real file holds one title; this one holds two so that one fixture covers both titles. The
+  uscDoc root and meta are Title 4's. Each section sits in its real chapter wrapper; tables of
+  contents, title and chapter notes, and Title 42's subchapter and part wrappers are left out.
+
+  Title 4, chapter 4:
+    § 113       verbatim: subsections, a chapeau, a continuation after paragraphs (a)(1) and
+                (a)(2), a source credit, and notes whose quotedContent repeats subsection elements.
+    § 116       trimmed to subsection (a), whose footnote 1 is an inline footnoteRef marker and
+                note; subsection (b), cut to its heading, its chapeau (which repeats the marker
+                as a bare <sup>1</sup>) and paragraph (b)(1); and its source credit.
+  Title 42:
+    § 7589      chapter 85; trimmed to subsection (c)(1), whose content ends in an XHTML table,
+                and its source credit.
+    §§ 1 to 1j  chapter 1; a status="repealed" range section, trimmed to its num, heading and
+                first note.
+    § 210–1     chapter 6A; en dash (U+2013) in its identifier and num; trimmed to subsection (a),
+                which has an inline footnote, and its source credit.
+  Synthetic, marked where they appear at the end of Title 42: a section with no identifier, and
+  a section with an empty body.
+-->
+<uscDoc xsi:schemaLocation="http://xml.house.gov/schemas/uslm/1.0 USLM-1.0.15.xsd" xml:lang="en" identifier="/us/usc/t4" xmlns="http://xml.house.gov/schemas/uslm/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">
+<meta>
+  <dc:title>Title 4</dc:title>
+  <dc:type>USCTitle</dc:type>
+  <docNumber>4</docNumber>
+  <docPublicationName>Online@119-102not101</docPublicationName>
+  <property role="is-positive-law">yes</property>
+  <dc:publisher>OLRC</dc:publisher>
+  <dcterms:created>2025-03-03T05:15:53</dcterms:created>
+  <dc:creator>USCConverter 1.7.2</dc:creator>
+</meta>
+<main>
+<title id="id12823bf8-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4"><num value="4">Title 4—</num><heading>FLAG AND SEAL, SEAT OF GOVERNMENT, AND THE STATES</heading>
+<chapter style="-uslm-lc:I81" id="id128bd989-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/ch4"><num value="4">CHAPTER 4—</num><heading>THE STATES</heading>
+<section style="-uslm-lc:I80" id="id128e22cc-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s113"><num value="113">§ 113.</num><heading> Residence of Members of Congress for State income tax laws</heading><subsection style="-uslm-lc:I11" class="indent0" id="id128e22cd-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s113/a"><num value="a">(a)</num><chapeau> No State, or political subdivision thereof, in which a Member of Congress maintains a place of abode for purposes of attending sessions of Congress may, for purposes of any income tax (as defined in <ref href="/us/usc/t4/s110/c">section 110(c) of this title</ref>) levied by such State or political subdivision thereof—</chapeau><paragraph style="-uslm-lc:I12" class="indent1" id="id128e22ce-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s113/a/1"><num value="1">(1)</num><content> treat such Member as a resident or domiciliary of such State or political subdivision thereof; or</content>
+</paragraph>
+<paragraph style="-uslm-lc:I12" class="indent1" id="id128e22cf-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s113/a/2"><num value="2">(2)</num><content> treat any compensation paid by the United States to such Member as income for services performed within, or from sources within, such State or political subdivision thereof,</content>
+</paragraph>
+
+<continuation style="-uslm-lc:I10" class="indent0 firstIndent0">unless such Member represents such State or a district in such State.</continuation>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id128e22d0-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s113/b"><num value="b">(b)</num><chapeau> For purposes of subsection (a)—</chapeau><paragraph style="-uslm-lc:I12" class="indent1" id="id128e22d1-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s113/b/1"><num value="1">(1)</num><content> the term “Member of Congress” includes the delegates from the District of Columbia, Guam, and the Virgin Islands, and the Resident Commissioner from Puerto Rico; and</content>
+</paragraph>
+<paragraph style="-uslm-lc:I12" class="indent1" id="id128e22d2-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s113/b/2"><num value="2">(2)</num><content> the term “State” includes the District of Columbia.</content>
+</paragraph>
+</subsection>
+<sourceCredit id="id128e22d3-f87d-11ef-b94d-97e317d2120c">(Added <ref href="/us/pl/95/67/s1/a">Pub. L. 95–67, § 1(a)</ref>, <date date="1977-07-19">July 19, 1977</date>, <ref href="/us/stat/91/271">91 Stat. 271</ref>.)</sourceCredit>
+<notes type="uscNote" id="id128e22d4-f87d-11ef-b94d-97e317d2120c">
+<note style="-uslm-lc:I74" role="crossHeading" topic="statutoryNotes" id="id128e22d5-f87d-11ef-b94d-97e317d2120c"><heading class="centered"><b>Statutory Notes and Related Subsidiaries</b></heading></note>
+<note style="-uslm-lc:I74" topic="effectiveDate" id="id128e22d6-f87d-11ef-b94d-97e317d2120c"><heading class="centered smallCaps">Effective Date</heading><p><ref href="/us/pl/95/67/s1/c">Pub. L. 95–67, § 1(c)</ref>, <date date="1977-07-19">July 19, 1977</date>, <ref href="/us/stat/91/271">91 Stat. 271</ref>, provided that: <quotedContent origin="/us/pl/95/67/s1/c">“The amendments made by subsections (a) and (b) [enacting this section and amending analysis preceding <ref href="/us/usc/t4/s101">section 101 of this title</ref>] shall be effective with respect to all taxable years, whether beginning before, on, or after the date of the enactment of this Act [<date date="1977-07-19">July 19, 1977</date>].”</quotedContent>
+</p>
+</note>
+<note style="-uslm-lc:I74" topic="miscellaneous" id="id128e22d7-f87d-11ef-b94d-97e317d2120c"><heading class="centered smallCaps">Residence of Members of Congress for State Personal Property Tax on Motor Vehicles</heading><p><ref href="/us/pl/99/190/s101/c/s3067">Pub. L. 99–190, § 101(c) [H.R. 3067, § 131]</ref>, <date date="1985-12-19">Dec. 19, 1985</date>, <ref href="/us/stat/99/1224">99 Stat. 1224</ref>; <ref href="/us/pl/100/202/s106">Pub. L. 100–202, § 106</ref>, <date date="1987-12-22">Dec. 22, 1987</date>, <ref href="/us/stat/101/1329-433">101 Stat. 1329–433</ref>, provided that:<quotedContent origin="/us/pl/100/202/s106">
+<subsection style="-uslm-lc:I21" class="indent0"><num value="a">“(a)</num><content> No State, or political subdivision thereof, in which a Member of Congress maintains a place of abode for purposes of attending sessions of Congress may impose a personal property tax with respect to any motor vehicle owned by such Member (or by the spouse of such Member) unless such Member represents such State or a district in such State.</content>
+</subsection>
+<subsection style="-uslm-lc:I21" class="indent0"><num value="b">“(b)</num><chapeau> For purposes of this section—</chapeau><paragraph style="-uslm-lc:I22" class="indent1"><num value="1">“(1)</num><content> the term ‘Member of Congress’ includes the delegates from the District of Columbia, Guam, and the Virgin Islands, and the Resident Commissioner from Puerto Rico;</content>
+</paragraph>
+<paragraph style="-uslm-lc:I22" class="indent1"><num value="2">“(2)</num><content> the term ‘State’ includes the District of Columbia; and</content>
+</paragraph>
+<paragraph style="-uslm-lc:I22" class="indent1"><num value="3">“(3)</num><content> the term ‘personal property tax’ means any tax imposed on an annual basis and levied on, with respect to, or measured by, the market value or assessed value of an item of personal property.</content>
+</paragraph>
+</subsection>
+<subsection style="-uslm-lc:I21" class="indent0"><num value="c">“(c)</num><content> This section shall apply to all taxable periods beginning on or after <date date="1985-01-01">January 1, 1985</date>.”</content>
+</subsection>
+</quotedContent>
+</p>
+</note>
+</notes>
+</section>
+<section style="-uslm-lc:I80" id="id128e22fa-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s116"><num value="116">§ 116.</num><heading> Rules for determining State and local government treatment of charges related to mobile telecommunications services</heading><subsection style="-uslm-lc:I11" class="indent0" id="id128e22fb-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s116/a"><num value="a">(a)</num><heading> <inline class="small-caps">Application of This Section Through Section </inline>126.—</heading><content>This section through <ref class="footnoteRef" idref="fn002007">1</ref><note type="footnote" id="fn002007"><num>1</num> So in original. Probably should be followed by “section”.</note> 126 of this title apply to any tax, charge, or fee levied by a taxing jurisdiction as a fixed charge for each customer or measured by gross amounts charged to customers for mobile telecommunications services, regardless of whether such tax, charge, or fee is imposed on the vendor or customer of the service and regardless of the terminology used to describe the tax, charge, or fee.</content>
+</subsection>
+<subsection style="-uslm-lc:I11" class="indent0" id="id128e22fc-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s116/b"><num value="b">(b)</num><heading> <inline class="small-caps">General Exceptions</inline>.—</heading><chapeau>This section through <sup>1</sup> 126 of this title do not apply to—</chapeau><paragraph style="-uslm-lc:I12" class="indent1" id="id128e22fd-f87d-11ef-b94d-97e317d2120c" identifier="/us/usc/t4/s116/b/1"><num value="1">(1)</num><content> any tax, charge, or fee levied upon or measured by the net income, capital stock, net worth, or property value of the provider of mobile telecommunications service;</content>
+</paragraph>
+</subsection>
+<sourceCredit id="id128e2307-f87d-11ef-b94d-97e317d2120c">(Added <ref href="/us/pl/106/252/s2/a">Pub. L. 106–252, § 2(a)</ref>, <date date="2000-07-28">July 28, 2000</date>, <ref href="/us/stat/114/626">114 Stat. 626</ref>.)</sourceCredit>
+</section>
+</chapter>
+</title>
+<title id="idb3ffa5eb-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42"><num value="42">Title 42—</num><heading>THE PUBLIC HEALTH AND WELFARE</heading>
+<chapter style="-uslm-lc:I81" id="idbe0eba23-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42/ch85"><num value="85">CHAPTER 85—</num><heading>AIR POLLUTION PREVENTION AND CONTROL</heading>
+<section style="-uslm-lc:I80" id="idbe53fff9-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42/s7589"><num value="7589">§ 7589.</num><heading> California pilot test program</heading><subsection style="-uslm-lc:I19" class="indent2 firstIndent-2" id="idbe53fffc-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42/s7589/c"><num value="c" class="bold">(c)</num><heading class="bold"> Program requirements</heading><chapeau style="-uslm-lc:I11" class="indent0">Not later than 24 months after <date date="1990-11-15">November 15, 1990</date>, the Administrator shall promulgate regulations establishing requirements under this section applicable in the State of California. The regulations shall provide the following:</chapeau><paragraph style="-uslm-lc:I79" class="indent3 firstIndent-2" id="idbe53fffd-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42/s7589/c/1"><num value="1" class="bold">(1)</num><heading class="bold"> Clean-fuel vehicles</heading><content><p style="-uslm-lc:I12" class="indent1">Clean-fuel vehicles shall be produced, sold, and distributed (in accordance with normal business practices and applicable franchise agreements) to ultimate purchasers in California (including owners of covered fleets referred to in <ref href="/us/usc/t42/s7586">section 7586 of this title</ref>) in numbers that meet or exceed the following schedule:<table width="50%" style="border-collapse:collapse;  border-bottom:1px solid black; -uslm-lc: c2,L1,tp0,p7,7/8,s10,xls60,tp0,p7,7/8,s10,xls60; " id="idbe53fffe-3a70-11f1-ae07-e4213316b5fa" xmlns="http://www.w3.org/1999/xhtml">
+<colgroup>
+<col style="min-width: 142pt;"/>
+<col style="width:64pt ; max-width:64pt;"/>
+</colgroup>
+<thead>
+<tr class="header" style="font-size:7pt; border-bottom:1px solid black;  border-top:1px solid black; -uslm-lc:h1;">
+<th style="min-width: 142.0pt; text-align:center; vertical-align:middle;"><p style=" text-align:center;">Model Years</p></th><th style="width:64.0pt ; max-width:64.0pt; text-align:center; vertical-align:middle;"><p style=" text-align:center; margin-bottom:0em;">Number of Clean-Fuel</p><p style=" text-align:center; margin-top:0em;">Vehicles</p></th></tr>
+</thead>
+<tbody style="line-height:8pt; font-size:7pt;">
+<tr style="border-top:1px solid black; -uslm-lc:I31;"><td style=" text-align:justify; vertical-align:top; padding-right:2pt;"><p style=" text-align:justify;" class="leaders"><span>1996, 1997, 1998</span></p></td><td style=" text-align:left; vertical-align:top; padding-left: 2pt;"><p style=" text-align:left; text-indent: -1em; padding-left:1em;">150,000 vehicles</p></td></tr>
+<tr style="-uslm-lc:I01;"><td style=" text-align:justify; vertical-align:top; padding-right:2pt;"><p style=" text-align:justify; text-indent: -1em; padding-left:1em;" class="leaders"><span>1999 and thereafter</span></p></td><td style=" text-align:left; vertical-align:top; padding-left: 2pt;"><p style=" text-align:left; text-indent: -1em; padding-left:1em;">300,000 vehicles</p></td></tr>
+</tbody>
+</table>
+</p>
+</content>
+</paragraph>
+</subsection>
+<sourceCredit id="idbe54001a-3a70-11f1-ae07-e4213316b5fa">(<ref href="/us/act/1955-07-14/ch360">July 14, 1955, ch. 360</ref>, title II, § 249, as added <ref href="/us/pl/101/549/tII/s229/a">Pub. L. 101–549, title II, § 229(a)</ref>, <date date="1990-11-15">Nov. 15, 1990</date>, <ref href="/us/stat/104/2525">104 Stat. 2525</ref>.)</sourceCredit>
+</section>
+</chapter>
+<chapter style="-uslm-lc:I81" id="idb401efde-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42/ch1"><num value="1">CHAPTER 1—</num><heading>THE PUBLIC HEALTH SERVICE</heading>
+<section status="repealed" style="-uslm-lc:I80" id="idb401efe1-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42/s1...1j"><num value="1 to 1j">§§ 1 to 1j.</num><heading> Repealed. <ref href="/us/act/1944-07-01/ch373">July 1, 1944, ch. 373</ref>, title XIII, § 1313, <ref href="/us/stat/58/714">58 Stat. 714</ref></heading><notes type="uscNote" id="idb401efe2-3a70-11f1-ae07-e4213316b5fa">
+<note topic="removalDescription" id="idb401efe3-3a70-11f1-ae07-e4213316b5fa">
+<p style="-uslm-lc:I21" class="indent0">Section 1, acts <ref href="/us/act/1902-07-01/ch1370/s1">July 1, 1902, ch. 1370, § 1</ref>, <ref href="/us/stat/32/712">32 Stat. 712</ref>; <ref href="/us/act/1912-08-14/ch288/s1">Aug. 14, 1912, ch. 288, § 1</ref>, <ref href="/us/stat/37/309">37 Stat. 309</ref>, provided that Public Health and Marine Hospital Service should be known as the Public Health Service. See <ref href="/us/usc/t42/s202">section 202 of this title</ref>.</p>
+</note>
+</notes>
+</section>
+</chapter>
+<chapter style="-uslm-lc:I81" id="idb40b8d62-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42/ch6A"><num value="6A">CHAPTER 6A—</num><heading>PUBLIC HEALTH SERVICE</heading>
+<section style="-uslm-lc:I80" id="idb425cb96-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42/s210–1"><num value="210–1">§ 210–1.</num><heading> Annual and sick leave</heading><subsection style="-uslm-lc:I19" class="indent2 firstIndent-2" id="idb425cb97-3a70-11f1-ae07-e4213316b5fa" identifier="/us/usc/t42/s210–1/a"><num value="a" class="bold">(a)</num><heading class="bold"> Regulations</heading><content><p style="-uslm-lc:I11" class="indent0">In accordance with regulations of the President, commissioned officers of the Regular Corps and officers of the Ready Ready <ref class="footnoteRef" idref="fn002004">1</ref><note type="footnote" id="fn002004"><num>1</num> So in original.</note> Reserve Corps on active duty may be granted annual leave and sick leave without any deductions from their pay and allowances.</p>
+</content>
+</subsection>
+<sourceCredit id="idb425cb9a-3a70-11f1-ae07-e4213316b5fa">(<ref href="/us/act/1944-07-01/ch373">July 1, 1944, ch. 373</ref>, title II, § 219, as added <ref href="/us/act/1950-08-09/ch654/s2">Aug. 9, 1950, ch. 654, § 2</ref>, <ref href="/us/stat/64/426">64 Stat. 426</ref>; amended <ref href="/us/pl/87/649/s14b">Pub. L. 87–649, § 14b</ref>, <date date="1962-09-07">Sept. 7, 1962</date>, <ref href="/us/stat/76/499">76 Stat. 499</ref>; <ref href="/us/pl/96/76/tIII/s311">Pub. L. 96–76, title III, § 311</ref>, <date date="1979-09-29">Sept. 29, 1979</date>, <ref href="/us/stat/93/586">93 Stat. 586</ref>; <ref href="/us/pl/116/136/dA/tIII/s3214/e/3">Pub. L. 116–136, div. A, title III, § 3214(e)(3)</ref>, <date date="2020-03-27">Mar. 27, 2020</date>, <ref href="/us/stat/134/373">134 Stat. 373</ref>; <ref href="/us/pl/117/328/dFF/tII/s2225/a">Pub. L. 117–328, div. FF, title II, § 2225(a)</ref>, <date date="2022-12-29">Dec. 29, 2022</date>, <ref href="/us/stat/136/5750">136 Stat. 5750</ref>.)</sourceCredit>
+</section>
+</chapter>
+<!-- synthetic: missing identifier -->
+<section style="-uslm-lc:I80"><num value="9998">§ 9998.</num><heading> Section without an identifier</heading><content>This synthetic text must never be yielded.</content>
+</section>
+<!-- synthetic: empty body -->
+<section style="-uslm-lc:I80" identifier="/us/usc/t4/s9999"><num value="9999">§ 9999.</num><heading> Section with an empty body</heading><content/>
+</section>
+</title>
+</main>
+</uscDoc>
