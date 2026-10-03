@@ -2,6 +2,7 @@
 
 import { useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
 import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
+import { OAuthStrategy } from "@clerk/nextjs/types";
 import { redirect, useRouter } from "next/navigation";
 import React from "react";
 
@@ -69,6 +70,19 @@ export default function Page() {
     }
   };
 
+  const signInWith = async (strategy: OAuthStrategy) => {
+    const { error } = await signIn.sso({
+      strategy,
+      redirectCallbackUrl: "/authentication/sso-callback",
+      redirectUrl: "/",
+    });
+    console.log(error);
+    if (error) {
+      console.error(JSON.stringify(error, null, 2));
+      return;
+    }
+    console.log("hi");
+  };
   if (!isLoaded) {
     return <div>Loading...</div>;
   }
@@ -102,6 +116,12 @@ export default function Page() {
         </button>
         {errors && <p>Email or password is incorrect.</p>}
       </form>
+
+      <div>
+        <button onClick={() => signInWith("oauth_google")}>
+          Sign in with Google
+        </button>
+      </div>
 
       {/* Debugging */}
       {errors && <p>{JSON.stringify(errors, null, 2)}</p>}
