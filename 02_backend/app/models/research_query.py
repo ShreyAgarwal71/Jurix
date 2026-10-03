@@ -1,0 +1,35 @@
+from datetime import datetime
+from uuid import uuid4
+
+from sqlalchemy import CheckConstraint, DateTime, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.db import APP_SCHEMA, Base
+
+
+class ResearchQuery(Base):
+    """Stored intake, including ownership and values controlled by the server."""
+
+    __tablename__ = "research_queries"
+    __table_args__ = (
+        CheckConstraint("jurisdiction IN ('US-IN', 'US-FED')", name="valid_jurisdiction"),
+        CheckConstraint(
+            "issue_category IN ('housing', 'employment', 'contracts', 'other')",
+            name="valid_issue_category",
+        ),
+        CheckConstraint("length(description) BETWEEN 20 AND 2000", name="description_length"),
+        {"schema": APP_SCHEMA},
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: str(uuid4()))
+    # Auth provider identity; add a profile foreign key when the accounts model is agreed.
+    user_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    jurisdiction: Mapped[str] = mapped_column(String(16), nullable=False)
+    issue_category: Mapped[str] = mapped_column(String(32), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    facts_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="not_extracted"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
