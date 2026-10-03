@@ -101,6 +101,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# Block all Claude Code configuration and history for everyone
+.claude/
+CLAUDE.md
+
 # downloaded law corpora (hundreds of MB); never commit
 02_backend/data/
 
