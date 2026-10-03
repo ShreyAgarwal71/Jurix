@@ -1,19 +1,8 @@
-"""Fetch court opinions from CourtListener's REST API (v4).
-
-A run lists a court's published opinions through the search endpoint, newest first, then fetches
-each opinion's text from the opinions endpoint. Parsing the responses into Opinions is below the
-fetching code.
-
-Quirks of the API that shape this module:
-- Every request needs an API token (settings.courtlistener_api_token, from .env).
-- The rate limit is low: 5 requests a minute was observed for a new account. Every request waits
-  its turn (REQUEST_INTERVAL_SECONDS), and a 429 response is retried after the number of seconds
-  its Retry-After header gives. A long run is therefore slow (about 12 s per opinion), so each
-  opinion response is cached on disk and a re-run fetches only opinions it has not seen.
-- Listing opinions through /clusters/ filtered by court timed out after 60 s, so listing goes
-  through /search/, which answers in under a second. Search pages are not cached: they change as
-  courts file new opinions, and one page lists 20 cases.
-"""
+# Pulls Indiana court opinions from the CourtListener API (v4).
+#
+# We list cases with the search endpoint, then fetch each opinion's text separately.
+# The API only allows ~5 requests a minute, so every request waits its turn and opinions
+# get cached to disk. Listing through /clusters/ timed out for us, which is why we use /search/.
 
 import json
 import logging
@@ -32,167 +21,158 @@ log = logging.getLogger(__name__)
 
 API_BASE_URL = "https://www.courtlistener.com/api/rest/v4/"
 SITE_URL = "https://www.courtlistener.com"
-# Cached API responses; 02_backend/data/ is git-ignored.
 DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "case_law" / "courtlistener"
 USER_AGENT = "Jurix-ingest/0.1 (+https://github.com/ShreyAgarwal71/Jurix)"
 HTTP_TIMEOUT_SECONDS = 60
-# 60 s / 5 requests, plus a margin so that clock jitter never makes a sixth request in a minute.
+
+# 5 requests/min = one every 12s, plus a little slack
 REQUEST_INTERVAL_SECONDS = 12.5
-# Tries per request: the first, then retries after a 429, a server error, or a timeout.
 MAX_ATTEMPTS = 4
-# How long to wait after a 429 that has no usable Retry-After header.
 DEFAULT_RETRY_AFTER_SECONDS = 60
-# The opinion fields the parser reads; asking for only these keeps responses small.
-OPINION_FIELDS = (
-    "id",
-    "type",
-    "cluster_id",
-    "absolute_url",
-    "download_url",
-    "plain_text",
-    "html_with_citations",
-)
+
+# only ask for the fields we actually use
+OPINION_FIELDS = "id,type,cluster_id,absolute_url,download_url,plain_text,html_with_citations"
+
+_last_request_time = None
 
 
+# Error for a request that failed for good (bad token, or still failing after every retry).
+# Raised by: fetch_json, request_json
 class CourtListenerError(RuntimeError):
-    """A request that failed for good: refused, or still failing after MAX_ATTEMPTS tries."""
+    pass
 
 
-class Throttle:
-    """Spaces calls to wait() at least `interval` seconds apart."""
-
-    def __init__(self, interval: float) -> None:
-        self.interval = interval
-        self.last: float | None = None  # time.monotonic() of the previous call
-
-    def wait(self) -> None:
-        if self.last is not None:
-            remaining = self.interval - (time.monotonic() - self.last)
-            if remaining > 0:
-                time.sleep(remaining)
-        self.last = time.monotonic()
+# Sleeps until REQUEST_INTERVAL_SECONDS have passed since the last request.
+# Input: none
+# Output: none (just waits)
+# Used in: fetch_json, before every request
+def wait_for_rate_limit():
+    global _last_request_time
+    if _last_request_time is not None:
+        elapsed = time.monotonic() - _last_request_time
+        if elapsed < REQUEST_INTERVAL_SECONDS:
+            time.sleep(REQUEST_INTERVAL_SECONDS - elapsed)
+    _last_request_time = time.monotonic()
 
 
-# One throttle for the whole process: the rate limit counts every request from this token.
-throttle = Throttle(REQUEST_INTERVAL_SECONDS)
-
-
-# --- Requests ------------------------------------------------------------------------------------
-
-
+# Makes a single GET request with our API token. This is the only function that hits
+# the network, so tests swap it out for a fake.
+# Input: url, a full API URL
+# Output: the response body as parsed JSON
+# Used in: fetch_json
 def request_json(url: str) -> Any:
-    """GET `url` once and decode its JSON body. Raises urllib's errors unchanged.
-
-    The only function here that uses the network, so that tests can replace it.
-    """
     token = settings.courtlistener_api_token
     if not token:
-        raise CourtListenerError(
-            "COURTLISTENER_API_TOKEN is not set; add it to .env (see .env.example)"
-        )
+        raise CourtListenerError("COURTLISTENER_API_TOKEN is missing from .env")
+
     headers = {"Authorization": f"Token {token}", "User-Agent": USER_AGENT}
     request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
         return json.load(response)
 
 
+# GETs a URL, retrying up to MAX_ATTEMPTS times.
+# 429 (rate limited): waits however long the server says.
+# 5xx or timeout: waits REQUEST_INTERVAL_SECONDS and tries again.
+# Anything else (e.g. 401 bad token) fails right away.
+# Input: url, a full API URL
+# Output: the response body as parsed JSON
+# Used in: iter_search_results, fetch_opinion
 def fetch_json(url: str) -> Any:
-    """GET `url` as JSON, waiting for the throttle first and retrying what a retry can fix.
-
-    Retries a 429 after its Retry-After delay, and a server error (5xx), timeout, or dropped
-    connection after REQUEST_INTERVAL_SECONDS. Any other HTTP error, such as 401 for a bad token,
-    is raised at once as a CourtListenerError.
-    """
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        throttle.wait()
+        wait_for_rate_limit()
         try:
             return request_json(url)
-        except urllib.error.HTTPError as error:
-            if error.code == 429:
-                delay = retry_after_seconds(error)
-            elif error.code >= 500:
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                delay = retry_after_seconds(e)
+            elif e.code >= 500:
                 delay = REQUEST_INTERVAL_SECONDS
+            elif e.code in (401, 403):
+                raise CourtListenerError(f"HTTP {e.code} - check your API token") from e
             else:
-                hint = " (check COURTLISTENER_API_TOKEN)" if error.code in (401, 403) else ""
-                raise CourtListenerError(
-                    f"{url}: HTTP {error.code} {error.reason}{hint}"
-                ) from error
-            reason = f"HTTP {error.code}"
-        # HTTPError is a URLError too, so it must be caught first, above.
-        except (TimeoutError, urllib.error.URLError) as error:
-            delay, reason = REQUEST_INTERVAL_SECONDS, str(error)
-        if attempt == MAX_ATTEMPTS:
-            raise CourtListenerError(f"{url}: still failing after {MAX_ATTEMPTS} tries ({reason})")
-        log.warning("%s: %s; retrying in %.0f s", url, reason, delay)
-        time.sleep(delay)
-    raise AssertionError("unreachable")  # the loop always returns or raises
+                raise CourtListenerError(f"HTTP {e.code} for {url}") from e
+            problem = f"HTTP {e.code}"
+        # has to come after HTTPError since HTTPError is a subclass of URLError
+        except (TimeoutError, urllib.error.URLError) as e:
+            delay = REQUEST_INTERVAL_SECONDS
+            problem = str(e)
+
+        if attempt < MAX_ATTEMPTS:
+            log.warning("%s (%s), retrying in %ds", url, problem, delay)
+            time.sleep(delay)
+
+    raise CourtListenerError(f"gave up on {url} after {MAX_ATTEMPTS} tries ({problem})")
 
 
+# Works out how long a 429 response wants us to wait.
+# Input: error, the 429 response
+# Output: seconds to wait (its Retry-After header + 1, or 60 if the header is missing)
+# Used in: fetch_json
 def retry_after_seconds(error: urllib.error.HTTPError) -> float:
-    """The wait a 429 response asks for, in seconds, plus one to be safe."""
-    value = error.headers.get("Retry-After") if error.headers else None
     try:
-        return float(value) + 1
-    except (TypeError, ValueError):
+        return float(error.headers["Retry-After"]) + 1
+    except (TypeError, ValueError, KeyError):
         return DEFAULT_RETRY_AFTER_SECONDS
 
 
-# --- Listing and fetching opinions ---------------------------------------------------------------
-
-
+# Builds the search URL for a court's published opinions, newest first.
+# Input: court_id (CourtListener's id, like "ind"), filed_after (optional, skips older ones)
+# Output: the URL of the first search page
+# Used in: iter_search_results
 def search_url(court_id: str, filed_after: date | None = None) -> str:
-    """The first search page of a court's published opinions, newest first."""
     params = {
-        "type": "o",  # opinions
+        "type": "o",  # o = opinions
         "court": court_id,
         "stat_Published": "on",
         "order_by": "dateFiled desc",
     }
-    if filed_after is not None:
+    if filed_after:
         params["filed_after"] = filed_after.isoformat()
     return f"{API_BASE_URL}search/?{urlencode(params)}"
 
 
+# Goes through a court's search results page by page, following each page's "next" link.
+# Input: court_id, limit (max results, None for all), filed_after (optional)
+# Output: yields one search result per case: the case info plus the ids of its opinions
+# Used in: the opinion parser (next task), which then calls fetch_opinion on each id
 def iter_search_results(
     court_id: str, limit: int | None = None, filed_after: date | None = None
-) -> Iterator[dict[str, Any]]:
-    """Yield a court's search results (one per case), newest first, following `next` links.
-
-    Stops after `limit` results if given. Each result names the case's opinions, whose text
-    fetch_opinion gets.
-    """
-    url: str | None = search_url(court_id, filed_after)
-    yielded = 0
+) -> Iterator[dict]:
+    url = search_url(court_id, filed_after)
+    count = 0
     while url:
         page = fetch_json(url)
         for result in page["results"]:
-            if limit is not None and yielded >= limit:
+            if limit is not None and count >= limit:
                 return
             yield result
-            yielded += 1
-        url = page.get("next")
+            count += 1
+        url = page["next"]
 
 
-def fetch_opinion(opinion_id: int | str, cache_dir: Path = DATA_DIR) -> dict[str, Any]:
-    """One opinion's OPINION_FIELDS, from the cache if fetched before, else from the API."""
-    opinion_id = int(opinion_id)  # API ids are integers; this also keeps the path inside cache_dir
+# Gets one opinion's text and details, reading from the cache if we already downloaded it.
+# Input: opinion_id (from a search result's "opinions" list), cache_dir (default DATA_DIR)
+# Output: dict of the opinion's OPINION_FIELDS
+# Used in: the opinion parser (next task)
+def fetch_opinion(opinion_id: int | str, cache_dir: Path = DATA_DIR) -> dict:
+    opinion_id = int(opinion_id)  # makes sure the id can't be used to escape cache_dir
     path = cache_dir / "opinions" / f"{opinion_id}.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
-    opinion = fetch_json(
-        f"{API_BASE_URL}opinions/{opinion_id}/?{urlencode({'fields': ','.join(OPINION_FIELDS)})}"
-    )
+
+    opinion = fetch_json(f"{API_BASE_URL}opinions/{opinion_id}/?fields={OPINION_FIELDS}")
     write_json(path, opinion)
     return opinion
 
 
-def write_json(path: Path, data: Any) -> None:
-    """Save `data` as `path`, via a temporary file, so that a crash never leaves half a file
-    that a later run would trust."""
+# Saves data as a JSON file. Writes to a temp file first and then renames it, so if the
+# script crashes mid-write we don't end up with a half-written cache file.
+# Input: path (where to save), data (anything JSON can hold)
+# Output: none (writes the file)
+# Used in: fetch_opinion
+def write_json(path: Path, data: Any):
     path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(path.name + ".part")
-    try:
-        partial.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        partial.replace(path)
-    finally:
-        partial.unlink(missing_ok=True)
+    tmp = path.with_suffix(".part")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
