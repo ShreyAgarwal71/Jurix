@@ -2,9 +2,10 @@ from typing import Protocol
 
 
 class AiClient(Protocol):
-    """The single seam to the model provider. Nothing else should call a provider directly."""
+    """The single seam to the model provider. Nothing else should call a provider directly.
 
-    def embed(self, text: str) -> list[float]: ...
+    Embeddings are not part of this interface: they run locally, see app/ai/embeddings.py.
+    """
 
     def generate(self, prompt: str) -> str: ...
 

@@ -1,13 +1,13 @@
 """Create user-owned research intakes.
 
-Revision ID: 0002
+Revision ID: intake_0002
 Revises: 0001
 """
 
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0002"
+revision = "intake_0002"
 down_revision = "0001"
 branch_labels = None
 depends_on = None
