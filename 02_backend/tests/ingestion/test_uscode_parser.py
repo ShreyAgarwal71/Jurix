@@ -3,8 +3,8 @@
 Most tests parse fixtures/uslm_sample.xml, trimmed from the official USLM files of release point
 119-102not101; its header comment lists each excerpt and marks the synthetic sections. A few
 tests use smaller real excerpts, inline below, for structures the fixture does not contain.
-No test uses the network: the ones that download replace uscode.fetch with a fake, and every zip
-is written to pytest's tmp_path.
+No test uses the network: the ones that download replace download.fetch with a fake, and every
+zip is written to pytest's tmp_path.
 """
 
 import io
@@ -18,7 +18,7 @@ from typing import IO
 
 import pytest
 
-from app.ingestion.statutes import uscode
+from app.ingestion.statutes import download
 from app.ingestion.statutes.records import StatuteSection, Unit
 from app.ingestion.statutes.uscode import (
     USLM_NAMESPACE,
@@ -32,6 +32,7 @@ from app.ingestion.statutes.uscode import (
     parse_uslm,
     title_zip_url,
 )
+from tests.ingestion.helpers import stub_fetch, zip_bytes
 
 FIXTURE = Path(__file__).parent / "fixtures" / "uslm_sample.xml"
 EN_DASH = "\u2013"
@@ -74,31 +75,6 @@ def units_of(body: str) -> list[Unit]:
     )
     [section] = parse_uslm(document, Counter())
     return section.units
-
-
-def zip_bytes(members: dict[str, bytes]) -> bytes:
-    """A zip archive holding `members` (file name -> content), built in memory."""
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        for name, content in members.items():
-            archive.writestr(name, content)
-    return buffer.getvalue()
-
-
-def stub_fetch(monkeypatch: pytest.MonkeyPatch, body: bytes) -> list[str]:
-    """Make uscode.fetch write `body` instead of downloading; return the URLs it is asked for.
-
-    Tests must not use the network: uscode.house.gov is sometimes down for maintenance, and what
-    it serves changes with every release point.
-    """
-    requested: list[str] = []
-
-    def fetch(url: str, out: IO[bytes]) -> None:
-        requested.append(url)
-        out.write(body)
-
-    monkeypatch.setattr(uscode, "fetch", fetch)
-    return requested
 
 
 # --- Which sections are yielded ------------------------------------------------------------------
@@ -509,7 +485,7 @@ def test_download_title_reuses_a_valid_zip_already_on_disk(tmp_path, monkeypatch
     def fetch(url: str, out: IO[bytes]) -> None:
         raise AssertionError("network must not be used")
 
-    monkeypatch.setattr(uscode, "fetch", fetch)
+    monkeypatch.setattr(download, "fetch", fetch)
 
     assert download_title(4, RELEASE_POINT, data_dir=tmp_path) == on_disk
 

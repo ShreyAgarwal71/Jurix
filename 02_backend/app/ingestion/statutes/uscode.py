@@ -18,8 +18,6 @@ Two quirks of the format shape the parser:
 import io
 import logging
 import re
-import shutil
-import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
@@ -28,6 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
+# Used as download.fetch, not imported by name, so that tests can replace download.fetch.
+from app.ingestion.statutes import download
 from app.ingestion.statutes.records import StatuteSection, Unit
 
 log = logging.getLogger(__name__)
@@ -39,8 +39,6 @@ USCODE_BASE_URL = "https://uscode.house.gov/download/"
 # while the official site shows its "Under Maintenance" page.
 USCODE_MIRROR_BASE_URL = f"https://web.archive.org/web/20260828id_/{USCODE_BASE_URL}"
 DOWNLOAD_PAGE = "download.shtml"
-USER_AGENT = "Mozilla/5.0 (compatible; Jurix-ingest/0.1; +https://github.com/ShreyAgarwal71/Jurix)"
-HTTP_TIMEOUT_SECONDS = 60
 DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "statutes" / "uscode"
 # Title 53 is reserved: it has no sections and no download.
 USCODE_TITLES: list[int] = [n for n in range(1, 55) if n != 53]
@@ -161,7 +159,7 @@ def discover_release_point(base_url: str = USCODE_BASE_URL) -> ReleasePoint:
     """The release point that the download page currently links to."""
     page_url = download_url(base_url, DOWNLOAD_PAGE)
     page = io.BytesIO()
-    fetch(page_url, page)
+    download.fetch(page_url, page)
     try:
         return find_release_point_in_page(page.getvalue().decode("utf-8", errors="replace"))
     except ValueError as error:
@@ -189,31 +187,12 @@ def download_title(
         return target
     url = title_zip_url(title, release_point, base_url)
     target.parent.mkdir(parents=True, exist_ok=True)
-    # Write beside the target and rename at the end, so a failed download never leaves a
-    # half-written zip that a later run would trust.
-    partial = target.with_name(target.name + ".part")
-    try:
-        with partial.open("wb") as out:
-            fetch(url, out)
-        if not zipfile.is_zipfile(partial):
-            # The site answers with an HTML page, not an error status, while under maintenance.
-            raise ValueError(f"Download from {url} is not a zip file")
-        partial.replace(target)
-    finally:
-        partial.unlink(missing_ok=True)
+    download.download_file(url, target)
+    if not zipfile.is_zipfile(target):
+        target.unlink()
+        # The site answers with an HTML page, not an error status, while under maintenance.
+        raise ValueError(f"Download from {url} is not a zip file")
     return target
-
-
-def fetch(url: str, out: IO[bytes]) -> None:
-    """Copy the body of `url` into `out`."""
-    log.info("Fetching %s", url)
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
-            shutil.copyfileobj(response, out)
-    except OSError as error:
-        # urllib's messages ("HTTP Error 404: Not Found") do not say which URL failed.
-        raise OSError(f"Could not fetch {url}: {error}") from error
 
 
 def parse_title_zip(zip_path: Path, skipped: Counter[str]) -> Iterator[StatuteSection]:
