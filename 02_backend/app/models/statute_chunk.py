@@ -66,7 +66,7 @@ class StatuteChunk(Base):
     # --- Shared with the case-law chunk table -------------------------------------------------
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, server_default=NEXT_SOURCE_ID)
     jurisdiction: Mapped[str] = mapped_column(Text)  # "US" | "IN"
-    source_type: Mapped[str] = mapped_column(Text, default=SOURCE_TYPE, server_default=SOURCE_TYPE)
+    source_type: Mapped[str] = mapped_column(Text, server_default=SOURCE_TYPE)
     # The source's own identifier, verbatim: "/us/usc/t4/s113", "24-5-0.5-3-b".
     external_id: Mapped[str] = mapped_column(Text)
     citation: Mapped[str] = mapped_column(Text)  # "4 U.S.C. § 113", "Ind. Code § 24-5-0.5-3"

@@ -35,7 +35,7 @@ from app.ai.embeddings import MAX_CHUNK_TOKENS, count_tokens, embed_passages
 from app.core.db import SessionLocal
 from app.ingestion.statutes.chunker import chunk_section, embedding_text
 from app.ingestion.statutes.indiana import download_code, parse_code_zip
-from app.ingestion.statutes.records import StatuteChunk, StatuteSection
+from app.ingestion.statutes.records import DUPLICATE, MALFORMED, StatuteChunk, StatuteSection
 from app.ingestion.statutes.uscode import (
     USCODE_BASE_URL,
     USCODE_MIRROR_BASE_URL,
@@ -66,29 +66,15 @@ USCODE_SOURCE_NAME = "uscode.house.gov {release_point}"
 INDIANA_SOURCE_NAME = "iga.in.gov {year}"
 CORPUS_TYPE = "statute"
 RUNNING, SUCCEEDED, FAILED = "running", "succeeded", "failed"
-# Reasons for skipping a section, as keys of the `skipped` counter that the parsers also fill.
-MALFORMED, DUPLICATE = "malformed", "duplicate"
 # Chunks embedded and written together: the model embeds a batch faster than its chunks one by
 # one, and one statement per batch keeps round trips to the database few.
 BATCH_SIZE = 128
 # Sections between progress lines; a full U.S. Code run takes about an hour.
 PROGRESS_EVERY = 500
-# What an upsert overwrites in a chunk that is already stored: everything but the key columns,
-# source_type (always SOURCE_TYPE) and updated_at (set to now()).
-UPSERT_COLUMNS = (
-    "text",
-    "lead_in",
-    "embedding",
-    "title",
-    "history",
-    "effective_date",
-    "source_url",
-    "citation",
-    "code_title",
-    "title_name",
-    "section",
-    "corpus_run_id",
-)
+# The columns an upsert never overwrites in a chunk that is already stored: the ones that
+# identify it, and source_type, which is always SOURCE_TYPE. Every other column of the row is
+# overwritten, and updated_at is set to now().
+KEY_COLUMNS = frozenset({"jurisdiction", "external_id", "chunk_index", "source_type"})
 
 
 @dataclass
@@ -116,11 +102,11 @@ def main(argv: list[str] | None = None) -> None:
         source_name, sections = indiana_source(args, skipped)
     section_chunks = chunk_sections(limited(sections, args.limit), skipped)
     if args.dry_run:
-        print_summary(dry_run(section_chunks, skipped), skipped)
+        print_dry_run_summary(dry_run(section_chunks, skipped), skipped)
         return
     with SessionLocal() as session:
         run = run_ingestion(session, source_name, section_chunks, skipped)
-        print_summary(run, skipped)
+        print_run_summary(run, skipped)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -326,7 +312,9 @@ def write_batch(session: Session, chunks: list[StatuteChunk], run_id: int) -> No
     vectors = embed_passages([embedding_text(chunk) for chunk in chunks])
     rows = [chunk_row(chunk, vector, run_id) for chunk, vector in zip(chunks, vectors, strict=True)]
     statement = insert(StatuteChunkRow).values(rows)
-    updates = {column: statement.excluded[column] for column in UPSERT_COLUMNS}
+    updates = {
+        column: statement.excluded[column] for column in rows[0] if column not in KEY_COLUMNS
+    }
     statement = statement.on_conflict_do_update(
         constraint=SOURCE_CHUNK_CONSTRAINT, set_={**updates, "updated_at": func.now()}
     )
@@ -372,19 +360,22 @@ def log_progress(sections: int, chunks: int, started: float, skipped: Counter[st
     )
 
 
-def print_summary(summary: Stats | CorpusRun, skipped: Counter[str]) -> None:
-    """Print the outcome of a dry run (its Stats) or of an ingestion run (its CorpusRun)."""
-    if isinstance(summary, Stats):
-        print(f"Sections: {summary.sections}")
-        print(f"Chunks: {summary.chunks} ({summary.chunks_with_lead_in} with a lead-in)")
-        print(f"Most tokens in a chunk: {summary.max_tokens} (limit {MAX_CHUNK_TOKENS})")
-        print(f"Elapsed: {summary.elapsed_seconds:.1f} s")
-    else:
-        print(f"Corpus run {summary.id} ({summary.source_name}): {summary.status}")
-        print(f"Chunks written: {summary.records_added}")
-        if summary.finished_at is not None:
-            elapsed = summary.finished_at - summary.started_at
-            print(f"Elapsed: {elapsed.total_seconds():.1f} s")
+def print_dry_run_summary(stats: Stats, skipped: Counter[str]) -> None:
+    """Print what a dry run found."""
+    print(f"Sections: {stats.sections}")
+    print(f"Chunks: {stats.chunks} ({stats.chunks_with_lead_in} with a lead-in)")
+    print(f"Most tokens in a chunk: {stats.max_tokens} (limit {MAX_CHUNK_TOKENS})")
+    print(f"Elapsed: {stats.elapsed_seconds:.1f} s")
+    print(f"Skipped sections: {skipped_text(skipped)}")
+
+
+def print_run_summary(run: CorpusRun, skipped: Counter[str]) -> None:
+    """Print how an ingestion run ended."""
+    print(f"Corpus run {run.id} ({run.source_name}): {run.status}")
+    print(f"Chunks written: {run.records_added}")
+    if run.finished_at is not None:
+        elapsed = run.finished_at - run.started_at
+        print(f"Elapsed: {elapsed.total_seconds():.1f} s")
     print(f"Skipped sections: {skipped_text(skipped)}")
 
 

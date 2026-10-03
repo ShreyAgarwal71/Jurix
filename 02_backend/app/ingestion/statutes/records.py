@@ -5,8 +5,26 @@ the numbered pieces of the section ((a), (a)(1), ...) in reading order, so that 
 cut a long section at structural boundaries and give each chunk the text that introduces it.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import date
+
+# Why a parser left a section out, as keys of the `skipped` counter every parser and the
+# ingestion fill. Shared here so the three modules cannot drift apart in spelling.
+NON_OPERATIVE = "non_operative"  # a stub left by repeal, expiry, transfer, etc.
+MALFORMED = "malformed"  # no identifier, empty body, or text the chunker cannot cut
+FUTURE_VERSION = "future_version"  # a version of a section not yet in force on the run date
+EXPIRED_VERSION = "expired_version"  # a version no longer in force on the run date
+DUPLICATE = "duplicate"  # a section whose key already came earlier in the same run
+
+# How both parsers write a table row into plain text: cells separated by this.
+TABLE_CELL_SEPARATOR = " | "
+WHITESPACE_RUN = re.compile(r"\s+")
+
+
+def normalise(text: str) -> str:
+    """`text` with each whitespace run, line breaks and no-break spaces included, one space."""
+    return " ".join(text.split())
 
 
 @dataclass(frozen=True)

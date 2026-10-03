@@ -15,7 +15,7 @@ import pytest
 
 from app.ai.embeddings import MAX_CHUNK_TOKENS, count_tokens
 from app.ingestion.statutes.chunker import chunk_section, embedding_text
-from app.ingestion.statutes.records import StatuteChunk, StatuteSection, Unit
+from app.ingestion.statutes.records import StatuteChunk, StatuteSection, Unit, normalise
 from app.ingestion.statutes.uscode import parse_uslm
 
 FIXTURE = Path(__file__).parent / "fixtures" / "uslm_sample.xml"
@@ -98,14 +98,9 @@ def tokens(chunk: StatuteChunk) -> int:
     return count_tokens(embedding_text(chunk))
 
 
-def normalised(text: str) -> str:
-    """`text` with every run of whitespace replaced by one space."""
-    return " ".join(text.split())
-
-
 def all_text(chunks: list[StatuteChunk]) -> str:
     """The chunks' texts in order, whitespace-normalised, for comparison with the source text."""
-    return normalised(" ".join(chunk.text for chunk in chunks))
+    return normalise(" ".join(chunk.text for chunk in chunks))
 
 
 # --- Sections that fit in one chunk --------------------------------------------------------------
@@ -163,7 +158,7 @@ def test_chunks_are_numbered_from_zero_in_reading_order():
 def test_chunks_together_hold_the_section_text_once():
     section = long_section()
 
-    assert all_text(chunk_section(section)) == normalised(section.text)
+    assert all_text(chunk_section(section)) == normalise(section.text)
 
 
 def test_first_chunk_has_no_lead_in_line_when_its_first_unit_has_no_lead_in():
@@ -247,7 +242,7 @@ def test_oversized_unit_is_split_after_sentence_ends_into_chunks_that_fit():
     assert len(chunks) >= 2
     assert all(tokens(chunk) <= MAX_CHUNK_TOKENS for chunk in chunks)
     assert all(chunk.text.endswith("fiscal year.") for chunk in chunks)
-    assert all_text(chunks) == normalised(unit.text)
+    assert all_text(chunks) == normalise(unit.text)
     assert all(chunk.lead_in == lead_in for chunk in chunks)
 
 
@@ -259,7 +254,7 @@ def test_oversized_unit_without_sentence_ends_is_split_between_words():
 
     assert len(chunks) >= 2
     assert all(tokens(chunk) <= MAX_CHUNK_TOKENS for chunk in chunks)
-    assert all_text(chunks) == normalised(unit.text)
+    assert all_text(chunks) == normalise(unit.text)
 
 
 def test_text_without_whitespace_too_long_for_a_chunk_is_rejected():

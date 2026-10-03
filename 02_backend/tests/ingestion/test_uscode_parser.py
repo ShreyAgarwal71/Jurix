@@ -14,11 +14,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
 from pathlib import Path
-from typing import IO
 
 import pytest
 
-from app.ingestion.statutes import download
 from app.ingestion.statutes.records import StatuteSection, Unit
 from app.ingestion.statutes.uscode import (
     USLM_NAMESPACE,
@@ -32,7 +30,7 @@ from app.ingestion.statutes.uscode import (
     parse_uslm,
     title_zip_url,
 )
-from tests.ingestion.helpers import stub_fetch, zip_bytes
+from tests.ingestion.helpers import forbid_fetch, stub_fetch, zip_bytes
 
 FIXTURE = Path(__file__).parent / "fixtures" / "uslm_sample.xml"
 EN_DASH = "\u2013"
@@ -481,11 +479,7 @@ def test_download_title_reuses_a_valid_zip_already_on_disk(tmp_path, monkeypatch
     on_disk = tmp_path / "119-102not101" / "usc04.zip"
     on_disk.parent.mkdir()
     on_disk.write_bytes(zip_bytes({"usc04.xml": b"<uscDoc/>"}))
-
-    def fetch(url: str, out: IO[bytes]) -> None:
-        raise AssertionError("network must not be used")
-
-    monkeypatch.setattr(download, "fetch", fetch)
+    forbid_fetch(monkeypatch)
 
     assert download_title(4, RELEASE_POINT, data_dir=tmp_path) == on_disk
 

@@ -32,3 +32,12 @@ def stub_fetch(monkeypatch: pytest.MonkeyPatch, body: bytes) -> list[str]:
 
     monkeypatch.setattr(download, "fetch", fetch)
     return requested
+
+
+def forbid_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make any download attempt fail the test, for cases that must be served from disk."""
+
+    def fetch(url: str, out: IO[bytes]) -> None:
+        raise AssertionError(f"network must not be used (tried to fetch {url})")
+
+    monkeypatch.setattr(download, "fetch", fetch)

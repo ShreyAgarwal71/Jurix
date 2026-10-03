@@ -12,11 +12,9 @@ import zipfile
 from collections import Counter
 from datetime import date
 from pathlib import Path
-from typing import IO
 
 import pytest
 
-from app.ingestion.statutes import download
 from app.ingestion.statutes.indiana import (
     MIN_ZIP_BYTES,
     VersionWindow,
@@ -28,7 +26,7 @@ from app.ingestion.statutes.indiana import (
     parse_version_note,
 )
 from app.ingestion.statutes.records import StatuteSection, Unit
-from tests.ingestion.helpers import stub_fetch, zip_bytes
+from tests.ingestion.helpers import forbid_fetch, stub_fetch, zip_bytes
 
 FIXTURE = Path(__file__).parent / "fixtures" / "indiana_title_sample.html"
 YEAR = 2026
@@ -648,11 +646,7 @@ def test_download_code_saves_the_zip_in_the_data_dir(tmp_path, monkeypatch, code
 def test_download_code_reuses_a_valid_zip_already_on_disk(tmp_path, monkeypatch, code_zip):
     on_disk = tmp_path / "2026-Indiana-Code-html.zip"
     on_disk.write_bytes(code_zip)
-
-    def fetch(url: str, out: IO[bytes]) -> None:
-        raise AssertionError("network must not be used")
-
-    monkeypatch.setattr(download, "fetch", fetch)
+    forbid_fetch(monkeypatch)
 
     assert download_code(2026, data_dir=tmp_path) == on_disk
 

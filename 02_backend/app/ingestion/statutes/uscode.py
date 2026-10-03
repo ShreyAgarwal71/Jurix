@@ -28,7 +28,15 @@ from typing import IO
 
 # Used as download.fetch, not imported by name, so that tests can replace download.fetch.
 from app.ingestion.statutes import download
-from app.ingestion.statutes.records import StatuteSection, Unit
+from app.ingestion.statutes.records import (
+    MALFORMED,
+    NON_OPERATIVE,
+    TABLE_CELL_SEPARATOR,
+    WHITESPACE_RUN,
+    StatuteSection,
+    Unit,
+    normalise,
+)
 
 log = logging.getLogger(__name__)
 
@@ -105,12 +113,11 @@ BLOCK_TAGS = frozenset(
 )
 TABLE_ROW_TAG = "tr"
 TABLE_CELL_TAGS = ("td", "th")
-# Adjacent XHTML table cells have no whitespace between them ("0616Width of stripe").
-TABLE_CELL_SEPARATOR = " | "
+# Adjacent XHTML table cells have no whitespace between them ("0616Width of stripe"), so cells
+# are joined with the shared TABLE_CELL_SEPARATOR and rows with this.
 TABLE_ROW_SEPARATOR = "\n"
-# Newlines and indentation in the source are layout, not content. Python's \s also matches the
-# narrow no-break space (U+202F) after "§" and the no-break space (U+00A0).
-WHITESPACE_RUN = re.compile(r"\s+")
+# Newlines and indentation in the source are layout, not content; WHITESPACE_RUN (which also
+# matches the narrow no-break space after "§" and the no-break space) collapses them.
 
 
 @dataclass(frozen=True)
@@ -183,16 +190,9 @@ def download_title(
     A valid zip already on disk is reused, so an interrupted run resumes where it stopped.
     """
     target = data_dir / release_point.name / f"usc{title:02d}.zip"
-    if target.exists() and zipfile.is_zipfile(target):
-        return target
     url = title_zip_url(title, release_point, base_url)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    download.download_file(url, target)
-    if not zipfile.is_zipfile(target):
-        target.unlink()
-        # The site answers with an HTML page, not an error status, while under maintenance.
-        raise ValueError(f"Download from {url} is not a zip file")
-    return target
+    # The site answers with an HTML page, not an error status, while under maintenance.
+    return download.download_checked(url, target, zipfile.is_zipfile, expected="a zip file")
 
 
 def parse_title_zip(zip_path: Path, skipped: Counter[str]) -> Iterator[StatuteSection]:
@@ -246,14 +246,14 @@ def read_section(
 ) -> StatuteSection | None:
     """The record for one top-level section, or None (counted in `skipped`) if it is not law."""
     if is_non_operative(section):
-        skipped["non_operative"] += 1
+        skipped[NON_OPERATIVE] += 1
         return None
     identifier = section.get("identifier", "")
     blank_repeated_footnote_markers(section)
     units = collect_units(section)
     problem = malformed_reason(identifier, units)
     if problem is not None:
-        skipped["malformed"] += 1
+        skipped[MALFORMED] += 1
         log.warning("Skipping section %s: %s", identifier or "<no identifier>", problem)
         return None
     number = section_number(identifier)
@@ -403,7 +403,7 @@ def flatten_text(element: ET.Element) -> str:
     """
     pieces: list[str] = []
     append_text(element, pieces)
-    lines = (" ".join(line.split()) for line in "".join(pieces).split(TABLE_ROW_SEPARATOR))
+    lines = (normalise(line) for line in "".join(pieces).split(TABLE_ROW_SEPARATOR))
     return TABLE_ROW_SEPARATOR.join(line for line in lines if line)
 
 

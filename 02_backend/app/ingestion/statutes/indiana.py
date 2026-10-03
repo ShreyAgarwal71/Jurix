@@ -28,8 +28,17 @@ from pathlib import Path, PurePosixPath
 
 from bs4 import BeautifulSoup, Tag
 
-from app.ingestion.statutes.download import USER_AGENT, download_file
-from app.ingestion.statutes.records import StatuteSection, Unit
+from app.ingestion.statutes.download import USER_AGENT, download_checked
+from app.ingestion.statutes.records import (
+    EXPIRED_VERSION,
+    FUTURE_VERSION,
+    MALFORMED,
+    NON_OPERATIVE,
+    TABLE_CELL_SEPARATOR,
+    StatuteSection,
+    Unit,
+    normalise,
+)
 
 log = logging.getLogger(__name__)
 
@@ -114,8 +123,6 @@ STANDARD_INDENTS = frozenset({0.0, 0.31, 0.4375, 0.561667})
 # WordPerfect indents editorial lines (derivation lines, blank spacers) 0.185in. On the 20 lines of
 # law that have it, in five sections such as subsection (b) of IC 27-8-13-8, it is not a level.
 EDITORIAL_INDENT = 0.185
-# A table row becomes one unit: its cells' text joined as by the U.S. Code parser.
-TABLE_CELL_SEPARATOR = " | "
 
 
 @dataclass(frozen=True)
@@ -178,20 +185,12 @@ def download_code(year: int, data_dir: Path = DATA_DIR) -> Path:
     A valid zip already there is reused, so a run makes at most one request.
     """
     target = data_dir / f"{year}-Indiana-Code-html.zip"
-    if is_code_zip(target):
-        return target
-    url = code_zip_url(year)
-    data_dir.mkdir(parents=True, exist_ok=True)
-    download_file(url, target)
-    if not is_code_zip(target):
-        size = target.stat().st_size
-        target.unlink()
-        raise ValueError(
-            f"Download from {url} is not the Indiana Code zip ({size} bytes). For a file it does "
-            "not have, and for a client whose User-Agent it rejects, the server sends a small "
-            f"JavaScript page with status 200; this request's User-Agent was {USER_AGENT!r}."
-        )
-    return target
+    expected = (
+        "the Indiana Code zip. For a file it does not have, and for a client whose User-Agent it "
+        f"rejects, the server sends a small JavaScript page with status 200; this request's "
+        f"User-Agent was {USER_AGENT!r}"
+    )
+    return download_checked(code_zip_url(year), target, is_code_zip, expected)
 
 
 def is_code_zip(path: Path) -> bool:
@@ -339,6 +338,8 @@ def span_text(header: Tag, span_id: str) -> str:
 
 def log_unusual_indents(body: Tag) -> None:
     """Log at DEBUG, once per title file, each paragraph indent that is not a standard level."""
+    if not log.isEnabledFor(logging.DEBUG):
+        return  # the scan over every paragraph is only worth it when the lines are shown
     title = body.find("div", class_=TITLE)
     title_number = header_number(title) if isinstance(title, Tag) else "?"
     indents = {indent(paragraph) for paragraph in body.find_all("p", recursive=False)}
@@ -388,7 +389,7 @@ def read_section(
 
 def reject_malformed(block: Block, reason: str, skipped: Counter[str]) -> None:
     """Count a section that cannot become a record, and log which one and why."""
-    skipped["malformed"] += 1
+    skipped[MALFORMED] += 1
     label = block.header.get("id") or f"<no id> ({span_text(block.header, NUMBER_SPAN_ID)})"
     log.warning("Skipping section %s: %s", label, reason)
 
@@ -401,11 +402,11 @@ def skip_reason(
     A version is law only if its own window, its chapter's and its article's all contain as_of.
     """
     if is_stub_heading(heading) or window.repealed:
-        return "non_operative"
+        return NON_OPERATIVE
     for layer_window in (window, enclosing.chapter_window, enclosing.article_window):
         if not is_in_force(layer_window, as_of):
             starts_later = layer_window.start is not None and as_of < layer_window.start
-            return "future_version" if starts_later else "expired_version"
+            return FUTURE_VERSION if starts_later else EXPIRED_VERSION
     return None
 
 
@@ -439,7 +440,7 @@ def latest_versions(versions: list[StatuteSection], skipped: Counter[str]) -> li
         if version.effective_date is None or version.effective_date == latest
     ]
     if len(kept) < len(versions):
-        skipped["expired_version"] += len(versions) - len(kept)
+        skipped[EXPIRED_VERSION] += len(versions) - len(kept)
     return kept
 
 
@@ -577,10 +578,11 @@ def collect_units(text: list[Tag]) -> list[Unit]:
             line = strip_section_marker(line)
         if not line:
             continue  # a first paragraph that held only "Sec. 5."
+        # A line at this level closes every numbered unit nested deeper than it.
+        open_units = {lvl: open_unit for lvl, open_unit in open_units.items() if lvl <= level}
         number = PARAGRAPH_NUMBER.match(line)
         if number is not None:
             unit = numbered_unit(line, number.group(), level, open_units, chapeau)
-            open_units = {lvl: open_unit for lvl, open_unit in open_units.items() if lvl < level}
             open_units[level] = unit
             seen_number = True
         elif not seen_number and level == 0:
@@ -588,7 +590,6 @@ def collect_units(text: list[Tag]) -> list[Unit]:
             chapeau.append(line)
         else:
             unit = continuation(line, level, open_units, chapeau)
-            open_units = {lvl: open_unit for lvl, open_unit in open_units.items() if lvl <= level}
         units.append(unit)
     return units
 
@@ -603,7 +604,7 @@ def numbered_unit(
     text: str, number: str, level: int, open_units: dict[int, Unit], chapeau: list[str]
 ) -> Unit:
     """The unit of a numbered paragraph, nested in the open numbered units at lower levels."""
-    parents = [open_units[lvl] for lvl in sorted(open_units) if lvl < level]
+    parents = open_units_up_to(open_units, level - 1)
     label = (parents[-1].label if parents else "") + number
     lead_in = " ".join([*chapeau, *(parent.text for parent in parents)])
     return Unit(label=label, text=text, lead_in=lead_in)
@@ -612,10 +613,15 @@ def numbered_unit(
 def continuation(text: str, level: int, open_units: dict[int, Unit], chapeau: list[str]) -> Unit:
     """The unit of an unnumbered line: part of the open numbered unit at its level or the nearest
     one above, whose label it takes and whose text, after its parents' texts, is its lead-in."""
-    owners = [open_units[lvl] for lvl in sorted(open_units) if lvl <= level]
+    owners = open_units_up_to(open_units, level)
     label = owners[-1].label if owners else ""
     lead_in = " ".join([*chapeau, *(owner.text for owner in owners)])
     return Unit(label=label, text=text, lead_in=lead_in)
+
+
+def open_units_up_to(open_units: dict[int, Unit], level: int) -> list[Unit]:
+    """The open numbered units at levels up to `level`, outermost first."""
+    return [open_units[lvl] for lvl in sorted(open_units) if lvl <= level]
 
 
 def indent(paragraph: Tag) -> float:
@@ -650,8 +656,3 @@ def cell_text(cell: Tag) -> str:
     joined with a space; inline markup inside one paragraph adds none."""
     paragraphs = cell.find_all("p") or [cell]
     return normalise(" ".join(paragraph.get_text() for paragraph in paragraphs))
-
-
-def normalise(text: str) -> str:
-    """`text` with each whitespace run, line breaks and no-break spaces included, one space."""
-    return " ".join(text.split())

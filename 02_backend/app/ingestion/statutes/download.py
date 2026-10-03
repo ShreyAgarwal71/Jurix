@@ -11,6 +11,7 @@ Two quirks of the official sites shape this module:
 import logging
 import shutil
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import IO
 
@@ -46,3 +47,23 @@ def download_file(url: str, target: Path) -> None:
         partial.replace(target)
     finally:
         partial.unlink(missing_ok=True)
+
+
+def download_checked(
+    url: str, target: Path, is_valid: Callable[[Path], bool], expected: str
+) -> Path:
+    """Download `url` to `target` unless a valid copy is already there; return `target`.
+
+    `is_valid` says whether a file is what the caller asked for (a zip, the right size, ...).
+    A file that fails the check after downloading is deleted, so that a later run never trusts
+    it, and a ValueError names the URL and what was `expected` instead.
+    """
+    if target.exists() and is_valid(target):
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    download_file(url, target)
+    if not is_valid(target):
+        size = target.stat().st_size
+        target.unlink()
+        raise ValueError(f"Download from {url} is not {expected} ({size} bytes)")
+    return target

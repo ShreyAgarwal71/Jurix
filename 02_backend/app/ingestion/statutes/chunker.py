@@ -16,12 +16,11 @@ Quirks a reader must know:
   front.
 """
 
-import bisect
 import re
 from dataclasses import replace
 
 from app.ai.embeddings import MAX_CHUNK_TOKENS, count_tokens
-from app.ingestion.statutes.records import StatuteChunk, StatuteSection, Unit
+from app.ingestion.statutes.records import WHITESPACE_RUN, StatuteChunk, StatuteSection, Unit
 
 # count_tokens includes the model's two special tokens, [CLS] and [SEP]; an embedded text has them
 # once however many lines it joins.
@@ -34,7 +33,6 @@ LINE_BREAK = "\n"
 NUMBER_ONLY_UNIT = re.compile(r"\(\w+\)")
 # Where a unit too long for a chunk is cut first: after a sentence or clause that ends in . ; or :
 SENTENCE_BOUNDARY = re.compile(r"(?<=[.;:])\s+")
-WHITESPACE_RUN = re.compile(r"\s+")
 # A chunk keeps room for at least this many tokens of its own units; a longer lead-in is trimmed
 # from the front. A lead-in repeats the text of every enclosing unit, so it can outgrow a whole
 # chunk and leave no room for the unit at all: 4 U.S.C. § 7(m)(1) has a 610-token lead-in and
@@ -105,17 +103,14 @@ def trim_lead_in(lead_in: str, limit: int) -> str:
     """
     if token_cost(lead_in) <= limit:
         return lead_in
-    word_starts = [match.end() for match in WHITESPACE_RUN.finditer(lead_in)]
-
-    def ending_fits(start: int) -> bool:
-        return token_cost(TRIM_MARK + lead_in[start:]) <= limit
-
-    # Dropping words never adds tokens, so once an ending fits, every shorter one does too, and
-    # bisection finds the first word start whose ending fits.
-    first_fit = bisect.bisect_left(word_starts, True, key=ending_fits)
-    if first_fit == len(word_starts):
-        return ""
-    return TRIM_MARK + lead_in[word_starts[first_fit] :]
+    # Try the ending that starts at each word in turn, longest first. Over-long lead-ins are rare
+    # (41 chunks in Title 42) and each one is trimmed once per section, so the tokenizer calls
+    # in this loop do not matter.
+    for gap in WHITESPACE_RUN.finditer(lead_in):
+        ending = TRIM_MARK + lead_in[gap.end() :]
+        if token_cost(ending) <= limit:
+            return ending
+    return ""
 
 
 def pack_units(units: list[Unit], heading_tokens: int, citation: str) -> list[list[Unit]]:
