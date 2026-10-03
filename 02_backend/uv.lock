@@ -595,6 +595,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
     { name = "beautifulsoup4" },
+    { name = "clerk-backend-api" },
     { name = "fastapi" },
     { name = "fastembed" },
     { name = "lxml" },
@@ -618,6 +619,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.0" },
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
+    { name = "clerk-backend-api", specifier = ">=7.0.0" },
     { name = "fastapi", specifier = ">=0.142.2" },
     { name = "fastembed", specifier = ">=0.8.1" },
     { name = "lxml", specifier = ">=6.1.3" },
