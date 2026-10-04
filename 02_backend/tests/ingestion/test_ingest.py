@@ -60,7 +60,7 @@ def fixture_sections() -> list[StatuteSection]:
 def synthetic_section(number: str, units: list[Unit]) -> StatuteSection:
     """A made-up section of Title 4 numbered `number` and holding `units`."""
     return StatuteSection(
-        jurisdiction="US",
+        jurisdiction="US-FED",
         external_id=f"/us/usc/t4/s{number}",
         code_title="4",
         title_name="FLAG AND SEAL, SEAT OF GOVERNMENT, AND THE STATES",
@@ -212,7 +212,7 @@ def test_chunk_row_holds_the_section_metadata_the_chunk_and_its_run():
     row = chunk_row(chunk, vector, run_id=7)
 
     assert row == {
-        "jurisdiction": "US",
+        "jurisdiction": "US-FED",
         "source_type": "statute",
         "external_id": "/us/usc/t4/s9003",
         "citation": "4 U.S.C. § 9003",
@@ -262,7 +262,7 @@ def test_db_each_chunk_is_stored_as_one_row_of_the_run(session):
     assert sorted((row.external_id, row.chunk_index) for row in rows) == sorted(
         (chunk.section.external_id, chunk.chunk_index) for chunk in chunks
     )
-    assert all(row.jurisdiction == "US" for row in rows)
+    assert all(row.jurisdiction == "US-FED" for row in rows)
     assert all(row.source_type == "statute" for row in rows)
     assert all(len(row.embedding) == EMBEDDING_DIM for row in rows)
 

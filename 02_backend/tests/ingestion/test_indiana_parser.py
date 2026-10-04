@@ -162,7 +162,7 @@ def test_document_without_a_title_header_is_rejected():
 def test_section_metadata_is_read_exactly(sections):
     section = sections["32-31-3-12"]
 
-    assert section.jurisdiction == "IN"
+    assert section.jurisdiction == "US-IN"
     assert section.external_id == "32-31-3-12"
     assert section.section == "32-31-3-12"
     assert section.citation == "Ind. Code § 32-31-3-12"

@@ -52,7 +52,7 @@ CHAPEAU_A = "(a) The requirements of this section shall not apply with respect t
 def make_section(units: list[Unit]) -> StatuteSection:
     """A section holding `units`; every other field is a fixed value from 4 U.S.C. § 113."""
     return StatuteSection(
-        jurisdiction="US",
+        jurisdiction="US-FED",
         external_id="/us/usc/t4/s113",
         code_title="4",
         title_name="FLAG AND SEAL, SEAT OF GOVERNMENT, AND THE STATES",

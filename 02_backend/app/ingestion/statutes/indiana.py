@@ -54,7 +54,8 @@ MIN_ZIP_BYTES = 10_000_000
 # It is not always the title number: 7.html holds Title 7.1.
 TITLE_FILE_NAME = re.compile(r"(\d+)\.html")
 SOURCE_URL_TEMPLATE = "https://iga.in.gov/laws/{year}/ic/titles/{code_title}#{external_id}"
-JURISDICTION = "IN"
+# The API contract's code for Indiana sources; stored as written in statute_chunks.jurisdiction.
+JURISDICTION = "US-IN"
 
 # --- Headers -------------------------------------------------------------------------------------
 
