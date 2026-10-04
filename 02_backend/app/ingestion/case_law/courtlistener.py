@@ -224,9 +224,6 @@ PARAGRAPH_NUMBER = re.compile(r"\s*\[\d+\]\s")
 # Matches a real <p> tag but not <pre>
 P_TAG = re.compile(r"<p[\s>]")
 
-# Older opinions come as XML. The HTML parser reads them fine, it just warns about it.
-warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
-
 
 # Goes through every published opinion for the given courts and parses each one.
 # Input: court_ids (like ["ind", "indctapp"]), skipped (a Counter that gets +1 under the
@@ -382,7 +379,10 @@ def opinion_paragraphs(opinion_data: dict) -> list[str]:
 # Output: list of paragraphs
 # Used in: opinion_paragraphs
 def html_paragraphs(html: str) -> list[str]:
-    soup = BeautifulSoup(html, "html.parser")
+    # older opinions are actually XML; the HTML parser reads them fine but warns every time
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
+        soup = BeautifulSoup(html, "html.parser")
     for marker in soup.select("a.footnote"):
         marker.decompose()
 
