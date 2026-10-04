@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://jurix:jurix@localhost:5432/jurix"
+    # Only needed for case-law ingestion (app/ingestion/case_law).
+    courtlistener_api_token: str = ""
 
 
 settings = Settings()
