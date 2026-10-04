@@ -1,9 +1,9 @@
 "use client";
 
 import { useAuth, useSignUp } from "@clerk/nextjs";
-import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
-import { redirect, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import React from "react";
+import Link from "next/link";
 
 export default function Page() {
   const { signUp, errors, fetchStatus } = useSignUp();
@@ -13,13 +13,16 @@ export default function Page() {
   const [emailAddress, setEmailAddress] = React.useState("");
   // Only current requirements for password are 8 characters min and not a compromised password.
   const [password, setPassword] = React.useState("");
+  const [acceptedTerms, setAcceptedTerms] = React.useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!acceptedTerms) return;
 
     const { error } = await signUp.password({
       emailAddress,
       password,
+      legalAccepted: acceptedTerms,
     });
     if (error) {
       // If email is already signed up, return this email cannot be used for signing up.
@@ -46,7 +49,7 @@ export default function Page() {
           }
 
           // If no session tasks, navigate the signed-in user to the home page
-          const url = decorateUrl("/");
+          const url = decorateUrl("/terms");
           if (url.startsWith("http")) {
             window.location.href = url;
           } else {
@@ -77,8 +80,6 @@ export default function Page() {
             <label htmlFor="code">Code</label>
             <input id="code" name="code" type="text" />
           </div>
-          # If code is wrong, return text: "Code is wrong, try again.", else
-          return "Something went wrong"
           {errors.fields.code && <p>{errors.fields.code.message}</p>}
           <button type="submit" disabled={fetchStatus === "fetching"}>
             Verify
@@ -115,17 +116,18 @@ export default function Page() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
-        {/* TODO: Add a password-specific error */}
-        <button type="submit" disabled={fetchStatus === "fetching"}>
-          Sign-up
+        <label className="flex items-start gap-3 py-4">
+          <input type="checkbox" required checked={acceptedTerms} onChange={e => setAcceptedTerms(e.target.checked)} />
+          <span>I accept the <Link className="underline" href="/terms" target="_blank" rel="noopener noreferrer">research terms</Link> and understand that Jurix provides research, not legal advice.</span>
+        </label>
+        <button type="submit" disabled={!acceptedTerms || fetchStatus === "fetching"}>
+          Create account
         </button>
         {(errors.fields.emailAddress || errors.fields.password) && (
           <p>Email or password is incorrect.</p>
         )}
       </form>
 
-      {/* Debugging */}
-      {errors && <p>{JSON.stringify(errors, null, 2)}</p>}
 
       <div id="clerk-captcha" />
     </>

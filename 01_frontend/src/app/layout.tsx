@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Jurix",
-  description: "",
+  description: "Jurisdiction-scoped legal research with plain-language explanations and traceable sources.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

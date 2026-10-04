@@ -16,7 +16,7 @@ def error_response(
             "error": {
                 "code": code,
                 "message": message,
-                "retryable": False,
+                "retryable": status in (429, 502, 503, 504),
                 "details": details or [],
             },
             "request_id": str(uuid4()),
@@ -51,6 +51,18 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             "Sign in to continue.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    messages = {
+        "terms_acceptance_required": "Accept the current research terms to continue.",
+        "terms_version_changed": "The terms changed. Reload and review the current version.",
+        "terms_unavailable": "Terms are temporarily unavailable. Try again later.",
+        "authentication_unavailable": "Sign-in verification is temporarily unavailable.",
+        "email_claim_required": "Your session is missing an email address. Contact the team.",
+    }
+    if isinstance(exc.detail, str) and exc.detail in messages:
+        response = error_response(
+            exc.status_code, exc.detail, messages[exc.detail], headers=exc.headers
+        )
+        return response
     return error_response(
         exc.status_code,
         "request_failed",
