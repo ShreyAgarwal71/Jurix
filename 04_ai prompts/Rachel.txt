@@ -1178,3 +1178,254 @@ Verified:
 - A join of the two tables on id returns 0 rows.
 - test_db_ids_come_from_the_sequence_shared_with_statutes checks that saved
   case-law ids came from the shared sequence.
+
+
+PROMPT 9]
+Finish t-16 and t-17 for me what i havent done already
+
+RESPONES 9]
+
+T-16: Split opinions into chunks with metadata
+02_backend/app/ingestion/case_law/records.py: add the chunk record below Opinion:
+
+# One piece of an opinion, small enough to embed.
+# Input: opinion (the one it came from), chunk_index (its position: 0, 1, 2...), text
+# Output: a chunk that gets embedded and saved as one row in case_law_chunks
+# Used in: built in chunker.py, saved in ingest.py
+@dataclass(frozen=True)
+class CaseLawChunk:
+    opinion: Opinion
+    chunk_index: int
+    text: str
+02_backend/app/ingestion/case_law/chunker.py (new):
+
+# Splits opinions into chunks small enough for the embedding model (MAX_CHUNK_TOKENS = 500).
+#
+# Every chunk starts with a heading line naming the case, so a chunk still says which case it's
+# from when it's pulled up on its own in search. After the heading we fit as many whole
+# paragraphs as we can. A paragraph that's too long on its own gets cut at sentence ends.
+#
+# Token counts just add up: count_tokens(a + "\n" + b) == count_tokens(a) + count_tokens(b) - 2,
+# because every count includes the model's 2 special tokens once. So we count each paragraph
+# once and add, instead of re-counting the whole chunk every time something is added.
+
+import re
+
+from app.ai.embeddings import MAX_CHUNK_TOKENS, count_tokens
+from app.ingestion.case_law.records import CaseLawChunk, Opinion
+
+# the [CLS] and [SEP] tokens included in every count_tokens result
+SPECIAL_TOKENS = 2
+
+# if the heading leaves less room than this for the opinion's text, something's wrong with it
+MIN_TEXT_TOKENS = 100
+
+# where to cut a paragraph that's too long: after . ; : ? or !
+SENTENCE_END = re.compile(r"(?<=[.;:?!])\s+")
+
+
+# Splits one opinion into chunks, in reading order.
+# Input: opinion (from courtlistener.py)
+# Output: list of CaseLawChunks, each one fitting in MAX_CHUNK_TOKENS when embedded
+#         with its heading. Raises ValueError if the heading alone is too long.
+# Used in: ingest.py
+def chunk_opinion(opinion: Opinion) -> list[CaseLawChunk]:
+    budget = MAX_CHUNK_TOKENS - count_tokens(heading_line(opinion))
+    if budget < MIN_TEXT_TOKENS:
+        raise ValueError(f"heading for {opinion.citation} is too long to leave room for text")
+
+    pieces = []
+    for paragraph_number, paragraph in enumerate(opinion.paragraphs):
+        for text, tokens in split_to_fit(paragraph, budget):
+            pieces.append((text, tokens, paragraph_number))
+
+    chunks = [
+        CaseLawChunk(opinion=opinion, chunk_index=i, text=join_pieces(group))
+        for i, group in enumerate(pack(pieces, budget))
+    ]
+
+    # double-check the math above with a real count
+    for chunk in chunks:
+        tokens = count_tokens(embedding_text(chunk))
+        if tokens > MAX_CHUNK_TOKENS:
+            raise ValueError(f"{opinion.citation} chunk {chunk.chunk_index} has {tokens} tokens")
+    return chunks
+
+
+# The first line of every chunk of an opinion. Docket citations already have the case name,
+# court, and date in them, so those are used as-is.
+# Input: opinion
+# Output: e.g. "Lisa Livingston v. State of Indiana, 113 N.E.3d 611 (Indiana Supreme Court, 2018)"
+#         or "Aegean LLC v. ..., No. 24A-PL-2270 (Ind. Ct. App. May 30, 2025)"
+# Used in: chunk_opinion, embedding_text
+def heading_line(opinion: Opinion) -> str:
+    if opinion.citation.startswith(opinion.case_name):
+        return opinion.citation
+    year = opinion.decision_date.year
+    return f"{opinion.case_name}, {opinion.citation} ({opinion.court.name}, {year})"
+
+
+# The exact text we send to the embedding model for a chunk: its heading, then its text.
+# Input: chunk
+# Output: the text to embed
+# Used in: chunk_opinion, ingest.py
+def embedding_text(chunk: CaseLawChunk) -> str:
+    return f"{heading_line(chunk.opinion)}\n{chunk.text}"
+
+
+# Token cost of some text once it's inside a chunk (its count minus the special tokens).
+# Input: text
+# Output: number of tokens
+# Used in: split_to_fit
+def token_cost(text: str) -> int:
+    return count_tokens(text) - SPECIAL_TOKENS
+
+
+# Cuts a paragraph into pieces that each fit in the budget. Most paragraphs already fit and
+# come back whole. A long one is cut after sentence ends, and a sentence that's still too
+# long gets cut between words.
+# Input: text (one paragraph), budget (max tokens per piece)
+# Output: list of (piece, its token cost)
+# Used in: chunk_opinion
+def split_to_fit(text: str, budget: int) -> list[tuple[str, int]]:
+    tokens = token_cost(text)
+    if tokens <= budget:
+        return [(text, tokens)]
+
+    parts = SENTENCE_END.split(text)
+    if len(parts) == 1:
+        words = text.split()
+        if len(words) == 1:
+            raise ValueError(f"can't split {text[:40]!r}..., it has no spaces")
+        middle = len(words) // 2
+        parts = [" ".join(words[:middle]), " ".join(words[middle:])]
+
+    pieces = []
+    for part in parts:
+        pieces.extend(split_to_fit(part, budget))
+    return pieces
+
+
+# Groups pieces into chunks in order, starting a new chunk when the next piece won't fit.
+# Input: pieces (list of (text, tokens, paragraph_number)), budget (max tokens per chunk)
+# Output: list of groups, one group of pieces per chunk
+# Used in: chunk_opinion
+def pack(pieces: list[tuple[str, int, int]], budget: int) -> list[list[tuple[str, int, int]]]:
+    groups = []
+    current = []
+    used = 0
+    for piece in pieces:
+        tokens = piece[1]
+        if current and used + tokens > budget:
+            groups.append(current)
+            current = []
+            used = 0
+        current.append(piece)
+        used += tokens
+    if current:
+        groups.append(current)
+    return groups
+
+
+# Joins one chunk's pieces into its text. Pieces from the same paragraph are joined with a
+# space, and different paragraphs with a blank line.
+# Input: group (list of (text, tokens, paragraph_number))
+# Output: the chunk's text
+# Used in: chunk_opinion
+def join_pieces(group: list[tuple[str, int, int]]) -> str:
+    text = group[0][0]
+    for (piece, _, paragraph), (_, _, previous) in zip(group[1:], group, strict=False):
+        text += (" " if paragraph == previous else "\n\n") + piece
+    return text
+T-17: Embed chunks, store them in case_law_chunks, log each run to corpus_runs
+02_backend/app/models/case_law_chunk.py (new):
+
+# The law.case_law_chunks table: one row per embedded chunk of a court opinion.
+#
+# The columns from `id` to `updated_at` match law.statute_chunks name for name, so retrieval and
+# GET /sources/{id} can read both tables the same way (`source_type` tells them apart). Ids come
+# from law.source_id_seq, which both tables share, so an id points to exactly one source.
+# A chunk is identified by (jurisdiction, external_id, chunk_index); ingest.py upserts on that,
+# so re-running the ingestion updates rows instead of duplicating them.
+
+from datetime import date, datetime
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    BigInteger,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.ai.embeddings import EMBEDDING_DIM
+from app.core.db import LAW_SCHEMA, Base
+
+SOURCE_TYPE = "case_law"
+SOURCE_CHUNK_CONSTRAINT = "uq_case_law_chunks_source_chunk"
+# defined out here because inside the class the column named `text` hides sqlalchemy's text()
+NEXT_SOURCE_ID = text(f"nextval('{LAW_SCHEMA}.source_id_seq')")
+
+
+# One embedded chunk of an opinion. Each row repeats its opinion's details (citation, court,
+# date...) so a search hit has everything needed to cite it without a join.
+# Input: built from a records.CaseLawChunk in ingest.py
+# Output: a row in law.case_law_chunks
+# Used in: ingest.py (writes), retrieval and GET /sources/{id} (reads, week 2)
+class CaseLawChunk(Base):
+    __tablename__ = "case_law_chunks"
+    __table_args__ = (
+        UniqueConstraint(
+            "jurisdiction", "external_id", "chunk_index", name=SOURCE_CHUNK_CONSTRAINT
+        ),
+        # for vector search; only used when a query orders by cosine distance (<=>)
+        Index(
+            "ix_case_law_chunks_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+        {"schema": LAW_SCHEMA},
+    )
+
+    # ---- shared with law.statute_chunks ----
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, server_default=NEXT_SOURCE_ID)
+    jurisdiction: Mapped[str] = mapped_column(Text)  # "IN" or "US"
+    source_type: Mapped[str] = mapped_column(Text, server_default=SOURCE_TYPE)
+    external_id: Mapped[str] = mapped_column(Text)  # CourtListener's opinion id
+    citation: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)  # the case name
+    chunk_index: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    # statutes use this for the words leading into a subsection; opinions don't have it
+    lead_in: Mapped[str | None] = mapped_column(Text)
+    # embedding of chunker.embedding_text(chunk): the heading line, then the text
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
+    source_url: Mapped[str] = mapped_column(Text)
+    # the ingestion run that last wrote this row
+    corpus_run_id: Mapped[int] = mapped_column(Integer, ForeignKey(f"{LAW_SCHEMA}.corpus_runs.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # ---- case law only ----
+    court: Mapped[str] = mapped_column(Text)  # CourtListener's court id, e.g. "indctapp"
+    court_name: Mapped[str] = mapped_column(Text)  # "Indiana Court of Appeals"
+    docket_number: Mapped[str] = mapped_column(Text, server_default="")
+    decision_date: Mapped[date] = mapped_column(Date)
+
+
+# Full-text index for keyword search (week 2). A query only uses it if it searches the exact
+# same expression: to_tsvector('english', text).
+Index(
+    "ix_case_law_chunks_text_search",
+    func.to_tsvector(text("'english'"), CaseLawChunk.text),
+    postgresql_using="gin",
+)
+
+
