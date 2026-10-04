@@ -74,3 +74,10 @@ Both are safe to re-run: rows that already exist are updated in place, never dup
 - Indiana needs no API key, but its server only sends the zip to a client with a descriptive User-Agent, which the code sends.
 - `--as-of YYYY-MM-DD` picks which dated versions of Indiana sections count as current law (default: today's date in Indiana).
 - `effective_date` is NULL when the source states no date. Never read a NULL as "in force today".
+
+## Onboarding and frontend
+
+The landing page is `/`, current research terms are `/terms`, and intake is `/research`.
+See [Onboarding setup and verification](03_documents/06%20Onboarding%20Setup%20and%20Verification.md)
+for Clerk configuration, environment variables, tests, and the manual walkthrough.
+Use Node 22.12 or newer for the frontend and test tools.

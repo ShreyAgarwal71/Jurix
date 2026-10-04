@@ -55,6 +55,8 @@ dkms.conf
 *.dwo
 
 .env
+.env.*
+!.env.example
 env
 *.env
 

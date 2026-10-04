@@ -3,6 +3,15 @@ from app.models.case_law_chunk import CaseLawChunk
 from app.models.corpus_run import CorpusRun
 from app.models.research_query import ResearchQuery
 from app.models.statute_chunk import StatuteChunk
+from app.models.terms import TermsAcceptance, TermsVersion
 from app.models.user import User
 
-__all__ = ["CaseLawChunk", "CorpusRun", "ResearchQuery", "StatuteChunk", "User"]
+__all__ = [
+    "CaseLawChunk",
+    "CorpusRun",
+    "ResearchQuery",
+    "StatuteChunk",
+    "TermsAcceptance",
+    "TermsVersion",
+    "User",
+]

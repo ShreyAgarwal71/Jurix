@@ -1,73 +1,49 @@
-import os
 from typing import Annotated
 
 import jwt
-from dotenv import load_dotenv
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.db import DbSession
 from app.models.user import User
-
-load_dotenv()
-
-CLERK_JWT_KEY = os.getenv("CLERK_JWT_KEY")
-ALGORITHM = "RS256"
+from app.services.terms import current_terms, has_current_acceptance
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
 
-async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSession) -> User:
-    """This function authenticates user's current session."""
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
+def get_verified_identity(token: Annotated[str, Depends(oauth2_scheme)]) -> dict:
+    """Verify Clerk identity without creating a local account."""
+    if not settings.clerk_jwt_key:
+        raise HTTPException(503, detail="authentication_unavailable")
     try:
-        payload = jwt.decode(token, CLERK_JWT_KEY, algorithms=[ALGORITHM])
-        clerk_user_id = payload.get("sub")
-
-        if not clerk_user_id:
-            raise credentials_exception
-    except InvalidTokenError:
-        raise credentials_exception
-
-    result = db.execute(select(User).where(User.clerk_user_id == clerk_user_id))
-
-    user = result.scalar_one_or_none()
-
-    if user is None:
-        email = payload.get("email")
-
-        if not email:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email not found in Clerk token",
-            )
-
-        user = User(
-            clerk_user_id=clerk_user_id,
-            email=email,
+        identity = jwt.decode(
+            token,
+            settings.clerk_jwt_key,
+            algorithms=["RS256"],
+            options={"require": ["sub", "exp", "nbf"]},
         )
+        if not isinstance(identity.get("sub"), str) or not identity["sub"]:
+            raise HTTPException(401, detail="authentication_required")
+    except InvalidTokenError:
+        raise HTTPException(401, detail="authentication_required") from None
+    return identity
 
-        db.add(user)
-        db.commit()
-        db.refresh(user)
 
+def get_current_user(
+    identity: Annotated[dict, Depends(get_verified_identity)], db: DbSession
+) -> User:
+    user = db.scalar(select(User).where(User.clerk_user_id == identity["sub"]))
+    terms = current_terms(db)
+    if user is None or not has_current_acceptance(db, user.id, terms.version):
+        raise HTTPException(403, detail="terms_acceptance_required")
     return user
 
 
-def require_research_user() -> str:
-    """Keep research access closed until verified identity and current terms are wired.
-
-    get_current_user supplies Clerk authentication for /auth/me. Research also needs
-    a current terms-acceptance check before this dependency may return an identity.
-    """
-    raise HTTPException(status_code=401, detail="authentication_required")
+def require_research_user(user: Annotated[User, Depends(get_current_user)]) -> str:
+    return user.clerk_user_id
 
 
 ResearchUser = Annotated[str, Depends(require_research_user)]

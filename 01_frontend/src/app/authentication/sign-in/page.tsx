@@ -1,10 +1,10 @@
 "use client";
 
-import { useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
-import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
+import { useAuth, useSignIn } from "@clerk/nextjs";
 import { OAuthStrategy } from "@clerk/nextjs/types";
-import { redirect, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import React from "react";
+import { API_URL } from "@/lib/api";
 
 export default function Page() {
   const { signIn, errors, fetchStatus } = useSignIn();
@@ -48,7 +48,7 @@ export default function Page() {
         return;
       }
 
-      const response = await fetch("http://localhost:8000/auth/me", {
+      const response = await fetch(`${API_URL}/auth/me`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -56,15 +56,17 @@ export default function Page() {
         },
       });
 
+      if (response.status === 403) {
+        router.push("/terms");
+        return;
+      }
+
       if (!response.ok) {
         console.log("Authentication failed", response.status);
         return;
       }
 
-      const user = await response.json();
-      console.log("User: ", user);
-
-      router.push("/");
+      router.push("/research");
     } catch (error) {
       console.error(error);
     }
