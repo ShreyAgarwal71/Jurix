@@ -1,0 +1,84 @@
+{
+  "search_page": {
+    "count": 3,
+    "next": null,
+    "previous": null,
+    "results": [
+      {
+        "absolute_url": "/opinion/4577879/lisa-livingston-v-state-of-indiana/",
+        "caseName": "Lisa Livingston v. State of Indiana",
+        "citation": [
+          "113 N.E.3d 611"
+        ],
+        "cluster_id": 900000101,
+        "court": "Indiana Supreme Court",
+        "court_citation_string": "Ind.",
+        "court_id": "ind",
+        "dateFiled": "2018-12-28",
+        "docketNumber": "Supreme Court Case 18S-CR-623",
+        "status": "Published",
+        "opinions": [
+          {
+            "id": 900000001,
+            "type": "combined-opinion",
+            "download_url": "http://www.in.gov/judiciary/opinions/pdf/12281802pc.pdf"
+          }
+        ]
+      },
+      {
+        "absolute_url": "/opinion/10595636/aegean-llc-dba-public-agency-training-council-v-taggart-insurance-center/",
+        "caseName": "",
+        "citation": [],
+        "cluster_id": 900000102,
+        "court": "Indiana Court of Appeals",
+        "court_citation_string": "Ind. Ct. App.",
+        "court_id": "indctapp",
+        "dateFiled": "2025-05-30",
+        "docketNumber": "24A-PL-02270",
+        "status": "Published",
+        "opinions": [
+          {
+            "id": 900000002,
+            "type": "combined-opinion",
+            "download_url": "https://public.courts.in.gov/Decisions/api/Document/Opinion?Id=tIPr7tJ_ZMX2qFFSE_P6rNmzBpII2b9ET8YqAvqKCoxghX3HRwPmt7I84XYKSF3e0"
+          }
+        ]
+      },
+      {
+        "absolute_url": "/opinion/4577879/lisa-livingston-v-state-of-indiana/",
+        "caseName": "Lisa Livingston v. State of Indiana",
+        "citation": [
+          "113 N.E.3d 611"
+        ],
+        "cluster_id": 900000103,
+        "court": "Indiana Supreme Court",
+        "court_citation_string": "Ind.",
+        "court_id": "ind",
+        "dateFiled": "2018-12-28",
+        "docketNumber": "Supreme Court Case 18S-CR-623",
+        "status": "Published",
+        "opinions": []
+      }
+    ]
+  },
+  "opinions": {
+    "900000001": {
+      "id": 900000001,
+      "type": "010combined",
+      "cluster_id": 4577879,
+      "absolute_url": "/opinion/4577879/lisa-livingston-v-state-of-indiana/",
+      "download_url": "http://www.in.gov/judiciary/opinions/pdf/12281802pc.pdf",
+      "plain_text": "",
+      "html_with_citations": ""
+    },
+    "900000002": {
+      "id": 900000002,
+      "type": "010combined",
+      "cluster_id": 10595636,
+      "absolute_url": "/opinion/10595636/aegean-llc-dba-public-agency-training-council-v-taggart-insurance-center/",
+      "download_url": "https://public.courts.in.gov/Decisions/api/Document/Opinion?Id=tIPr7tJ_ZMX2qFFSE_P6rNmzBpII2b9ET8YqAvqKCoxghX3HRwPmt7I84XYKSF3e0",
+      "plain_text": "                                                                           FILED\n                                                                      May 30 2025, 8:54 am\n\n                                                                           CLERK\n                                                                       Indiana Supreme Court\n                                                                          Court of Appeals\n                                                                            and Tax Court\n\n\n\n\n                                            IN THE\n\n            Court of Appeals of Indiana\n              Aegean LLC d/b/a Public Agency Training Council,\n                                          Appellant-Plaintiff\n\n                                                    v.\n\n                              Taggart Insurance Center, Inc.,\n                                         Appellee-Defendant\n\n\n                                            May 30, 2025\n                                    Court of Appeals Case No.\n                                          24A-PL-2270\n                            Appeal from the Marion Superior Court\n                         The Honorable Christina R. Klineman, Judge\n                                       Trial Court Cause No.\n                                       49D01-2102-PL-3913\n\n\n                                Opinion by Judge Weissmann\n                               Judges May and Scheele concur.\n\n\n\n\nCourt of Appeals of Indiana | Opinion 24A-PL-2270 | May 30, 2025                      Page 1 of 18\n\f",
+      "html_with_citations": "<pre class=\"inline\">                                                                           FILED\n                                                                      May 30 2025, 8:54 am\n\n                                                                           CLERK\n                                                                       Indiana Supreme Court\n                                                                          Court of Appeals\n                                                                            and Tax Court\n\n\n\n\n                                            IN THE\n\n            Court of Appeals of Indiana\n              Aegean LLC d/b/a Public Agency Training Council,\n                                          Appellant-Plaintiff\n\n                                                    v.\n\n                              Taggart Insurance Center, Inc.,\n                                         Appellee-Defendant\n\n\n                                            May 30, 2025\n                                    Court of Appeals Case No.\n                                          24A-PL-2270\n                            Appeal from the Marion Superior Court\n                         The Honorable Christina R. Klineman, Judge\n                                       Trial Court Cause No.\n                                       49D01-2102-PL-3913\n\n\n                                Opinion by Judge Weissmann\n                               Judges May and Scheele concur.\n\n\n\n\nCourt of Appeals of Indiana | Opinion 24A-PL-2270 | May 30, 2025                      Page 1 of 18\n\f</pre>"
+    }
+  }
+}

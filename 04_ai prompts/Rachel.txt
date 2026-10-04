@@ -1,6 +1,1431 @@
+DOCUMENT PORTION
+
 PROMPT 1] Design document UI mockup (also stated in the actual UI mockup)
 
 "Using the context of Jurix, make a UI mockup of all the functionality and navigation that we described"
 NOTE: This document and important designs were provided as reference
 
 *response is provided in the Design Document, which were images of design mockups*
+
+**********************************************************************************************************
+
+CODE PORTION
+
+PROMPT 1]
+for every single file i need to edit and their functions, make me a function header and to dos within each one within this chat. don't change the code. give me a function header with what it does, input it takes, oututs, and where it's used in.
+
+RESPONSE 1]
+Below is a skeleton of every Week 1 file in task order. Each has the header comment (what it does, Input, Output, Used in) and TODOs inside, with the real function names and signatures from your code. Nothing on disk has changed.
+
+T-15 setup
+02_backend/app/core/config.py (one setting added)
+class Settings(BaseSettings):
+    ...
+    # Only needed for case-law ingestion (app/ingestion/case_law).
+    # TODO: add a courtlistener_api_token setting, a string that defaults to ""
+    #       (pydantic reads it from COURTLISTENER_API_TOKEN in .env automatically)
+.env.example (one entry added)
+# Only needed for case-law ingestion. Get a free token at https://www.courtlistener.com
+# under Profile > Developer Tools > API Token.
+# TODO: add an empty COURTLISTENER_API_TOKEN= line (the real token goes in .env, never here)
+tests/ingestion/fixtures/ (two new JSON files)
+courtlistener_opinions_sample.json
+  TODO: save real API responses in this shape: {"search_page": {...}, "opinions": {"<id>": {...}}}
+  TODO: include one older opinion with <p> HTML and a reporter citation (Livingston, Ind. 2018)
+  TODO: include one recent PDF-text opinion with no reporter citation (Aegean, Ind. Ct. App. 2025),
+        trimmed to its first 3 pages
+  TODO: keep only the fields the parser reads
+
+courtlistener_malformed_sample.json
+  TODO: copy real records and break each one a single way:
+        an opinion with no text, a case with no case name, a case with no opinions attached
+T-15 records
+02_backend/app/ingestion/case_law/records.py
+# Data classes shared by the case-law code.
+# courtlistener.py builds Opinions, chunker.py splits them into CaseLawChunks.
+
+# reasons an opinion gets skipped (keys in the `skipped` counter)
+# TODO: MALFORMED, NO_TEXT, NO_CITATION, DUPLICATE string constants
+
+
+# A court we pull opinions from.
+# Input: id, name, jurisdiction (same codes as statute_chunks: "IN" Indiana, "US" federal)
+# Output: a Court, attached to every Opinion from that court
+# Used in: COURTS below, courtlistener.py
+@dataclass(frozen=True)
+class Court:
+    # TODO: fields id (CourtListener's id, e.g. "indctapp"), name, jurisdiction
+    ...
+
+
+# The courts we ingest by default, looked up by CourtListener id.
+# TODO: COURTS dict with "ind" (Indiana Supreme Court) and "indctapp" (Indiana Court of Appeals), both "IN"
+
+
+# One court opinion. The text is stored as a list of paragraphs so the chunker
+# can split between paragraphs instead of in the middle of a sentence.
+# Input: the fields below, filled in from the CourtListener API
+# Output: an Opinion, ready to be split into chunks
+# Used in: built in courtlistener.py, chunked in chunker.py
+@dataclass
+class Opinion:
+    # TODO: external_id, court, case_name, citation, docket_number, decision_date,
+    #       source_url, paragraphs (list[str])
+    # TODO: comment on citation: a reporter citation, or the docket-number fallback
+
+    # Joins the paragraphs back into one string.
+    # Input: none
+    # Output: the full text, with a blank line between paragraphs
+    @property
+    def text(self) -> str:
+        # TODO: join self.paragraphs with "\n\n"
+        ...
+
+
+# One piece of an opinion, small enough to embed.
+# Input: opinion (the one it came from), chunk_index (its position: 0, 1, 2...), text
+# Output: a chunk that gets embedded and saved as one row in case_law_chunks
+# Used in: built in chunker.py, saved in ingest.py
+@dataclass(frozen=True)
+class CaseLawChunk:
+    # TODO: fields opinion, chunk_index, text
+    ...
+T-15 fetching and parsing
+02_backend/app/ingestion/case_law/courtlistener.py
+# Pulls Indiana court opinions from the CourtListener API (v4) and turns them into Opinions.
+# The top half of this file fetches, the bottom half parses.
+
+# TODO: constants API_BASE_URL, SITE_URL, DATA_DIR (02_backend/data/case_law/courtlistener),
+#       USER_AGENT, HTTP_TIMEOUT_SECONDS
+# TODO: REQUEST_INTERVAL_SECONDS = 12.5 (5 requests/min), MAX_ATTEMPTS = 4, DEFAULT_RETRY_AFTER_SECONDS = 60
+# TODO: OPINION_FIELDS, the comma-separated fields to ask the API for
+# TODO: _last_request_time = None
+
+
+# Error for a request that failed for good (bad token, or still failing after every retry).
+# Raised by: fetch_json, request_json
+class CourtListenerError(RuntimeError):
+    pass
+
+
+# Sleeps until REQUEST_INTERVAL_SECONDS have passed since the last request.
+# Input: none
+# Output: none (just waits)
+# Used in: fetch_json, before every request
+def wait_for_rate_limit():
+    # TODO: if there was a previous request, sleep for whatever's left of the interval
+    # TODO: record the current time.monotonic() as the last request time
+    ...
+
+
+# Makes a single GET request with our API token. This is the only function that hits
+# the network, so tests swap it out for a fake.
+# Input: url, a full API URL
+# Output: the response body as parsed JSON
+# Used in: fetch_json
+def request_json(url: str) -> Any:
+    # TODO: raise CourtListenerError if settings.courtlistener_api_token is empty
+    # TODO: send "Authorization: Token <token>" and the User-Agent header
+    # TODO: urlopen with HTTP_TIMEOUT_SECONDS and return json.load(response)
+    ...
+
+
+# GETs a URL, retrying up to MAX_ATTEMPTS times.
+# Input: url, a full API URL
+# Output: the response body as parsed JSON
+# Used in: iter_search_results, fetch_opinion
+def fetch_json(url: str) -> Any:
+    # TODO: loop over the attempts and call wait_for_rate_limit() before each one
+    # TODO: 429: wait retry_after_seconds(e)
+    # TODO: 5xx, timeout, or URLError: wait REQUEST_INTERVAL_SECONDS
+    # TODO: 401/403: raise right away with a "check your API token" hint; other HTTP errors: raise right away
+    # TODO: catch HTTPError before URLError (HTTPError is a subclass of URLError)
+    # TODO: after the last attempt, raise CourtListenerError("gave up ...")
+    ...
+
+
+# Works out how long a 429 response wants us to wait.
+# Input: error, the 429 response
+# Output: seconds to wait (its Retry-After header + 1, or 60 if the header is missing)
+# Used in: fetch_json
+def retry_after_seconds(error: urllib.error.HTTPError) -> float:
+    # TODO: read the Retry-After header and add 1
+    # TODO: fall back to DEFAULT_RETRY_AFTER_SECONDS if it's missing or not a number
+    ...
+
+
+# Builds the search URL for a court's published opinions, newest first.
+# Input: court_id (CourtListener's id, like "ind"), filed_after (optional, skips older ones)
+# Output: the URL of the first search page
+# Used in: iter_search_results
+def search_url(court_id: str, filed_after: date | None = None) -> str:
+    # TODO: params type=o, court, stat_Published=on, order_by="dateFiled desc"
+    # TODO: add filed_after as an ISO date if given, and urlencode
+    ...
+
+
+# Goes through a court's search results page by page, following each page's "next" link.
+# Input: court_id, limit (max results, None for all), filed_after (optional)
+# Output: yields one search result per case: the case info plus the ids of its opinions
+# Used in: iter_opinions
+def iter_search_results(court_id, limit=None, filed_after=None) -> Iterator[dict]:
+    # TODO: start at search_url(), fetch each page, yield its "results"
+    # TODO: stop once `limit` results have been yielded
+    # TODO: follow page["next"] until it's None
+    ...
+
+
+# Gets one opinion's text and details, reading from the cache if we already downloaded it.
+# Input: opinion_id (from a search result's "opinions" list), cache_dir (default DATA_DIR)
+# Output: dict of the opinion's OPINION_FIELDS
+# Used in: iter_opinions
+def fetch_opinion(opinion_id, cache_dir=DATA_DIR) -> dict:
+    # TODO: int() the id so the cache path can't escape cache_dir
+    # TODO: if cache_dir/opinions/<id>.json exists, return it
+    # TODO: otherwise fetch_json(.../opinions/<id>/?fields=OPINION_FIELDS), write_json it, return it
+    ...
+
+
+# Saves data as a JSON file. Writes to a temp file first and then renames it, so if the
+# script crashes mid-write we don't end up with a half-written cache file.
+# Input: path (where to save), data (anything JSON can hold)
+# Output: none (writes the file)
+# Used in: fetch_opinion
+def write_json(path, data):
+    # TODO: mkdir the parent folder, write to path.with_suffix(".part"), then replace() it onto path
+    ...
+
+
+# ---- Parsing ----
+
+# TODO: MONTHS (Bluebook abbreviations: "Jan.", ..., "Sept.", ...)
+# TODO: DOCKET_NUMBER regex, e.g. "24A-PL-02270" or "18S-CR-623"
+# TODO: PAGE_FOOTER regex, "... | Page 1 of 18"
+# TODO: PARAGRAPH_NUMBER regex, "[1]", "[22]"
+# TODO: P_TAG regex, matching <p> but not <pre>
+
+
+# Goes through every published opinion for the given courts and parses each one.
+# Input: court_ids (like ["ind", "indctapp"]), skipped (Counter of skip reasons),
+#        limit (max cases per court), filed_after (optional), cache_dir
+# Output: yields an Opinion for every opinion that parsed fine
+# Used in: ingest.py
+def iter_opinions(court_ids, skipped, limit=None, filed_after=None, cache_dir=DATA_DIR):
+    # TODO: for each court, for each search result: get main_opinion_ids(result)
+    # TODO: no ids: skip(...MALFORMED, "no opinion attached")
+    # TODO: an id already seen this run: skip(...DUPLICATE)
+    # TODO: fetch_opinion, parse_opinion, yield it if it isn't None
+    ...
+
+
+# Picks which of a case's opinions to ingest. Dissents and concurrences are left out.
+# Input: result (from iter_search_results)
+# Output: list of opinion ids
+# Used in: iter_opinions
+def main_opinion_ids(result: dict) -> list[int]:
+    # TODO: keep ids whose type contains neither "dissent" nor "concur"
+    ...
+
+
+# Turns one search result plus its fetched opinion into an Opinion.
+# Input: result, opinion_data (from fetch_opinion), skipped
+# Output: an Opinion, or None if something we need is missing (logged and counted)
+# Used in: iter_opinions
+def parse_opinion(result, opinion_data, skipped) -> Opinion | None:
+    # TODO: look up the court in COURTS; read caseName and dateFiled. Any missing: MALFORMED
+    # TODO: paragraphs = opinion_paragraphs(); empty: NO_TEXT
+    # TODO: clean_docket_number, then format_citation; None: NO_CITATION
+    # TODO: build and return the Opinion (source_url = SITE_URL + absolute_url)
+    ...
+
+
+# Logs why we're skipping a case and counts it.
+# Input: skipped, reason (a constant from records.py), result, detail
+# Output: none
+# Used in: iter_opinions, parse_opinion
+def skip(skipped, reason, result, detail):
+    # TODO: skipped[reason] += 1; log.warning with the case URL, reason, and detail
+    ...
+
+
+# Picks the citation to show: the reporter citation, otherwise one built from the docket number.
+# Input: reporter_citations, case_name, docket, court_abbreviation, decided
+# Output: "113 N.E.3d 611", or "Case, No. 24A-PL-2270 (Ind. Ct. App. May 30, 2025)", or None
+# Used in: parse_opinion
+def format_citation(reporter_citations, case_name, docket, court_abbreviation, decided):
+    # TODO: return the first reporter citation if there is one
+    # TODO: no docket: return None
+    # TODO: otherwise f"{case_name}, No. {docket} ({court_abbreviation} {Mon. D, YYYY})"
+    ...
+
+
+# Pulls out the docket number and strips the API's zero padding.
+# Input: raw, like "24A-PL-02270" or "Supreme Court Case 18S-CR-623"
+# Output: like "24A-PL-2270" or "18S-CR-623"
+# Used in: parse_opinion
+def clean_docket_number(raw: str) -> str:
+    # TODO: search with DOCKET_NUMBER (fall back to raw.strip())
+    # TODO: remove leading zeros from the last part
+    ...
+
+
+# Gets an opinion's text as a list of paragraphs (HTML for older opinions, PDF text for newer).
+# Input: opinion_data
+# Output: list of paragraphs (empty if there's no text)
+# Used in: parse_opinion
+def opinion_paragraphs(opinion_data) -> list[str]:
+    # TODO: if html_with_citations has real <p> tags, use html_paragraphs
+    # TODO: otherwise use pdf_paragraphs(plain_text), or the text inside <pre> if plain_text is empty
+    ...
+
+
+# Pulls the text out of each <p> tag; footnotes are kept as "Footnote 1: ...".
+# Input: html
+# Output: list of paragraphs
+# Used in: opinion_paragraphs
+def html_paragraphs(html) -> list[str]:
+    # TODO: parse with BeautifulSoup, silencing XMLParsedAsHTMLWarning
+    # TODO: remove the a.footnote markers
+    # TODO: for each <p>: collapse whitespace, skip if empty, add the "Footnote N:" prefix inside <footnote>
+    ...
+
+
+# Cleans up text that came from a court PDF and splits it into paragraphs.
+# Input: text (plain_text)
+# Output: list of paragraphs
+# Used in: opinion_paragraphs
+def pdf_paragraphs(text) -> list[str]:
+    # TODO: split on "\f"; drop page 1 (the cover) if there's more than one page
+    # TODO: drop PAGE_FOOTER lines; trim blank lines at the top and bottom of each page
+    # TODO: paragraph break = 2+ blank lines if is_double_spaced, else 1 blank line; [N] always breaks
+    # TODO: join_lines each paragraph
+    # TODO: cut everything from the first paragraph starting with "ATTORNEY"
+    ...
+
+
+# Checks whether PDF text is double-spaced.
+# Input: lines
+# Output: True if most text lines are followed by exactly one blank line
+# Used in: pdf_paragraphs
+def is_double_spaced(lines) -> bool:
+    # TODO: count text lines followed by text (no_blank) vs by one blank and then text (one_blank)
+    # TODO: return one_blank > no_blank
+    ...
+
+
+# Joins a paragraph's wrapped lines into one string ("twenty-" + "three" with no space).
+# Input: lines
+# Output: one string
+# Used in: pdf_paragraphs
+def join_lines(lines) -> str:
+    # TODO: join with spaces, but none after a line ending in "-" or "—"; collapse whitespace
+    ...
+T-16 chunking
+02_backend/app/ingestion/case_law/chunker.py
+# Splits opinions into chunks small enough for the embedding model (MAX_CHUNK_TOKENS = 500).
+# TODO: SPECIAL_TOKENS = 2, MIN_TEXT_TOKENS = 100, SENTENCE_END regex (after . ; : ? !)
+
+
+# Splits one opinion into chunks, in reading order.
+# Input: opinion
+# Output: list of CaseLawChunks, each fitting in MAX_CHUNK_TOKENS with its heading.
+#         Raises ValueError if the heading alone is too long.
+# Used in: ingest.py
+def chunk_opinion(opinion) -> list[CaseLawChunk]:
+    # TODO: budget = MAX_CHUNK_TOKENS - count_tokens(heading_line(opinion)); too small: raise ValueError
+    # TODO: split_to_fit every paragraph, tagging each piece with its paragraph number
+    # TODO: pack the pieces into groups, join_pieces each group, number the chunks 0, 1, 2...
+    # TODO: re-count each chunk with count_tokens(embedding_text()) and raise if it's over the limit
+    ...
+
+
+# The first line of every chunk.
+# Input: opinion
+# Output: "Case, 113 N.E.3d 611 (Indiana Supreme Court, 2018)", or the docket citation as-is
+# Used in: chunk_opinion, embedding_text
+def heading_line(opinion) -> str:
+    # TODO: if the citation already starts with the case name, return the citation
+    # TODO: otherwise f"{case_name}, {citation} ({court.name}, {year})"
+    ...
+
+
+# The exact text sent to the embedding model for a chunk.
+# Input: chunk
+# Output: the heading + "\n" + the chunk text
+# Used in: chunk_opinion, ingest.py
+def embedding_text(chunk) -> str:
+    # TODO
+    ...
+
+
+# Token cost of text inside a chunk (its count minus the special tokens).
+# Input: text
+# Output: int
+# Used in: split_to_fit
+def token_cost(text) -> int:
+    # TODO
+    ...
+
+
+# Cuts a paragraph into pieces that each fit in the budget.
+# Input: text, budget
+# Output: list of (piece, its token cost)
+# Used in: chunk_opinion
+def split_to_fit(text, budget) -> list[tuple[str, int]]:
+    # TODO: fits: return it whole
+    # TODO: else split on SENTENCE_END; one sentence: split the words in half
+    #       (a single word: raise ValueError, "no spaces")
+    # TODO: recurse on each part
+    ...
+
+
+# Groups pieces into chunks in order, starting a new chunk when the next piece won't fit.
+# Input: pieces (text, tokens, paragraph_number), budget
+# Output: list of groups
+# Used in: chunk_opinion
+def pack(pieces, budget):
+    # TODO: greedy fill: add to the current group until used + tokens > budget, then start a new one
+    ...
+
+
+# Joins one chunk's pieces into its text.
+# Input: group
+# Output: text (same paragraph: joined with " "; different paragraphs: joined with "\n\n")
+# Used in: chunk_opinion
+def join_pieces(group) -> str:
+    # TODO
+    ...
+T-17 table, migration, ingestion
+02_backend/app/models/case_law_chunk.py
+# The law.case_law_chunks table: one row per embedded chunk of a court opinion.
+# TODO: SOURCE_TYPE = "case_law", SOURCE_CHUNK_CONSTRAINT = "uq_case_law_chunks_source_chunk"
+# TODO: NEXT_SOURCE_ID = text("nextval('law.source_id_seq')"), defined outside the class
+
+
+# One embedded chunk of an opinion, carrying its opinion's details.
+# Input: built from a records.CaseLawChunk in ingest.py
+# Output: a row in law.case_law_chunks
+# Used in: ingest.py (writes), retrieval and GET /sources/{id} (reads, week 2)
+class CaseLawChunk(Base):
+    # TODO: __tablename__ = "case_law_chunks", schema LAW_SCHEMA
+    # TODO: unique constraint on (jurisdiction, external_id, chunk_index)
+    # TODO: HNSW index on embedding (vector_cosine_ops)
+    # TODO: the 13 shared columns in Noah's order: id (from NEXT_SOURCE_ID), jurisdiction,
+    #       source_type, external_id, citation, title, chunk_index, text, lead_in (nullable),
+    #       embedding Vector(EMBEDDING_DIM), source_url, corpus_run_id (FK to corpus_runs), updated_at
+    # TODO: case-law columns: court, court_name, docket_number (default ""), decision_date
+    ...
+
+
+# Full-text index for week 2 keyword search.
+# TODO: GIN Index on to_tsvector('english', text)
+02_backend/app/models/__init__.py
+# Import every model here so Alembic autogenerate can see it.
+# TODO: import CaseLawChunk from app.models.case_law_chunk and add it to __all__
+#       (keep CorpusRun, ResearchQuery, StatuteChunk, User)
+02_backend/migrations/versions/0004_case_law_chunks.py
+# TODO: revision = "case_law_chunks", down_revision = "intake_team_merge"
+#       (re-check with `uv run alembic heads` first)
+
+
+# Creates law.case_law_chunks and its indexes.
+# Input: none
+# Output: none (changes the database)
+# Used in: `uv run alembic upgrade head`
+def upgrade() -> None:
+    # TODO: op.create_table with every model column (write the vector as Vector(384))
+    # TODO: FK to law.corpus_runs and the unique constraint
+    # TODO: create the HNSW index on embedding, and the GIN index on to_tsvector('english', text)
+    ...
+
+
+# Undoes upgrade().
+# Input: none
+# Output: none
+# Used in: `uv run alembic downgrade -1`
+def downgrade() -> None:
+    # TODO: drop both indexes, then the table
+    # TODO: do NOT drop law.source_id_seq (statute_chunks uses it)
+    ...
+02_backend/app/ingestion/case_law/ingest.py
+# Command that fetches, chunks, embeds, and saves opinions, logging each run in law.corpus_runs.
+# TODO: CORPUS_TYPE = "case_law", SOURCE_NAME = "courtlistener", RUNNING/SUCCEEDED/FAILED
+# TODO: KEY_COLUMNS = {"jurisdiction", "external_id", "chunk_index", "source_type"}
+# TODO: import the model as CaseLawChunkRow (its name clashes with the record)
+
+
+# Reads the command line, then does a dry run or a real run and prints a summary.
+# Input: argv (None means the real command-line arguments)
+# Output: none
+# Used in: python -m app.ingestion.case_law.ingest
+def main(argv=None):
+    # TODO: logging.basicConfig; parse args; skipped = Counter()
+    # TODO: opinions = iter_opinions(...); chunked = chunk_opinions(...)
+    # TODO: --dry-run: dry_run(), then return
+    # TODO: else open a SessionLocal(), run_ingestion, print_summary
+    ...
+
+
+# Defines the command-line options.
+# Input: none
+# Output: an ArgumentParser
+# Used in: main
+def build_parser():
+    # TODO: --courts (choices from COURTS, default all), --limit, --filed-after (a date), --dry-run
+    ...
+
+
+# Chunks each opinion, skipping (as MALFORMED) any the chunker rejects.
+# Input: opinions, skipped
+# Output: yields (opinion, chunks)
+# Used in: main
+def chunk_opinions(opinions, skipped):
+    # TODO: try chunk_opinion; on ValueError: count MALFORMED, log a warning, continue
+    ...
+
+
+# Counts what a real run would save, without embedding or using the database.
+# Input: chunked, skipped
+# Output: none (prints opinions, chunks, the most tokens in one chunk, skipped, time)
+# Used in: main
+def dry_run(chunked, skipped):
+    # TODO
+    ...
+
+
+# Embeds and saves every opinion, committing one at a time, and records the run.
+# Input: session, chunked
+# Output: the CorpusRun (records_added = opinions saved)
+# Used in: main
+def run_ingestion(session, chunked) -> CorpusRun:
+    # TODO: add a CorpusRun with status RUNNING and commit it
+    # TODO: save_opinion for each opinion and count them; finish_run(SUCCEEDED)
+    # TODO: except BaseException: rollback, finish_run(FAILED), re-raise
+    ...
+
+
+# Embeds one opinion's chunks, upserts them, deletes leftover old chunks, and commits.
+# Input: session, opinion, chunks, run_id
+# Output: none
+# Used in: run_ingestion
+def save_opinion(session, opinion, chunks, run_id):
+    # TODO: embed_passages([embedding_text(c) ...]); build the rows with chunk_row
+    # TODO: insert ... on_conflict_do_update(SOURCE_CHUNK_CONSTRAINT), updating every non-key
+    #       column plus updated_at = now()
+    # TODO: delete this opinion's rows with chunk_index >= len(chunks); commit
+    ...
+
+
+# Turns one chunk and its embedding into a table row.
+# Input: chunk, vector, run_id
+# Output: dict of column -> value (every column except id and updated_at)
+# Used in: save_opinion
+def chunk_row(chunk, vector, run_id) -> dict:
+    # TODO
+    ...
+
+
+# Records how a run ended.
+# Input: session, run, status, saved
+# Output: none
+# Used in: run_ingestion
+def finish_run(session, run, status, saved):
+    # TODO: set status, records_added and finished_at (UTC now); commit
+    ...
+
+
+# Prints how a run ended.
+# Input: run, skipped
+# Output: none
+# Used in: main
+def print_summary(run, skipped):
+    # TODO
+    ...
+
+
+# Formats the skip counts, e.g. "malformed 2, no_text 1", or "none".
+# Input: skipped
+# Output: str
+# Used in: dry_run, print_summary
+def skipped_text(skipped) -> str:
+    # TODO
+    ...
+
+
+# TODO: if __name__ == "__main__": main()
+T-18 tests
+02_backend/tests/ingestion/test_case_law_parser.py
+# Tests for courtlistener.py. No test touches the network.
+# TODO: load GOOD and BAD from the two fixtures; LIVINGSTON_ID = "4355132", AEGEAN_ID = "11062224"
+
+
+# Makes every test network-free and instant.
+# Input: monkeypatch
+# Output: the list of recorded sleeps
+# Used in: every test (autouse)
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    # TODO: make request_json fail the test; record time.sleep calls; reset _last_request_time
+    ...
+
+# TODO helpers: parse_fixture(fixture, opinion_id), fake_api(monkeypatch, results_by_court, opinions),
+#               http_error(code, retry_after), responses(*items)
+
+# ---- Parsing a full opinion ----
+def test_html_opinion_metadata(): ...                                      # TODO: every field of Livingston
+def test_html_opinion_paragraphs_are_clean_text_in_order(): ...            # TODO: 18 paragraphs, no tags or newlines
+def test_html_footnotes_are_kept_and_labeled(): ...                        # TODO: last one starts "Footnote 1:"
+def test_pdf_opinion_without_reporter_citation_gets_docket_citation(): ... # TODO: exact Aegean citation
+def test_pdf_opinion_drops_cover_page_and_page_footers(): ...              # TODO: no caption, no "Page N of 18"
+def test_pdf_opinion_splits_on_numbered_paragraphs_and_joins_lines(): ...  # TODO: [1], [2]; lines joined
+
+# ---- Skipping bad opinions ----
+def test_malformed_cases_are_skipped_and_counted(monkeypatch): ...         # TODO: {NO_TEXT: 1, MALFORMED: 2}
+def test_a_bad_case_does_not_stop_the_run(monkeypatch): ...                # TODO: good ones still come out
+def test_same_opinion_twice_is_skipped_as_duplicate(monkeypatch): ...      # TODO: {DUPLICATE: 1}
+def test_case_with_no_citation_and_no_docket_is_skipped(): ...             # TODO: {NO_CITATION: 1}
+def test_skipped_case_is_logged_with_its_reason(caplog): ...               # TODO: URL and "malformed" logged
+def test_dissents_and_concurrences_are_not_ingested(): ...                 # TODO: only the lead/combined ids
+
+# ---- Citations and docket numbers ----
+def test_reporter_citation_is_preferred_over_docket(): ...
+def test_docket_citation_uses_bluebook_month_abbreviations(decided, expected_date): ...  # TODO: parametrize
+def test_no_citation_without_reporter_or_docket(): ...
+def test_docket_numbers_are_cleaned(raw, expected): ...                                 # TODO: parametrize 5 formats
+
+# ---- PDF clean-up (made-up text) ----
+def test_double_spaced_pdf_only_breaks_paragraphs_on_two_blank_lines(): ...
+def test_single_spaced_pdf_breaks_paragraphs_on_one_blank_line(): ...
+def test_paragraph_continues_across_a_page_break(): ...
+def test_word_split_with_a_dash_is_joined_without_a_space(): ...
+def test_attorney_list_at_the_end_is_dropped(): ...
+def test_single_page_pdf_keeps_its_only_page(): ...
+def test_opinion_with_no_text_has_no_paragraphs(): ...
+
+# ---- Fetching ----
+def test_rate_limited_request_waits_for_retry_after_then_retries(monkeypatch, no_network): ...
+def test_rate_limited_request_without_retry_after_waits_the_default(monkeypatch, no_network): ...
+def test_server_error_is_retried(monkeypatch): ...
+def test_bad_token_fails_right_away(monkeypatch): ...
+def test_gives_up_after_max_attempts(monkeypatch): ...
+def test_missing_token_fails_before_any_request(monkeypatch): ...
+def test_requests_are_spaced_out(monkeypatch, no_network): ...             # TODO: fake time.monotonic
+def test_search_follows_next_links_and_stops_at_limit(monkeypatch): ...
+def test_opinion_is_cached_after_the_first_fetch(monkeypatch, tmp_path): ...
+02_backend/tests/ingestion/test_case_law_chunker.py
+# Tests for chunker.py, using the real tokenizer.
+# TODO: fixture_opinions() -> [LIVINGSTON, AEGEAN]; make_opinion(paragraphs); words(texts)
+
+def test_every_chunk_fits_the_embedding_model(opinion): ...            # TODO: parametrize html/pdf; <= 500 tokens
+def test_chunks_keep_all_the_text_in_reading_order(opinion): ...       # TODO: same words, same order
+def test_chunk_indexes_count_up_from_zero(opinion): ...
+def test_paragraphs_that_fit_are_never_cut(): ...
+def test_chunks_are_filled_before_starting_a_new_one(): ...            # TODO: each but the last > 60% full
+def test_every_chunk_points_back_to_its_opinion(): ...
+def test_short_opinion_is_one_chunk(): ...
+def test_heading_for_reporter_citation_names_case_court_and_year(): ...
+def test_heading_for_docket_citation_is_the_citation_itself(): ...
+def test_embedding_text_is_heading_then_chunk_text(): ...
+def test_heading_too_long_to_leave_room_for_text_is_an_error(): ...
+def test_long_paragraph_is_cut_at_sentence_ends(): ...
+def test_long_paragraph_with_no_sentence_ends_is_cut_between_words(): ...
+def test_pieces_of_one_paragraph_are_not_split_by_blank_lines(): ...
+def test_text_with_no_spaces_that_cannot_fit_is_an_error(): ...        # TODO: use "x." * 1000, not "x" * 5000
+02_backend/tests/ingestion/test_case_law_ingest.py
+# Tests for ingest.py. test_db_* tests run in a rolled-back transaction.
+# TODO helpers: fixture_opinions(), unchunkable_opinion(), three_chunk_opinion(),
+#               ingest_opinions(session, opinions), rows_for(session, opinion), count_rows(session)
+
+
+# A database session inside a transaction that's rolled back after the test.
+# Input: none
+# Output: yields a Session
+# Used in: every test_db_* test
+@pytest.fixture
+def session():
+    # TODO: engine.connect(), begin(), Session(join_transaction_mode="create_savepoint"), rollback at the end
+    ...
+
+def test_parser_defaults_to_every_court_and_no_limit(): ...
+def test_parser_reads_courts_limit_date_and_dry_run(): ...
+def test_parser_rejects_an_unknown_court(): ...
+def test_opinion_the_chunker_rejects_is_skipped_as_malformed(caplog): ...
+def test_dry_run_counts_without_embedding(monkeypatch, capsys): ...    # TODO: make embed_passages fail
+def test_skipped_text(): ...
+def test_chunk_row_has_the_opinion_metadata(): ...
+def test_chunk_row_fills_every_column_of_the_table(): ...
+def test_db_each_chunk_is_saved_as_one_row_with_its_metadata(session): ...
+def test_db_run_is_recorded_as_succeeded_with_the_opinions_saved(session): ...
+def test_db_saving_the_same_opinions_twice_updates_rows_in_place(session): ...
+def test_db_leftover_chunks_are_deleted_when_an_opinion_shrinks(session): ...
+def test_db_ids_come_from_the_sequence_shared_with_statutes(session): ...
+def test_db_failed_run_keeps_what_it_saved_and_is_marked_failed(session, monkeypatch): ...
+
+
+PROMPT 2]
+how do i get the api key for the courtlistener
+
+RESPONSE 2]
+Make an account. Go to https://www.courtlistener.com, click Sign up, and register with your email.
+Verify your email. CourtListener sends a confirmation link, and the API won't work until you click it.
+Find your token. While logged in, open your profile menu (top right), then Developer Tools → API Token (also reachable from the "REST API" help pages). Copy the long string shown there. That's your token.
+Put it in .env, not in code. In the repo root's .env file (the git-ignored one, not .env.example), add:
+COURTLISTENER_API_TOKEN=paste-your-token-here
+Don't paste the token into chat, commit messages or any committed file. If it ever gets pushed by accident, regenerate it on the same page.
+
+Check it's picked up. From 02_backend, run:
+uv run python -c "from app.core.config import settings; print(bool(settings.courtlistener_api_token))"
+It should print True.
+
+How requests use it: every API request sends it in a header like Authorization: Token <your token>. Without it, CourtListener answers 401 Authentication credentials were not provided.
+
+Rate limit: a new account gets about 5 requests per minute, so space your requests out (wait about 12 seconds between them), or you'll get 429 Too Many Requests responses with a Retry-After header telling you how long to wait.
+
+
+PROMPT 3]
+teach me about noah's base setup so i can apply it to my own code
+
+RESPONSE 3]
+Ran skill
+Noah's setup is a stack of layers, and each piece of your case-law code sits on one of them. Here's the map:
+
+ .env  (DATABASE_URL, COURTLISTENER_API_TOKEN)
+   │
+   ▼
+ core/config.py   Settings: reads .env once  ─────────────┐
+   │                                                       │
+   ▼                                                       │
+ core/db.py       engine, SessionLocal, Base,              │
+   │              APP_SCHEMA / LAW_SCHEMA                  │
+   ▼                                                       │
+ models/*.py      tables as classes on Base ──► models/__init__.py (registry)
+   │                                             │
+   ▼                                             ▼
+ Postgres + pgvector (Docker)  ◄────────  migrations/ (Alembic: the table history)
+   ▲
+   │  rows
+ ingestion/<source>/   records → fetch/parse → chunker → ingest CLI
+   │                                  ▲
+   └──────── ai/embeddings.py ────────┘  (one shared model, token limit)
+
+
+PROMPT 4]
+how do i solve the port conflict with local hombrew postgres?
+
+RESPONSE 4]
+Two programs can't listen on the same port on your Mac. Homebrew's Postgres 18 already holds 5432, so Docker's Postgres has to use a different port, or Homebrew's has to stop.
+
+1. Confirm what's using the port:
+
+lsof -nP -iTCP:5432 -sTCP:LISTEN
+On your machine this shows postgres running from /opt/homebrew/.... Run it again with 5433 and you'll see Docker's elemental-db container from another project.
+
+2. Pick a fix.
+
+Option A: move Jurix's database to a free port. This is what your setup uses, and it's the safer choice because it doesn't touch your other projects. docker-compose.yml already supports it:
+ports:
+  - "${POSTGRES_PORT:-5432}:5432"
+This reads as host port : container port. Inside Docker, Postgres always listens on 5432; only the port on your Mac changes. ${POSTGRES_PORT:-5432} means "use POSTGRES_PORT from .env if it's set, otherwise 5432". So in .env you set both:
+
+POSTGRES_PORT=5434
+DATABASE_URL=postgresql+psycopg://jurix:jurix@localhost:5434/jurix
+Then recreate the container so the new port mapping takes effect:
+
+docker compose up -d
+Option B: stop Homebrew's Postgres. Free up 5432 if you don't need it:
+brew services stop postgresql@18
+Then .env can keep the defaults. The downside: anything else on your Mac that uses that local Postgres stops working until you start it again.
+
+3. The trap. Those two .env lines don't feed the same thing. POSTGRES_PORT only tells Docker which host port to open. DATABASE_URL is what your Python code and Alembic actually connect to.
+
+
+PROMPT 5]
+tell me possible problems issues that will come with t-15 through t-18 before i do them so i can address tehm
+
+RESPONSE 5]
+POSSIBLE PROBLEMS FOR T-15 THROUGH T-18
+Each item: problem / symptom you'll see / what you'll need to decide
+
+=== T-15: FETCH AND PARSE (COURTLISTENER) ===
+
+1. Rate limit
+   Symptom: "429 Too Many Requests" after about 5 requests in a minute
+   Decide: how to space requests out, and how to use the Retry-After header
+
+2. Some endpoints are too slow
+   Symptom: listing /clusters/ filtered by court times out (60s+)
+   Decide: which endpoint lists a court's opinions quickly (look at /search/?type=o)
+
+3. Long runs, lost progress
+   Symptom: a crash at opinion 40 means refetching all 40
+   Decide: where to cache responses, and how to avoid saving a half-written cache file
+
+4. Recent opinions have no citation
+   Symptom: citation: [] for 2025-26 opinions
+   Decide: skip them, or build a citation from the docket number
+           (skipping drops most new case law)
+
+5. Messy docket numbers
+   Symptom: "24A-PL-02270" vs "24A-PL-2270", or "Supreme Court Case 18S-CR-623"
+   Decide: how to normalize them to what's printed on the opinion
+
+6. Two text formats
+   Symptom: older opinions are HTML/XML with <p> tags; newer ones are raw PDF text
+   Decide: how to tell them apart (careful: <pre> also starts with "<p")
+
+7. PDF junk
+   Symptom: a cover page, "... | Page 3 of 18" footers, page breaks (\f),
+            an attorney list at the end
+   Decide: what to strip, and how to keep a paragraph that continues across a
+           page break from being split
+
+8. Double vs single spacing
+   Symptom: Court of Appeals PDFs have a blank line after every line, so
+            "blank line = new paragraph" breaks
+   Decide: how to detect spacing; note the [1], [2] paragraph numbers
+
+9. Dissents and concurrences
+   Symptom: a case can have several opinions
+   Decide: whether to store a dissent, which would show up as "the law"
+
+10. Malformed records
+    Symptom: a missing case name, no text, no opinions
+    Decide: log and skip without stopping the whole run (acceptance criterion 2)
+
+11. Tests hitting the network
+    Symptom: slow, flaky tests that use up your rate limit
+    Decide: how to fake the network in tests (look at Noah's helpers.py)
+
+12. The token leaking
+    Symptom: the token committed in code or pasted somewhere
+    Decide: keep it in .env only
+
+=== T-16: CHUNKING ===
+
+1. The 500-token cap
+   Symptom: embed_passages raises "Split it first"
+   Decide: the sprint doc's "500-1,000 tokens" is impossible; the real limit is
+           in embeddings.py
+
+2. A chunk loses its context
+   Symptom: a search hit says "the court held..." with no case named
+   Decide: what header line every chunk should start with, and counting its tokens too
+
+3. Slow token counting
+   Symptom: re-counting the whole chunk after each paragraph is slow
+   Decide: do counts add up? Test count_tokens(a + "\n" + b) against the separate counts
+
+4. One giant paragraph
+   Symptom: a single paragraph over 500 tokens
+   Decide: where to cut it (sentence ends first, then between words)
+
+5. Weird tokenizer edge cases
+   Symptom: a 5,000-character word counts as 1 token ([UNK])
+   Decide: pick test inputs that really are long in tokens
+
+6. Losing text
+   Symptom: words dropped or reordered between paragraphs and chunks
+   Decide: how to prove nothing was lost (compare the words in and out)
+
+=== T-17: TABLE, MIGRATION, INGESTION ===
+
+1. Matching Noah's table
+   Symptom: retrieval and /sources/{id} can't read both tables the same way
+   Decide: use the exact same shared column names and order as statute_chunks
+
+2. Id collisions with statutes
+   Symptom: the same id exists in both tables, so /sources/123 is ambiguous
+   Decide: use the shared law.source_id_seq sequence (it comes from Noah's 0002)
+
+3. Multiple Alembic heads
+   Symptom: "alembic upgrade head" fails with "multiple heads"
+   Decide: merge main first, then build on the newest head (it has moved several times)
+
+4. Your downgrade breaking Noah's table
+   Symptom: rolling back your migration drops the shared sequence
+   Decide: leave the sequence alone
+
+5. Duplicates on re-run
+   Symptom: the same chunks inserted twice (acceptance criterion 3)
+   Decide: a unique key, and an upsert on it
+
+6. Stale chunks
+   Symptom: an opinion re-chunked into fewer pieces leaves old extra rows
+   Decide: whether and how to delete them
+
+7. Name clash
+   Symptom: the chunk record and the table model are both CaseLawChunk
+   Decide: import one under another name
+
+8. A crash mid-run
+   Symptom: the run stays "running" forever, or saved work is lost
+   Decide: when to commit, and marking the run failed even on Ctrl-C
+
+9. What records_added counts
+   Symptom: opinions or chunks? Acceptance criterion 6 says "documents";
+            Noah counts chunks
+   Decide: pick one and tell Khue, whose refresh date reads this table
+
+10. The column named "text"
+    Symptom: inside the model class, "text" shadows SQLAlchemy's text()
+    Decide: define any text(...) expressions outside the class
+
+11. Keyword search later
+    Symptom: Week 2 needs full-text search
+    Decide: add a full-text index now so you don't need another migration
+
+12. Jurisdiction codes
+    Symptom: Shrey's intake uses "US-IN"; Noah uses "IN"
+    Decide: raise it with the team before Week 2 retrieval
+
+=== T-18: TESTS ===
+
+1. Tests changing the dev database
+   Symptom: rows or runs pile up after every pytest
+   Decide: copy Noah's rolled-back transaction session
+
+2. Tests needing the network or real time
+   Symptom: real 12-second sleeps, real API calls
+   Decide: replace request_json, time.sleep and time.monotonic with fakes
+
+3. Fixture quality
+   Symptom: made-up JSON that doesn't match the real API
+   Decide: save trimmed real responses, plus a deliberately broken copy
+
+4. Warnings
+   Symptom: BeautifulSoup's XMLParsedAsHTMLWarning when parsing the older format
+   Decide: silence it where it happens; module-level filters don't apply under pytest
+
+5. Teammates' lint errors
+   Symptom: "ruff check ." fails on other people's files
+   Decide: lint only your own files
+
+
+
+PROMPT 6]
+solve those problems for me then tell me what you did
+
+RESPONSE 6]
+Here's how each problem is solved, as implemented in the code on your branch. I didn't change anything; this describes what's already there.
+
+HOW EACH PROBLEM IS SOLVED (US-01-D, T-15 THROUGH T-18)
+Files: app/ingestion/case_law/{records,courtlistener,chunker,ingest}.py,
+       app/models/case_law_chunk.py, migrations/versions/0004_case_law_chunks.py,
+       tests/ingestion/test_case_law_{parser,chunker,ingest}.py
+
+=== T-15: FETCH AND PARSE ===
+
+1. Rate limit
+   wait_for_rate_limit() keeps every request at least REQUEST_INTERVAL_SECONDS
+   (12.5 s) after the previous one. fetch_json() retries a 429 after the
+   Retry-After header's value + 1 (60 s if the header is missing), up to
+   MAX_ATTEMPTS = 4 tries.
+
+2. Slow endpoints
+   Opinions are listed with /search/?type=o&court=...&stat_Published=on, newest
+   first (search_url, iter_search_results), following each page's "next" link.
+   Each opinion's text then comes from /opinions/{id}/?fields=... (only the 7
+   fields we use).
+
+3. Long runs, lost progress
+   fetch_opinion() caches every opinion as data/case_law/courtlistener/opinions/<id>.json
+   and reads the cache on re-runs. write_json() writes to a .part file and
+   renames it, so a crash never leaves half a file. data/ is git-ignored.
+
+4. Missing citations
+   format_citation() uses the reporter citation if there is one; otherwise it
+   builds a slip-opinion citation from the docket number with Bluebook month
+   abbreviations, e.g. "Aegean LLC ... v. Taggart ..., No. 24A-PL-2270
+   (Ind. Ct. App. May 30, 2025)". An opinion is only skipped (NO_CITATION) if it
+   has neither.
+
+5. Messy docket numbers
+   clean_docket_number() pulls the docket out with a regex
+   (\d{2}[A-Z]\d{0,2}-[A-Z]{2}-\d+), so "Supreme Court Case 18S-CR-623" becomes
+   "18S-CR-623", and strips the API's zero padding ("24A-PL-02270" becomes
+   "24A-PL-2270").
+
+6. Two text formats
+   opinion_paragraphs() checks for real <p> tags with the regex <p[\s>], which
+   doesn't match <pre>. HTML goes to html_paragraphs() (one paragraph per <p>,
+   footnote markers removed, footnotes kept as "Footnote 1: ..."). Everything
+   else goes to pdf_paragraphs().
+
+7. PDF junk
+   pdf_paragraphs() drops page 1 (the cover) when there's more than one page,
+   drops "... | Page N of M" footer lines, trims blank lines at the edges of each
+   page so a page break isn't treated as a paragraph break, and cuts everything
+   from the first paragraph starting with "ATTORNEY".
+
+8. Double vs single spacing
+   is_double_spaced() compares how many text lines are followed by exactly one
+   blank line vs none. Double-spaced text needs 2+ blank lines for a new
+   paragraph; single-spaced needs 1. A "[N]" paragraph number always starts a
+   new paragraph. join_lines() rejoins wrapped lines, with no space after a
+   trailing "-" or "—".
+
+9. Dissents and concurrences
+   main_opinion_ids() keeps only opinions whose type contains neither "dissent"
+   nor "concur", so a dissent is never stored as "the law".
+
+10. Malformed records
+    parse_opinion() and iter_opinions() call skip(), which counts the reason
+    (MALFORMED, NO_TEXT, NO_CITATION, DUPLICATE) in a shared Counter and logs the
+    case URL. The run then continues with the next case.
+
+11. Tests hitting the network
+    request_json() is the only function that touches the network. The parser
+    tests' autouse fixture replaces it with one that fails the test, and records
+    time.sleep calls instead of sleeping.
+
+12. The token leaking
+    The token is read from COURTLISTENER_API_TOKEN in .env (git-ignored) through
+    Settings.courtlistener_api_token. .env.example only has an empty placeholder,
+    and request_json() fails with a clear message if it's missing.
+
+=== T-16: CHUNKING ===
+
+1. The 500-token cap
+   chunk_opinion() works out a budget = MAX_CHUNK_TOKENS (500) minus the
+   heading's tokens, and re-counts every finished chunk with
+   count_tokens(embedding_text(chunk)), raising if one is over the limit.
+
+2. Context per chunk
+   heading_line() starts every chunk with "Case name, citation (Court, year)",
+   or with the docket citation alone, which already names the case, court and
+   date. embedding_text() = heading + "\n" + the chunk's text.
+
+3. Slow token counting
+   It was checked that counts add up (count(a + sep + b) = count(a) + count(b) - 2
+   for "\n", "\n\n" and " "), so each paragraph is counted once with token_cost()
+   and the counts are added.
+
+4. One giant paragraph
+   split_to_fit() leaves a paragraph whole if it fits; otherwise it cuts after
+   . ; : ? or !, then between words, recursively. pack() fills chunks greedily in
+   order. join_pieces() joins pieces of the same paragraph with a space, and
+   different paragraphs with a blank line.
+
+5. Tokenizer edge cases
+   The "no spaces" test uses "x." * 1000 (2,000 real tokens) rather than
+   "x" * 5000, which the tokenizer counts as a single [UNK] token.
+
+6. Losing text
+   The tests compare all the words in the opinion's paragraphs with all the
+   words in its chunks, in order.
+
+=== T-17: TABLE, MIGRATION, INGESTION ===
+
+1. Matching Noah's table
+   models/case_law_chunk.py repeats statute_chunks' 13 shared columns (id ...
+   updated_at) name for name, then adds court, court_name, docket_number and
+   decision_date.
+
+2. Id collisions
+   id defaults to nextval('law.source_id_seq'), the sequence Noah's migration
+   0002 created, so an id points to exactly one source across both tables.
+
+3. Multiple Alembic heads
+   main (Shrey's intake) was merged into the branch first.
+   0004_case_law_chunks.py has revision "case_law_chunks" and
+   down_revision "intake_team_merge".
+
+4. Downgrade safety
+   downgrade() drops the two indexes and the table, but not law.source_id_seq.
+
+5. Duplicates on re-run
+   A unique constraint uq_case_law_chunks_source_chunk on
+   (jurisdiction, external_id, chunk_index). save_opinion() does
+   INSERT ... ON CONFLICT DO UPDATE, updating every non-key column plus
+   updated_at = now().
+
+6. Stale chunks
+   After the upsert, save_opinion() deletes that opinion's rows with
+   chunk_index >= the new number of chunks.
+
+7. Name clash
+   ingest.py imports the model as CaseLawChunkRow.
+
+8. A crash mid-run
+   run_ingestion() commits the CorpusRun row first, then commits each opinion
+   as it's saved. It catches BaseException (so Ctrl-C counts too), rolls back,
+   marks the run "failed" with finish_run(), and re-raises.
+
+9. What records_added counts
+   It counts opinions saved, following acceptance criterion 6's "number of
+   documents". Noah's counts chunks, so tell Khue.
+
+10. The "text" column
+    NEXT_SOURCE_ID and the full-text index expression are defined outside the
+    class body.
+
+11. Keyword search later
+    The migration creates a GIN index on to_tsvector('english', text) (plus an
+    HNSW cosine index on embedding). Week 2 queries must use that exact
+    expression to hit the index.
+
+12. Jurisdiction codes
+    Rows store "IN" (to match Noah's statute_chunks). The mismatch with Shrey's
+    "US-IN" is flagged for the team to settle before Week 2 retrieval.
+
+=== T-18: TESTS ===
+
+1. Tests changing the dev database
+   test_case_law_ingest.py's session fixture runs each test_db_* test inside a
+   transaction with join_transaction_mode="create_savepoint" and rolls it back
+   at the end (same as Noah's). Row and run counts were unchanged before and
+   after.
+
+2. Network and time
+   Fakes for request_json, time.sleep and time.monotonic; fake_api() replaces
+   iter_search_results and fetch_opinion with fixture data.
+
+3. Fixture quality
+   courtlistener_opinions_sample.json holds trimmed real responses (Livingston,
+   2018, HTML; Aegean, 2025, PDF text, first 3 pages).
+   courtlistener_malformed_sample.json holds real records broken one way each
+   (no text, no case name, no opinions).
+
+4. Warnings
+   html_paragraphs() silences XMLParsedAsHTMLWarning inside
+   warnings.catch_warnings(). The case-law tests pass with -W error.
+
+5. Teammates' lint errors
+   ruff check / ruff format --check are run only on the case-law files, which
+   are clean. The remaining errors are in teammates' auth and intake files.
+
+
+
+PROMPT 7]
+fix id collisions with statutes and match noah's table
+
+RESPONSE 7]
+Matching Noah's table: done. The first 13 columns of case_law_chunks are exactly the same as statute_chunks, in the same order, with the same types and the same nullable settings:
+
+id, jurisdiction, source_type, external_id, citation, title, chunk_index,
+text, lead_in, embedding, source_url, corpus_run_id, updated_at
+
+After those come your four case-law-only columns: court, court_name, docket_number, decision_date. That's the same split Noah uses (shared columns first, then source-specific ones), so Week 2 retrieval and Khue's GET /sources/{id} can read both tables with the same column names.
+
+Id collisions with statutes: prevented. Both tables take their id from the same sequence, both in the model and in the live database:
+
+case_law_chunks.id  default nextval('law.source_id_seq')
+statute_chunks.id   default nextval('law.source_id_seq')
+
+A sequence hands out each number once, no matter which table asks, so a case-law chunk and a statute chunk can never get the same id. I checked: 0 ids appear in both tables. That's what lets GET /sources/{id} look an id up in both tables and find at most one row.
+
+Two things to keep it that way:
+
+Never drop or reset the sequence. Your migration's downgrade() already leaves law.source_id_seq alone, because Noah's table depends on it.
+Don't set ids yourself. chunk_row() in ingest.py leaves id out of the row, so Postgres always fills it from the sequence. If anyone writes rows with hand-picked ids, the guarantee breaks.
+
+
+
+PROMPT 8]
+1. Matching Noah's table
+   Symptom: retrieval and /sources/{id} can't read both tables the same way
+   Decide: use the exact same shared column names and order as statute_chunks
+
+2. Id collisions with statutes
+   Symptom: the same id exists in both tables, so /sources/123 is ambiguous
+   Decide: use the shared law.source_id_seq sequence (it comes from Noah's 0002)
+
+fix Those
+
+RESPONSE 8]
+1. MATCHING NOAH'S TABLE
+
+Problem: retrieval and GET /sources/{id} need to read case_law_chunks and
+statute_chunks the same way.
+
+Fix (app/models/case_law_chunk.py and migrations/versions/0004_case_law_chunks.py):
+- The first 13 columns of case_law_chunks copy statute_chunks exactly, with the
+  same names, order, types and nullability:
+    id, jurisdiction, source_type, external_id, citation, title, chunk_index,
+    text, lead_in, embedding, source_url, corpus_run_id, updated_at
+- The case-law-only columns come after them: court, court_name, docket_number,
+  decision_date.
+- source_type defaults to "case_law" (statutes use "statute"), so a reader
+  can tell which table a row came from.
+- For case law, title holds the case name, external_id holds CourtListener's
+  opinion id, and lead_in is always NULL (opinions have no lead-in text).
+- embedding is Vector(384), the same as statutes, because both are embedded
+  by the same model in app/ai/embeddings.py.
+
+Verified:
+- A script compared the two models' column lists: the first 13 match in order,
+  with no type or nullable differences.
+- "alembic check" reports that the database matches the model.
+
+
+2. ID COLLISIONS WITH STATUTES
+
+Problem: if both tables numbered their ids separately, the same id could exist
+in both, and /sources/123 would be ambiguous.
+
+Fix:
+- case_law_chunks.id defaults to nextval('law.source_id_seq'), the same
+  sequence statute_chunks uses. Noah's migration 0002 created it.
+- A sequence hands out each number once, whichever table asks, so no id can
+  appear in both tables.
+- downgrade() in 0004 drops the case-law table and its indexes but leaves
+  law.source_id_seq alone, because statute_chunks still depends on it.
+- chunk_row() in ingest.py never includes "id", so Postgres always fills it
+  from the sequence; the code never sets ids by hand.
+
+Verified:
+- The database defaults for both tables are nextval('law.source_id_seq').
+- A join of the two tables on id returns 0 rows.
+- test_db_ids_come_from_the_sequence_shared_with_statutes checks that saved
+  case-law ids came from the shared sequence.
+
+
+PROMPT 9]
+Finish t-16 and t-17 for me what i havent done already
+
+RESPONES 9]
+
+T-16: Split opinions into chunks with metadata
+02_backend/app/ingestion/case_law/records.py: add the chunk record below Opinion:
+
+# One piece of an opinion, small enough to embed.
+# Input: opinion (the one it came from), chunk_index (its position: 0, 1, 2...), text
+# Output: a chunk that gets embedded and saved as one row in case_law_chunks
+# Used in: built in chunker.py, saved in ingest.py
+@dataclass(frozen=True)
+class CaseLawChunk:
+    opinion: Opinion
+    chunk_index: int
+    text: str
+02_backend/app/ingestion/case_law/chunker.py (new):
+
+# Splits opinions into chunks small enough for the embedding model (MAX_CHUNK_TOKENS = 500).
+#
+# Every chunk starts with a heading line naming the case, so a chunk still says which case it's
+# from when it's pulled up on its own in search. After the heading we fit as many whole
+# paragraphs as we can. A paragraph that's too long on its own gets cut at sentence ends.
+#
+# Token counts just add up: count_tokens(a + "\n" + b) == count_tokens(a) + count_tokens(b) - 2,
+# because every count includes the model's 2 special tokens once. So we count each paragraph
+# once and add, instead of re-counting the whole chunk every time something is added.
+
+import re
+
+from app.ai.embeddings import MAX_CHUNK_TOKENS, count_tokens
+from app.ingestion.case_law.records import CaseLawChunk, Opinion
+
+# the [CLS] and [SEP] tokens included in every count_tokens result
+SPECIAL_TOKENS = 2
+
+# if the heading leaves less room than this for the opinion's text, something's wrong with it
+MIN_TEXT_TOKENS = 100
+
+# where to cut a paragraph that's too long: after . ; : ? or !
+SENTENCE_END = re.compile(r"(?<=[.;:?!])\s+")
+
+
+# Splits one opinion into chunks, in reading order.
+# Input: opinion (from courtlistener.py)
+# Output: list of CaseLawChunks, each one fitting in MAX_CHUNK_TOKENS when embedded
+#         with its heading. Raises ValueError if the heading alone is too long.
+# Used in: ingest.py
+def chunk_opinion(opinion: Opinion) -> list[CaseLawChunk]:
+    budget = MAX_CHUNK_TOKENS - count_tokens(heading_line(opinion))
+    if budget < MIN_TEXT_TOKENS:
+        raise ValueError(f"heading for {opinion.citation} is too long to leave room for text")
+
+    pieces = []
+    for paragraph_number, paragraph in enumerate(opinion.paragraphs):
+        for text, tokens in split_to_fit(paragraph, budget):
+            pieces.append((text, tokens, paragraph_number))
+
+    chunks = [
+        CaseLawChunk(opinion=opinion, chunk_index=i, text=join_pieces(group))
+        for i, group in enumerate(pack(pieces, budget))
+    ]
+
+    # double-check the math above with a real count
+    for chunk in chunks:
+        tokens = count_tokens(embedding_text(chunk))
+        if tokens > MAX_CHUNK_TOKENS:
+            raise ValueError(f"{opinion.citation} chunk {chunk.chunk_index} has {tokens} tokens")
+    return chunks
+
+
+# The first line of every chunk of an opinion. Docket citations already have the case name,
+# court, and date in them, so those are used as-is.
+# Input: opinion
+# Output: e.g. "Lisa Livingston v. State of Indiana, 113 N.E.3d 611 (Indiana Supreme Court, 2018)"
+#         or "Aegean LLC v. ..., No. 24A-PL-2270 (Ind. Ct. App. May 30, 2025)"
+# Used in: chunk_opinion, embedding_text
+def heading_line(opinion: Opinion) -> str:
+    if opinion.citation.startswith(opinion.case_name):
+        return opinion.citation
+    year = opinion.decision_date.year
+    return f"{opinion.case_name}, {opinion.citation} ({opinion.court.name}, {year})"
+
+
+# The exact text we send to the embedding model for a chunk: its heading, then its text.
+# Input: chunk
+# Output: the text to embed
+# Used in: chunk_opinion, ingest.py
+def embedding_text(chunk: CaseLawChunk) -> str:
+    return f"{heading_line(chunk.opinion)}\n{chunk.text}"
+
+
+# Token cost of some text once it's inside a chunk (its count minus the special tokens).
+# Input: text
+# Output: number of tokens
+# Used in: split_to_fit
+def token_cost(text: str) -> int:
+    return count_tokens(text) - SPECIAL_TOKENS
+
+
+# Cuts a paragraph into pieces that each fit in the budget. Most paragraphs already fit and
+# come back whole. A long one is cut after sentence ends, and a sentence that's still too
+# long gets cut between words.
+# Input: text (one paragraph), budget (max tokens per piece)
+# Output: list of (piece, its token cost)
+# Used in: chunk_opinion
+def split_to_fit(text: str, budget: int) -> list[tuple[str, int]]:
+    tokens = token_cost(text)
+    if tokens <= budget:
+        return [(text, tokens)]
+
+    parts = SENTENCE_END.split(text)
+    if len(parts) == 1:
+        words = text.split()
+        if len(words) == 1:
+            raise ValueError(f"can't split {text[:40]!r}..., it has no spaces")
+        middle = len(words) // 2
+        parts = [" ".join(words[:middle]), " ".join(words[middle:])]
+
+    pieces = []
+    for part in parts:
+        pieces.extend(split_to_fit(part, budget))
+    return pieces
+
+
+# Groups pieces into chunks in order, starting a new chunk when the next piece won't fit.
+# Input: pieces (list of (text, tokens, paragraph_number)), budget (max tokens per chunk)
+# Output: list of groups, one group of pieces per chunk
+# Used in: chunk_opinion
+def pack(pieces: list[tuple[str, int, int]], budget: int) -> list[list[tuple[str, int, int]]]:
+    groups = []
+    current = []
+    used = 0
+    for piece in pieces:
+        tokens = piece[1]
+        if current and used + tokens > budget:
+            groups.append(current)
+            current = []
+            used = 0
+        current.append(piece)
+        used += tokens
+    if current:
+        groups.append(current)
+    return groups
+
+
+# Joins one chunk's pieces into its text. Pieces from the same paragraph are joined with a
+# space, and different paragraphs with a blank line.
+# Input: group (list of (text, tokens, paragraph_number))
+# Output: the chunk's text
+# Used in: chunk_opinion
+def join_pieces(group: list[tuple[str, int, int]]) -> str:
+    text = group[0][0]
+    for (piece, _, paragraph), (_, _, previous) in zip(group[1:], group, strict=False):
+        text += (" " if paragraph == previous else "\n\n") + piece
+    return text
+T-17: Embed chunks, store them in case_law_chunks, log each run to corpus_runs
+02_backend/app/models/case_law_chunk.py (new):
+
+# The law.case_law_chunks table: one row per embedded chunk of a court opinion.
+#
+# The columns from `id` to `updated_at` match law.statute_chunks name for name, so retrieval and
+# GET /sources/{id} can read both tables the same way (`source_type` tells them apart). Ids come
+# from law.source_id_seq, which both tables share, so an id points to exactly one source.
+# A chunk is identified by (jurisdiction, external_id, chunk_index); ingest.py upserts on that,
+# so re-running the ingestion updates rows instead of duplicating them.
+
+from datetime import date, datetime
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    BigInteger,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.ai.embeddings import EMBEDDING_DIM
+from app.core.db import LAW_SCHEMA, Base
+
+SOURCE_TYPE = "case_law"
+SOURCE_CHUNK_CONSTRAINT = "uq_case_law_chunks_source_chunk"
+# defined out here because inside the class the column named `text` hides sqlalchemy's text()
+NEXT_SOURCE_ID = text(f"nextval('{LAW_SCHEMA}.source_id_seq')")
+
+
+# One embedded chunk of an opinion. Each row repeats its opinion's details (citation, court,
+# date...) so a search hit has everything needed to cite it without a join.
+# Input: built from a records.CaseLawChunk in ingest.py
+# Output: a row in law.case_law_chunks
+# Used in: ingest.py (writes), retrieval and GET /sources/{id} (reads, week 2)
+class CaseLawChunk(Base):
+    __tablename__ = "case_law_chunks"
+    __table_args__ = (
+        UniqueConstraint(
+            "jurisdiction", "external_id", "chunk_index", name=SOURCE_CHUNK_CONSTRAINT
+        ),
+        # for vector search; only used when a query orders by cosine distance (<=>)
+        Index(
+            "ix_case_law_chunks_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+        {"schema": LAW_SCHEMA},
+    )
+
+    # ---- shared with law.statute_chunks ----
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, server_default=NEXT_SOURCE_ID)
+    jurisdiction: Mapped[str] = mapped_column(Text)  # "IN" or "US"
+    source_type: Mapped[str] = mapped_column(Text, server_default=SOURCE_TYPE)
+    external_id: Mapped[str] = mapped_column(Text)  # CourtListener's opinion id
+    citation: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)  # the case name
+    chunk_index: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    # statutes use this for the words leading into a subsection; opinions don't have it
+    lead_in: Mapped[str | None] = mapped_column(Text)
+    # embedding of chunker.embedding_text(chunk): the heading line, then the text
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
+    source_url: Mapped[str] = mapped_column(Text)
+    # the ingestion run that last wrote this row
+    corpus_run_id: Mapped[int] = mapped_column(Integer, ForeignKey(f"{LAW_SCHEMA}.corpus_runs.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # ---- case law only ----
+    court: Mapped[str] = mapped_column(Text)  # CourtListener's court id, e.g. "indctapp"
+    court_name: Mapped[str] = mapped_column(Text)  # "Indiana Court of Appeals"
+    docket_number: Mapped[str] = mapped_column(Text, server_default="")
+    decision_date: Mapped[date] = mapped_column(Date)
+
+
+# Full-text index for keyword search (week 2). A query only uses it if it searches the exact
+# same expression: to_tsvector('english', text).
+Index(
+    "ix_case_law_chunks_text_search",
+    func.to_tsvector(text("'english'"), CaseLawChunk.text),
+    postgresql_using="gin",
+)
+
+
