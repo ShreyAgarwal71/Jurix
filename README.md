@@ -61,7 +61,7 @@ Then a sample run, which embeds the chunks and writes them (the database must be
 uv run python -m app.ingestion.statutes.ingest --source uscode --titles 1 4
 ```
 
-`--titles` is the sample mode: use it if you don't want the whole corpus. The full runs take about an hour for the U.S. Code and about 25 minutes for Indiana:
+`--titles` is the sample mode: use it if you don't want the whole corpus. The full runs take about an hour for the U.S. Code and about 50 minutes for Indiana:
 
 ```bash
 uv run python -m app.ingestion.statutes.ingest --source uscode
@@ -74,6 +74,24 @@ Both are safe to re-run: rows that already exist are updated in place, never dup
 - Indiana needs no API key, but its server only sends the zip to a client with a descriptive User-Agent, which the code sends.
 - `--as-of YYYY-MM-DD` picks which dated versions of Indiana sections count as current law (default: today's date in Indiana).
 - `effective_date` is NULL when the source states no date. Never read a NULL as "in force today".
+
+### Load the statute corpus from a snapshot
+
+Instead of running the full ingestion (about two hours of embedding), you can load a snapshot of the finished corpus. Ask Noah for `jurix-statutes-2026-10-04.sql.gz` (416 MB; too large for git). It holds the full U.S. Code (release point 119-102not101) and the 2026 Indiana Code as ingested on 2026-10-02.
+
+Start the database and apply the migrations first (`docker compose up -d`, then `uv run alembic upgrade head` in `02_backend`). Then, from the repo root:
+
+```bash
+docker compose cp path/to/jurix-statutes-2026-10-04.sql.gz db:/tmp/statutes.sql.gz
+docker compose exec db sh -c "gunzip -c /tmp/statutes.sql.gz | psql -U jurix -d jurix -v ON_ERROR_STOP=1 -q"
+```
+
+The second command takes a minute or two and ends by printing the row counts: 102,396 chunks for `US-FED` and 85,432 for `US-IN`. Run it once; afterwards you can delete the copy with `docker compose exec db rm /tmp/statutes.sql.gz`.
+
+- It only adds or updates rows in `law.statute_chunks` and `law.corpus_runs`. Nothing is deleted and no other table is touched.
+- Chunk ids and run ids are assigned by your own database, so they cannot collide with rows you already have, such as case-law chunks.
+- It runs in one transaction: if it fails, nothing changes.
+- The snapshot matches the schema at migration `statute_jurisdiction_codes`. After a later change to `law.statute_chunks`, ask for a new snapshot.
 
 ## Onboarding and frontend
 
