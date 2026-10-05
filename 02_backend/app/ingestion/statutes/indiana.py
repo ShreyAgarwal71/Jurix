@@ -26,7 +26,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path, PurePosixPath
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, SoupStrainer, Tag
 
 from app.ingestion.statutes.download import USER_AGENT, download_checked
 from app.ingestion.statutes.records import (
@@ -232,6 +232,22 @@ def title_file_names(archive: zipfile.ZipFile) -> list[str]:
         if match is not None:
             numbered.append((int(match.group(1)), name))
     return [name for _, name in sorted(numbered)]
+
+
+def code_titles(zip_path: Path) -> list[str]:
+    """The number of every title in a downloaded Code zip, in file order, e.g. '1', '2', '7.1'.
+
+    These are the numbers that parse_code_zip matches its `titles` against, so a caller can check
+    a request before parsing. Only the title headers are parsed, which takes a few seconds for
+    the whole Code; parsing every file in full takes about eleven.
+    """
+    title_headers = SoupStrainer("div", class_=TITLE)
+    numbers: list[str] = []
+    with zipfile.ZipFile(zip_path) as archive:
+        for name in title_file_names(archive):
+            soup = BeautifulSoup(archive.read(name), "lxml", parse_only=title_headers)
+            numbers.extend(header_number(header) for header in soup.find_all(title_headers))
+    return numbers
 
 
 def parse_title_html(

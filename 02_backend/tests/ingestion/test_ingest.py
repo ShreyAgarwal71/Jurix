@@ -8,18 +8,22 @@ release savepoints inside it. The other tests need no database. To run only thos
     uv run pytest tests/ingestion/test_ingest.py -k "not test_db_"
 
 Sections come from fixtures/uslm_sample.xml, or are synthetic where a test needs a shape that the
-fixture lacks. Embeddings come from the real model, except where a test makes embedding fail.
+fixture lacks. Embeddings come from the real model, except where a test makes embedding fail. The
+command-line tests that need an Indiana Code zip build it from fixtures/indiana_title_sample.html,
+and no test uses the network.
+
+One of the test_db_* tests also pins the full-text index on law.statute_chunks.
 """
 
 import logging
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.ai.embeddings import EMBEDDING_DIM, MAX_CHUNK_TOKENS
@@ -27,20 +31,25 @@ from app.core.db import engine
 from app.ingestion.statutes import ingest
 from app.ingestion.statutes.chunker import chunk_section
 from app.ingestion.statutes.ingest import (
+    UnknownTitleError,
     build_parser,
+    check_titles,
     chunk_row,
     chunk_sections,
     dry_run,
     run_ingestion,
 )
 from app.ingestion.statutes.records import StatuteChunk, StatuteSection, Unit
-from app.ingestion.statutes.uscode import parse_uslm
+from app.ingestion.statutes.uscode import USCODE_TITLES, parse_uslm
 from app.models import CorpusRun
 
 # The table's model has the same name as the chunker's record, which keeps the name here.
 from app.models import StatuteChunk as StatuteChunkRow
+from tests.ingestion.helpers import forbid_fetch, zip_bytes
 
 FIXTURE = Path(__file__).parent / "fixtures" / "uslm_sample.xml"
+# A title file of the Indiana Code; it holds Titles 1, 6, 12, 15, 24, 31 and 32.
+INDIANA_FIXTURE = Path(__file__).parent / "fixtures" / "indiana_title_sample.html"
 INGEST_LOGGER = "app.ingestion.statutes.ingest"
 # The source name of the runs these tests record.
 SOURCE_NAME = "tests/ingestion/test_ingest.py"
@@ -49,6 +58,11 @@ SOURCE_NAME = "tests/ingestion/test_ingest.py"
 CHAPEAU_A = "(a) The requirements of this section shall not apply with respect to—"
 # 3,000 characters and 1,200 tokens without whitespace, which the chunker cannot split.
 UNBREAKABLE = "word-" * 600
+# The condition a keyword search must use to hit ix_statute_chunks_text_search: the index covers
+# exactly this expression. Of the fixture's four sections, only 4 U.S.C. § 116 has the word.
+KEYWORD_CONDITION = (
+    "to_tsvector('english', text) @@ plainto_tsquery('english', 'telecommunications')"
+)
 
 
 def fixture_sections() -> list[StatuteSection]:
@@ -129,6 +143,24 @@ def session() -> Iterator[Session]:
         transaction.rollback()
 
 
+def fail_if_called(what: str) -> Callable[..., None]:
+    """A stand-in for `what` that fails the test if it is called, whatever its arguments."""
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError(f"{what} must not be used")
+
+    return fail
+
+
+@pytest.fixture
+def indiana_zip(tmp_path, monkeypatch) -> Path:
+    """A Code zip holding the Indiana fixture, which the command gets in place of a download."""
+    zip_path = tmp_path / "code.zip"
+    zip_path.write_bytes(zip_bytes({"code/32.html": INDIANA_FIXTURE.read_bytes()}))
+    monkeypatch.setattr(ingest, "download_code", lambda year: zip_path)
+    return zip_path
+
+
 # --- Command line --------------------------------------------------------------------------------
 
 
@@ -154,6 +186,55 @@ def test_parser_reads_as_of_as_a_date():
 def test_parser_rejects_a_missing_or_unknown_source(argv):
     with pytest.raises(SystemExit):
         build_parser().parse_args(argv)
+
+
+def test_check_titles_accepts_titles_of_the_code():
+    check_titles(["1", "54"], [str(title) for title in USCODE_TITLES], "the U.S. Code")
+
+
+def test_check_titles_names_every_value_that_is_not_a_title():
+    known = [str(title) for title in USCODE_TITLES]
+
+    with pytest.raises(UnknownTitleError) as error:
+        check_titles(["4", "36,50", "53"], known, "the U.S. Code")
+
+    message = str(error.value)
+    assert "not a title of the U.S. Code: '36,50', '53'." in message
+    assert message.endswith("separated by spaces: " + " ".join(known))
+
+
+def test_main_rejects_an_unknown_uscode_title_before_the_network_and_the_database(
+    monkeypatch, capsys
+):
+    forbid_fetch(monkeypatch)
+    monkeypatch.setattr(ingest, "SessionLocal", fail_if_called("SessionLocal"))
+
+    with pytest.raises(SystemExit) as error:
+        ingest.main(["--source", "uscode", "--titles", "36,50"])
+
+    assert error.value.code == 2
+    assert "argument --titles: not a title of the U.S. Code: '36,50'." in capsys.readouterr().err
+
+
+def test_main_rejects_an_unknown_indiana_title_before_parsing_and_the_database(
+    indiana_zip, monkeypatch, capsys
+):
+    monkeypatch.setattr(ingest, "parse_code_zip", fail_if_called("parse_code_zip"))
+    monkeypatch.setattr(ingest, "SessionLocal", fail_if_called("SessionLocal"))
+
+    with pytest.raises(SystemExit) as error:
+        ingest.main(["--source", "indiana", "--year", "2026", "--titles", "32", "99"])
+
+    assert error.value.code == 2
+    stderr = capsys.readouterr().err
+    assert "not a title of the 2026 Indiana Code: '99'." in stderr
+    assert "separated by spaces: 1 6 12 15 24 31 32" in stderr
+
+
+def test_main_dry_run_reads_the_titles_asked_for(indiana_zip, capsys):
+    ingest.main(["--source", "indiana", "--titles", "32", "--as-of", "2026-10-02", "--dry-run"])
+
+    assert "Sections: 2\n" in capsys.readouterr().out
 
 
 # --- Chunking, dry runs and rows: no database needed ---------------------------------------------
@@ -336,3 +417,24 @@ def test_db_failed_embedding_marks_the_run_failed_and_propagates_the_error(sessi
     ).one()
     assert status == "failed"
     assert finished_at is not None
+
+
+def test_db_keyword_search_on_the_indexed_expression_uses_the_text_search_index(session):
+    run = ingest_sections(session, fixture_sections(), Counter())
+    # With sequential scans off the planner must answer from an index, and KEYWORD_CONDITION is
+    # the query's only condition, so only an index on that exact expression can answer it.
+    session.execute(text("SET LOCAL enable_seqscan = off"))
+    plan = session.scalars(
+        text(f"EXPLAIN SELECT id FROM law.statute_chunks WHERE {KEYWORD_CONDITION}")
+    ).all()
+    # Limited to this run's rows: on a loaded dev database thousands of real chunks match too.
+    found = session.scalars(
+        text(
+            "SELECT external_id FROM law.statute_chunks "
+            f"WHERE {KEYWORD_CONDITION} AND corpus_run_id = :run_id"
+        ),
+        {"run_id": run.id},
+    ).all()
+
+    assert any("ix_statute_chunks_text_search" in line for line in plan)
+    assert found == ["/us/usc/t4/s116"]
