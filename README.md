@@ -61,7 +61,7 @@ Then a sample run, which embeds the chunks and writes them (the database must be
 uv run python -m app.ingestion.statutes.ingest --source uscode --titles 1 4
 ```
 
-`--titles` is the sample mode: use it if you don't want the whole corpus. The full runs take about an hour for the U.S. Code and about 50 minutes for Indiana:
+`--titles` is the sample mode: give it title numbers separated by spaces if you don't want the whole corpus. The full runs take about an hour for the U.S. Code and about 50 minutes for Indiana:
 
 ```bash
 uv run python -m app.ingestion.statutes.ingest --source uscode

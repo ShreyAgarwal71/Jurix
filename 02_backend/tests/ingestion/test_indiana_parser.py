@@ -18,6 +18,7 @@ import pytest
 from app.ingestion.statutes.indiana import (
     MIN_ZIP_BYTES,
     VersionWindow,
+    code_titles,
     code_zip_url,
     download_code,
     is_in_force,
@@ -702,3 +703,16 @@ def test_parse_code_zip_requires_title_files(tmp_path):
 
     with pytest.raises(ValueError, match="no title files"):
         list(parse_code_zip(zip_path, YEAR, AS_OF, Counter()))
+
+
+def test_code_titles_lists_every_title_header_in_file_order(tmp_path):
+    # 9.html is the whole fixture, seven titles in one file; real files hold one title each.
+    zip_path = tmp_path / "code.zip"
+    members = {
+        f"{CODE_DIR}/10.html": fixture_title("6"),
+        f"{CODE_DIR}/9.html": FIXTURE.read_bytes(),
+        PDF_MEMBER: b"%PDF-1.7",
+    }
+    zip_path.write_bytes(zip_bytes(members))
+
+    assert code_titles(zip_path) == ["1", "6", "12", "15", "24", "31", "32", "6"]
