@@ -91,3 +91,14 @@ class StatuteChunk(Base):
     history: Mapped[str] = mapped_column(Text, server_default="")
     # NULL when the source states no date. NULL never means "in force today".
     effective_date: Mapped[date | None] = mapped_column(Date)
+
+
+# Full-text index for keyword search. A query uses it only if it searches this exact expression,
+# to_tsvector('english', text): the one law.case_law_chunks indexes too, so that one query form
+# serves both tables. It is defined after the class because its expression refers to
+# StatuteChunk.text, which exists only once the class has been built.
+Index(
+    "ix_statute_chunks_text_search",
+    func.to_tsvector(text("'english'"), StatuteChunk.text),
+    postgresql_using="gin",
+)

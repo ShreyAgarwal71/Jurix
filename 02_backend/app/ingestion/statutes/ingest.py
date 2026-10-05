@@ -170,10 +170,9 @@ class UnknownTitleError(ValueError):
 def check_titles(asked: list[str], known: list[str], code: str) -> None:
     """Raise UnknownTitleError unless every --titles value is the number of a title of `code`.
 
-    Values are compared as text with the code's own title numbers. That also rejects titles
-    joined by a comma ("36,50"), which used to stop the U.S. Code source with a traceback, and
-    numbers the code does not have ("99"), which used to make the Indiana source match nothing
-    and record a succeeded run of 0 chunks.
+    Values are compared as text with the code's own title numbers, so titles joined by a comma
+    ("36,50") are rejected along with numbers the code does not have ("99"). Call it before any
+    section is read: sections are read lazily, after the run is recorded.
     """
     unknown = [title for title in asked if title not in known]
     if unknown:
@@ -188,9 +187,7 @@ def uscode_source(
 ) -> tuple[str, Iterator[StatuteSection]]:
     """The source name and the sections of the U.S. Code titles asked for, title by title.
 
-    --titles is checked here, not while the sections are read. That way a bad value stops the
-    command before a run is recorded, and before the release point is looked up, which can use
-    the network.
+    --titles is checked before the release point is looked up, which can use the network.
     """
     titles = USCODE_TITLES
     if args.titles is not None:
@@ -217,11 +214,7 @@ def uscode_sections(
 def indiana_source(
     args: argparse.Namespace, skipped: Counter[str]
 ) -> tuple[str, Iterator[StatuteSection]]:
-    """The source name and the sections of the Indiana Code titles asked for, as law on as_of.
-
-    --titles is checked here, not while the sections are read. That way a bad value stops the
-    command before a run is recorded.
-    """
+    """The source name and the sections of the Indiana Code titles asked for, as law on as_of."""
     zip_path = download_code(args.year)
     if args.titles is not None:
         check_titles(args.titles, code_titles(zip_path), f"the {args.year} Indiana Code")

@@ -91,7 +91,7 @@ The second command takes a minute or two and ends by printing the row counts: 10
 - It only adds or updates rows in `law.statute_chunks` and `law.corpus_runs`. Nothing is deleted and no other table is touched.
 - Chunk ids and run ids are assigned by your own database, so they cannot collide with rows you already have, such as case-law chunks.
 - It runs in one transaction: if it fails, nothing changes.
-- The snapshot matches the schema at migration `statute_jurisdiction_codes`. After a later change to `law.statute_chunks`, ask for a new snapshot.
+- The snapshot was made at migration `statute_jurisdiction_codes`. It also loads at later migrations that leave the columns of `law.statute_chunks` and `law.corpus_runs` unchanged (checked at `statute_chunks_text_search`). After a change to those columns, ask for a new snapshot.
 
 ## Onboarding and frontend
 

@@ -11,6 +11,8 @@ Sections come from fixtures/uslm_sample.xml, or are synthetic where a test needs
 fixture lacks. Embeddings come from the real model, except where a test makes embedding fail. The
 command-line tests that need an Indiana Code zip build it from fixtures/indiana_title_sample.html,
 and no test uses the network.
+
+One of the test_db_* tests also pins the full-text index on law.statute_chunks.
 """
 
 import logging
@@ -21,7 +23,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.ai.embeddings import EMBEDDING_DIM, MAX_CHUNK_TOKENS
@@ -43,7 +45,7 @@ from app.models import CorpusRun
 
 # The table's model has the same name as the chunker's record, which keeps the name here.
 from app.models import StatuteChunk as StatuteChunkRow
-from tests.ingestion.helpers import zip_bytes
+from tests.ingestion.helpers import forbid_fetch, zip_bytes
 
 FIXTURE = Path(__file__).parent / "fixtures" / "uslm_sample.xml"
 # A title file of the Indiana Code; it holds Titles 1, 6, 12, 15, 24, 31 and 32.
@@ -56,6 +58,11 @@ SOURCE_NAME = "tests/ingestion/test_ingest.py"
 CHAPEAU_A = "(a) The requirements of this section shall not apply with respect to—"
 # 3,000 characters and 1,200 tokens without whitespace, which the chunker cannot split.
 UNBREAKABLE = "word-" * 600
+# The condition a keyword search must use to hit ix_statute_chunks_text_search: the index covers
+# exactly this expression. Of the fixture's four sections, only 4 U.S.C. § 116 has the word.
+KEYWORD_CONDITION = (
+    "to_tsvector('english', text) @@ plainto_tsquery('english', 'telecommunications')"
+)
 
 
 def fixture_sections() -> list[StatuteSection]:
@@ -199,7 +206,7 @@ def test_check_titles_names_every_value_that_is_not_a_title():
 def test_main_rejects_an_unknown_uscode_title_before_the_network_and_the_database(
     monkeypatch, capsys
 ):
-    monkeypatch.setattr(ingest, "discover_release_point", fail_if_called("discover_release_point"))
+    forbid_fetch(monkeypatch)
     monkeypatch.setattr(ingest, "SessionLocal", fail_if_called("SessionLocal"))
 
     with pytest.raises(SystemExit) as error:
@@ -410,3 +417,24 @@ def test_db_failed_embedding_marks_the_run_failed_and_propagates_the_error(sessi
     ).one()
     assert status == "failed"
     assert finished_at is not None
+
+
+def test_db_keyword_search_on_the_indexed_expression_uses_the_text_search_index(session):
+    run = ingest_sections(session, fixture_sections(), Counter())
+    # With sequential scans off the planner must answer from an index, and KEYWORD_CONDITION is
+    # the query's only condition, so only an index on that exact expression can answer it.
+    session.execute(text("SET LOCAL enable_seqscan = off"))
+    plan = session.scalars(
+        text(f"EXPLAIN SELECT id FROM law.statute_chunks WHERE {KEYWORD_CONDITION}")
+    ).all()
+    # Limited to this run's rows: on a loaded dev database thousands of real chunks match too.
+    found = session.scalars(
+        text(
+            "SELECT external_id FROM law.statute_chunks "
+            f"WHERE {KEYWORD_CONDITION} AND corpus_run_id = :run_id"
+        ),
+        {"run_id": run.id},
+    ).all()
+
+    assert any("ix_statute_chunks_text_search" in line for line in plan)
+    assert found == ["/us/usc/t4/s116"]

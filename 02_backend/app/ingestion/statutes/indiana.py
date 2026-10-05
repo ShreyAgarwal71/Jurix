@@ -246,8 +246,7 @@ def code_titles(zip_path: Path) -> list[str]:
     with zipfile.ZipFile(zip_path) as archive:
         for name in title_file_names(archive):
             soup = BeautifulSoup(archive.read(name), "lxml", parse_only=title_headers)
-            headers = soup.find_all("div", class_=TITLE)
-            numbers.extend(header_number(header) for header in headers)
+            numbers.extend(header_number(header) for header in soup.find_all(title_headers))
     return numbers
 
 
