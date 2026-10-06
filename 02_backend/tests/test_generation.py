@@ -34,6 +34,7 @@ from app.services.generation import (
     facts_block,
     parse_reply,
     passage_block,
+    strip_id_markers,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "retrieval_security_deposit.json"
@@ -323,6 +324,35 @@ def test_malformed_reply_error_never_quotes_the_reply():
     assert caught.value.__suppress_context__ is True
 
 
+@pytest.mark.parametrize(
+    ("marked", "source_ids"),
+    [
+        ("A landlord must give notice (source_id: 1640).", ["1637", "1640"]),
+        ("A landlord must give notice (Source_ID:1640).", ["1637", "1640"]),
+        ("A landlord must give notice [source ids: 1640].", ["1637", "1640"]),
+        # An id that names no passage is kept too: existence is T-39's check, as for the list.
+        ("A landlord must give notice (source_id: 1640, 9999).", ["1637", "1640", "9999"]),
+    ],
+)
+def test_strip_id_markers_removes_a_labelled_marker_and_keeps_its_ids(marked, source_ids):
+    [sentence] = strip_id_markers([DraftSentence(sentence=marked, source_ids=["1637"])])
+
+    assert sentence == DraftSentence(sentence="A landlord must give notice.", source_ids=source_ids)
+
+
+def test_strip_id_markers_leaves_unlabelled_numbers_alone():
+    # A bare number and bracketed numbers are the text's own, whether or not an id matches.
+    sentence = DraftSentence(sentence="Within 1640 days, see (45), [1989] and (1640).")
+
+    assert strip_id_markers([sentence]) == [sentence]
+
+
+def test_strip_id_markers_drops_a_sentence_that_was_only_a_marker():
+    sentences = [DraftSentence(sentence="(source_id: 1640)."), DraftSentence(sentence="A rule.")]
+
+    assert strip_id_markers(sentences) == [DraftSentence(sentence="A rule.")]
+
+
 # --- Calling the model ---------------------------------------------------------------------------
 
 
@@ -343,6 +373,16 @@ def test_draft_answer_retries_once_with_a_note_and_logs_no_reply_text(facts, pas
     assert client.prompts == [prompt, prompt + RETRY_NOTE]
     assert caplog.messages == [f"Model reply 1 of {MAX_ATTEMPTS} is malformed: {NO_JSON_OBJECT}"]
     assert "Sorry" not in caplog.text
+
+
+def test_draft_answer_strips_id_markers_without_a_retry(facts, passages):
+    marked = {"sentence": "A landlord must give notice (source_id: 1640).", "source_ids": []}
+    client = FakeAiClient([json.dumps({"sentences": [marked]})])
+
+    assert draft_answer(client, facts, passages) == [
+        DraftSentence(sentence="A landlord must give notice.", source_ids=["1640"])
+    ]
+    assert client.prompts == [build_prompt(facts, passages)]  # no retry, no retry note
 
 
 def test_draft_answer_gives_up_after_the_retry(facts, passages):

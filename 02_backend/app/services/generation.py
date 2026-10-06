@@ -19,14 +19,17 @@ What a reader must know:
 - The model is asked for a JSON object through the prompt itself, because AiClient.generate
   takes only a prompt. parse_reply finds the object in the reply and checks it with Pydantic; a
   reply that fails is asked for once more, then GenerationOutputError is raised (the contract's
-  502 generation_invalid_output). The client's own errors (a timeout, the service down) pass
-  through untouched: the endpoint reports them as 504 and 503.
+  502 generation_invalid_output). An id marker the model puts inside a sentence despite the
+  prompt, such as "(source_id: 1637)", is removed and counted as a citation instead. The
+  client's own errors (a timeout, the service down) pass through untouched: the endpoint
+  reports them as 504 and 503.
 - Nothing the model or the user wrote is logged: the contract forbids provider output and query
   text in logs. A malformed reply is logged by a fixed reason only.
 """
 
 import json
 import logging
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
@@ -101,8 +104,11 @@ Rules:
    Keep each limit on a point (an "only if", "until" or "unless", or the event a deadline
    counts from) in the same sentence, and cite the passage that states it. Drop a point rather
    than its limits.
-3. Ignore passages that are not about the situation, including ones that share its words but
-   cover other kinds of agreements or people. If none is about it, write no sentences.
+3. A passage is about the situation only if it covers the same kind of agreement and the same
+   kind of people as the facts. Ignore the others, even when they share the situation's words,
+   and keep the names a passage gives its people and agreements rather than swapping in the
+   names from the facts. If no passage is about the situation, write no sentences: an empty
+   answer is the right answer then.
 4. Write in the third person about the law in general, for example "A landlord who ... must
    ..." or "An employer may not ... unless ...". Never write "you" or "your", tell the reader
    what to do or to see a lawyer, say how this person's case will turn out, or mention the
@@ -124,10 +130,11 @@ REPLY_EXAMPLE = (
 REPLY_FORMAT = (
     "Reply with one JSON object and nothing else. Start with { and end with }, with no code "
     "fence:\n" + REPLY_EXAMPLE + "\n"
-    'Each "sentence" is exactly one sentence; start a new item for the next one. Do not put '
-    'source ids, section numbers or citations such as "Ind. Code § 32-31-3-12" in a sentence. '
-    "Inside a sentence use single quotation marks, never double ones. If you write no "
-    'sentences, reply {"sentences": []}.'
+    'Each "sentence" is exactly one sentence; start a new item for the next one. Source ids '
+    'belong only in "source_ids": never put a source id, a section number or a citation such '
+    'as "Ind. Code § 32-31-3-12" inside a sentence, not even in parentheses at its end. Inside '
+    "a sentence use single quotation marks, never double ones. If you write no sentences, "
+    'reply {"sentences": []}.'
 )
 
 
@@ -177,7 +184,8 @@ def parse_reply(reply: str) -> list[DraftSentence]:
 
     Models often wrap the JSON in a Markdown code fence or put a line of prose around it, so
     the object is taken to run from the first "{" to the last "}" of the reply. An empty list
-    of sentences is a valid reply: the passages do not address the situation.
+    of sentences is a valid reply: the passages do not address the situation. Id markers the
+    model put inside a sentence are moved into its source_ids (strip_id_markers).
     """
     # A reasoning model may put its thinking, which can draft some JSON, before the answer.
     reply = reply.rpartition("</think>")[2]
@@ -189,10 +197,42 @@ def parse_reply(reply: str) -> list[DraftSentence]:
     except json.JSONDecodeError:
         raise MalformedReplyError(INVALID_JSON) from None
     try:
-        return Draft.model_validate(data).sentences
+        draft = Draft.model_validate(data)
     except ValidationError:
         # `from None`: Pydantic's message quotes the reply, which must never reach a log.
         raise MalformedReplyError(WRONG_SHAPE) from None
+    return strip_id_markers(draft.sentences)
+
+
+# A labelled id marker a model may put inside a sentence, with one id or several:
+# "(source_id: 1637)", "[source_ids: 1637, 1640]", "(source id 1637)". Group 1 is the id list.
+ID_MARKER = re.compile(
+    r"\s*[\[(]\s*source[ _]?ids?:?\s*(\d+(?:\s*,\s*\d+)*)\s*[\])]", re.IGNORECASE
+)
+
+
+def strip_id_markers(sentences: list[DraftSentence]) -> list[DraftSentence]:
+    """Remove labelled id markers from the sentences and move their ids into source_ids.
+
+    The prompt asks for ids only in "source_ids", but with long facts gemma4 appends
+    "(source_id: 1637)" to every sentence, on a retry too (live run, 2026-10-05). The sentences
+    are still a good answer, so the marker is removed instead of the reply being refused, and
+    its ids join the sentence's source_ids as written, checked or not: whether an id names a
+    passage is T-39's existence check, the same as for an id the model put in the list. Only a
+    marker with the "source_id" label is touched: a bare "(2)" is usually the text's own
+    subsection number. A sentence left with no words is dropped.
+    """
+    cleaned = []
+    for sentence in sentences:
+        source_ids = list(sentence.source_ids)
+        for match in ID_MARKER.finditer(sentence.sentence):
+            for marker_id in re.findall(r"\d+", match.group(1)):
+                if marker_id not in source_ids:
+                    source_ids.append(marker_id)
+        text = ID_MARKER.sub("", sentence.sentence)
+        if any(character.isalnum() for character in text):
+            cleaned.append(DraftSentence(sentence=text, source_ids=source_ids))
+    return cleaned
 
 
 # --- Calling the model ---------------------------------------------------------------------------
@@ -204,7 +244,7 @@ MAX_ATTEMPTS = 2
 RETRY_NOTE = (
     "\n\nImportant: your reply must be valid JSON and nothing else. Start it with { and end it "
     "with }. Write no code fence, no comma before ] or }, and no double quotation marks inside "
-    "a sentence."
+    'a sentence. Put source ids only in "source_ids", never inside a sentence.'
 )
 
 
