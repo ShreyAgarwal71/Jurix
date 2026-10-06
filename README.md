@@ -28,7 +28,8 @@ If you already run Postgres on port 5432, copy `.env.example` to `.env` and chan
   routers/       one file per feature area
   services/      business logic
   ingestion/     case_law/ and statutes/ ingestion scripts
-  ai/            AiClient interface (the only place that talks to the model provider)
+  ai/            AiClient interface (the only place that talks to the model provider),
+                 purdue_genai.py (its Purdue GenAI implementation),
                  and embeddings.py (the shared embedding model, dimension, and chunk limit)
 ```
 
@@ -44,6 +45,16 @@ uv run alembic upgrade head                        # apply migrations
 ```
 
 If Alembic reports "multiple heads" after you pull, two people added migrations in parallel. Run `uv run alembic merge heads -m "merge"` and commit the result; do not edit someone else's migration.
+
+## The model (Purdue GenAI)
+
+Answer generation and fact extraction call Purdue GenAI through `app/ai/purdue_genai.py`. Each teammate needs a personal key: in [GenAI Studio](https://genai.rcac.purdue.edu) open your avatar, then Settings > Account > API keys. Put it into the `.env` at the repository root as `GENAI_API_KEY` (copy `.env.example` to `.env` if you have none), and set `GENAI_MODEL` to the model `.env.example` names, so that everyone's answers come from the same model. Never commit the key, and never paste it into a chat or into `04_ai prompts`.
+
+```bash
+uv run python -m app.ai.purdue_genai "Say hello in one sentence."   # from 02_backend; proves the key and model work
+```
+
+The service allows 20 requests a minute per user, so keep test loops small.
 
 ## Ingest statutes
 
