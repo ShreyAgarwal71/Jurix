@@ -48,7 +48,7 @@ def accept_terms(request: AcceptTermsRequest, identity: Identity, db: DbSession)
             email = identity.get("email")
             if not isinstance(email, str) or not email:
                 raise HTTPException(400, detail="email_claim_required")
-            user = User(clerk_user_id=identity["sub"], email=email)
+            user = User(clerk_user_id=identity["sub"], email=email, role="user")
             db.add(user)
             db.flush()
         acceptance = db.scalar(

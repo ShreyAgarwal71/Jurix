@@ -45,5 +45,16 @@ def get_current_user(
 def require_research_user(user: Annotated[User, Depends(get_current_user)]) -> str:
     return user.clerk_user_id
 
+def require_admin(
+    user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="admin_required",
+        )
+
+    return user
+
 
 ResearchUser = Annotated[str, Depends(require_research_user)]
