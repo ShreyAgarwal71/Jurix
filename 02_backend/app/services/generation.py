@@ -16,11 +16,24 @@ What a reader must know:
   up to twenty facts of 500 characters (the contract's limits). The model client must allow
   that much context; a backend that cuts a long prompt from the front loses the task and the
   best-ranked passages without any error.
+- The model is asked for a JSON object through the prompt itself, because AiClient.generate
+  takes only a prompt. parse_reply finds the object in the reply and checks it with Pydantic; a
+  reply that fails is asked for once more, then GenerationOutputError is raised (the contract's
+  502 generation_invalid_output). The client's own errors (a timeout, the service down) pass
+  through untouched: the endpoint reports them as 504 and 503.
+- Nothing the model or the user wrote is logged: the contract forbids provider output and query
+  text in logs. A malformed reply is logged by a fixed reason only.
 """
 
+import json
+import logging
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+
+from app.ai.client import AiClient
+
+log = logging.getLogger(__name__)
 
 # --- What goes in and what comes out -------------------------------------------------------------
 
@@ -145,3 +158,77 @@ def passage_block(passage: Passage) -> str:
         f"text:\n{passage.excerpt}\n"
         "</passage>"
     )
+
+
+# --- Reading the reply ---------------------------------------------------------------------------
+
+# Why a reply is malformed, as logged. Never the reply itself.
+NO_JSON_OBJECT = "no JSON object in the reply"
+INVALID_JSON = "the JSON object cannot be parsed"
+WRONG_SHAPE = "the JSON object is not of the form asked for"
+
+
+class MalformedReplyError(ValueError):
+    """The model's reply is not the JSON object the prompt asked for. Says why, never what."""
+
+
+def parse_reply(reply: str) -> list[DraftSentence]:
+    """Read the model's reply into draft sentences, or raise MalformedReplyError.
+
+    Models often wrap the JSON in a Markdown code fence or put a line of prose around it, so
+    the object is taken to run from the first "{" to the last "}" of the reply. An empty list
+    of sentences is a valid reply: the passages do not address the situation.
+    """
+    # A reasoning model may put its thinking, which can draft some JSON, before the answer.
+    reply = reply.rpartition("</think>")[2]
+    start, end = reply.find("{"), reply.rfind("}")
+    if start == -1 or end < start:
+        raise MalformedReplyError(NO_JSON_OBJECT)
+    try:
+        data = json.loads(reply[start : end + 1])
+    except json.JSONDecodeError:
+        raise MalformedReplyError(INVALID_JSON) from None
+    try:
+        return Draft.model_validate(data).sentences
+    except ValidationError:
+        # `from None`: Pydantic's message quotes the reply, which must never reach a log.
+        raise MalformedReplyError(WRONG_SHAPE) from None
+
+
+# --- Calling the model ---------------------------------------------------------------------------
+
+# Attempts per answer: the contract gives malformed output one retry.
+MAX_ATTEMPTS = 2
+# Added to the prompt on the retry: given the same prompt, a model may give the same reply. It
+# names the usual mistakes rather than "your previous reply", which the model cannot see.
+RETRY_NOTE = (
+    "\n\nImportant: your reply must be valid JSON and nothing else. Start it with { and end it "
+    "with }. Write no code fence, no comma before ] or }, and no double quotation marks inside "
+    "a sentence."
+)
+
+
+class GenerationOutputError(Exception):
+    """The reply was malformed on every attempt: the contract's 502 generation_invalid_output."""
+
+
+def draft_answer(
+    client: AiClient, facts: list[str], passages: list[Passage]
+) -> list[DraftSentence]:
+    """Ask the model for an answer to `facts` from `passages`; return its sentences, unchecked.
+
+    Raises GenerationOutputError when the reply is malformed MAX_ATTEMPTS times, and ValueError
+    when there are no passages: generation must not run from a retrieval without results
+    (contract, section 4), and the model must never answer from memory. Whatever the client
+    raises (a timeout, the provider being down) passes through unchanged, without a retry.
+    """
+    if not passages:
+        raise ValueError("draft_answer needs at least one passage")
+    prompt = build_prompt(facts, passages)
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        reply = client.generate(prompt if attempt == 1 else prompt + RETRY_NOTE)
+        try:
+            return parse_reply(reply)
+        except MalformedReplyError as error:
+            log.warning("Model reply %d of %d is malformed: %s", attempt, MAX_ATTEMPTS, error)
+    raise GenerationOutputError(f"the model's reply was malformed {MAX_ATTEMPTS} times")

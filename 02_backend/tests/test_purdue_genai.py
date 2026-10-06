@@ -189,10 +189,10 @@ def test_client_from_settings_needs_a_key_and_a_model(monkeypatch, key, model):
 
 
 def test_client_from_settings_reads_the_three_settings_and_trims_them(monkeypatch):
-    # Spaces or a line break copied around a value would make the service refuse it.
+    # Spaces, a line break or a trailing slash copied with a value would break the request.
     monkeypatch.setattr(purdue_genai.settings, "genai_api_key", SecretStr("settings-key\n"))
     monkeypatch.setattr(purdue_genai.settings, "genai_model", " settings-model ")
-    monkeypatch.setattr(purdue_genai.settings, "genai_base_url", "https://genai.test/api")
+    monkeypatch.setattr(purdue_genai.settings, "genai_base_url", "https://genai.test/api/")
 
     client = client_from_settings()
 

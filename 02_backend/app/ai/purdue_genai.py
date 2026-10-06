@@ -113,7 +113,9 @@ def client_from_settings() -> PurdueGenAiClient:
     model = settings.genai_model.strip()
     if not api_key or not model:
         raise ModelUnavailableError("GENAI_API_KEY and GENAI_MODEL must be set in .env")
-    return PurdueGenAiClient(api_key=api_key, model=model, base_url=settings.genai_base_url)
+    # A base URL copied with a trailing slash would put a double slash into the request path.
+    base_url = settings.genai_base_url.strip().rstrip("/")
+    return PurdueGenAiClient(api_key=api_key, model=model, base_url=base_url)
 
 
 # --- The HTTP request ----------------------------------------------------------------------------
