@@ -23,11 +23,13 @@ def get_verified_identity(token: Annotated[str, Depends(oauth2_scheme)]) -> dict
             token,
             settings.clerk_jwt_key,
             algorithms=["RS256"],
+            leeway=10,
             options={"require": ["sub", "exp", "nbf"]},
         )
         if not isinstance(identity.get("sub"), str) or not identity["sub"]:
             raise HTTPException(401, detail="authentication_required")
-    except InvalidTokenError:
+    except InvalidTokenError as e:
+        print(e)
         raise HTTPException(401, detail="authentication_required") from None
     return identity
 
@@ -44,6 +46,17 @@ def get_current_user(
 
 def require_research_user(user: Annotated[User, Depends(get_current_user)]) -> str:
     return user.clerk_user_id
+
+def require_admin(
+    user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="admin_required",
+        )
+
+    return user
 
 
 ResearchUser = Annotated[str, Depends(require_research_user)]
