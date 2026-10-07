@@ -1,11 +1,11 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
 
 from app.core.auth import get_current_user, require_admin
-from app.models.user import User
 from app.core.db import DbSession
-from sqlalchemy import select
+from app.models.user import User
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -16,8 +16,9 @@ def get_me(user: Annotated[User, Depends(get_current_user)]):
         "id": user.id,
         "clerk_user_id": user.clerk_user_id,
         "email": user.email,
-        "role": user.role
+        "role": user.role,
     }
+
 
 @router.get("/admin/users")
 def get_all_users(
