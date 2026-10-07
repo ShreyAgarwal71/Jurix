@@ -37,9 +37,14 @@ export default function Page() {
 
     if (error) {
       console.error(JSON.stringify(error, null, 2));
-      setErrorMessage(error.message);
+      setErrorMessage(
+        error.code === "form_identifier_not_found" ||
+          error.code === "form_password_incorrect"
+          ? "Incorrect email or password."
+          : error.message,
+      );
+      return;
     }
-
     if (signIn.status !== "complete") {
       console.error("Sign-in attempt not complete:", signIn);
       return;

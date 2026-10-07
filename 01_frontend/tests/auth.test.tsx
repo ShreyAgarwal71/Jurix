@@ -1,0 +1,402 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import SignInPage from "../src/app/authentication/sign-in/page";
+import SignUpPage from "../src/app/authentication/sign-up/page";
+import ResetPasswordPage from "../src/app/authentication/reset-password/page";
+
+const mocks = vi.hoisted(() => ({
+  getToken: vi.fn(),
+  push: vi.fn(),
+  fetch: vi.fn(),
+  signedIn: false,
+  signUp: {
+    status: null as string | null,
+    unverifiedFields: [] as string[],
+    missingFields: [] as string[],
+    password: vi.fn(),
+    sso: vi.fn(),
+    finalize: vi.fn(),
+    reset: vi.fn(),
+    verifications: { sendEmailCode: vi.fn(), verifyEmailCode: vi.fn() },
+  },
+  signIn: {
+    status: null as string | null,
+    password: vi.fn(),
+    sso: vi.fn(),
+    create: vi.fn(),
+    finalize: vi.fn(),
+    reset: vi.fn(),
+    resetPasswordEmailCode: {
+      sendCode: vi.fn(),
+      verifyCode: vi.fn(),
+      submitPassword: vi.fn(),
+    },
+  },
+}));
+
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: mocks.signedIn,
+    getToken: mocks.getToken,
+  }),
+  useSignUp: () => ({
+    signUp: mocks.signUp,
+    errors: { fields: {} },
+    fetchStatus: "idle",
+  }),
+  useSignIn: () => ({
+    signIn: mocks.signIn,
+    errors: { fields: {} },
+    fetchStatus: "idle",
+  }),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
+}));
+vi.mock("next/link", () => ({
+  default: ({ children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props}>{children}</a>
+  ),
+}));
+vi.mock("../src/lib/api", () => ({ API_URL: "http://api.test" }));
+
+const ok = { error: null };
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal("fetch", mocks.fetch);
+  mocks.signedIn = false;
+  mocks.getToken.mockResolvedValue("test-token");
+  mocks.fetch.mockResolvedValue({ status: 200, ok: true });
+  Object.assign(mocks.signUp, {
+    status: null,
+    unverifiedFields: [],
+    missingFields: [],
+  });
+  Object.assign(mocks.signIn, { status: null });
+  mocks.signUp.password.mockResolvedValue(ok);
+  mocks.signUp.sso.mockResolvedValue(ok);
+  mocks.signUp.finalize.mockResolvedValue(ok);
+  mocks.signUp.verifications.sendEmailCode.mockResolvedValue(ok);
+  mocks.signUp.verifications.verifyEmailCode.mockResolvedValue(ok);
+  mocks.signIn.password.mockResolvedValue(ok);
+  mocks.signIn.sso.mockResolvedValue(ok);
+  mocks.signIn.create.mockResolvedValue(ok);
+  mocks.signIn.finalize.mockResolvedValue(ok);
+  mocks.signIn.resetPasswordEmailCode.sendCode.mockResolvedValue(ok);
+  mocks.signIn.resetPasswordEmailCode.verifyCode.mockResolvedValue(ok);
+  mocks.signIn.resetPasswordEmailCode.submitPassword.mockResolvedValue(ok);
+});
+
+const button = (name: string) =>
+  screen.getByRole("button", { name }) as HTMLButtonElement;
+const submitForm = (name: string) =>
+  fireEvent.submit(button(name).closest("form")!);
+const change = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const alertText = async () => (await screen.findByRole("alert")).textContent;
+
+function expectBackendCheck() {
+  expect(mocks.fetch).toHaveBeenCalledWith(
+    "http://api.test/auth/me",
+    expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: "Bearer test-token" }),
+    }),
+  );
+}
+
+describe("sign-up", () => {
+  it("validates email and password before calling Clerk", async () => {
+    render(<SignUpPage />);
+    fireEvent.click(screen.getByRole("checkbox"));
+    for (const [email, password, message] of [
+      ["", "some-password", "Please enter your email address."],
+      ["test@example.com", "", "Please enter a password."],
+    ] as const) {
+      change("Email address", email);
+      change("Password", password);
+      submitForm("Create account");
+      expect(await alertText()).toContain(message);
+    }
+    expect(mocks.signUp.password).not.toHaveBeenCalled();
+  });
+
+  it("does not reveal that an email is already registered", async () => {
+    mocks.signUp.password.mockResolvedValue({
+      error: {
+        code: "form_identifier_exists",
+        message: "That email address is taken. Please try another.",
+      },
+    });
+    render(<SignUpPage />);
+    change("Email address", "taken@example.com");
+    change("Password", "some-password");
+    fireEvent.click(screen.getByRole("checkbox"));
+    submitForm("Create account");
+    const text = await alertText();
+    expect(text).toContain("We couldn't create an account with those details.");
+    expect(text).not.toContain("taken");
+    expect(mocks.signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
+  });
+});
+
+describe("email verification", () => {
+  beforeEach(() => {
+    Object.assign(mocks.signUp, {
+      status: "missing_requirements",
+      unverifiedFields: ["email_address"],
+    });
+  });
+
+  function enterCode(code = "123456") {
+    render(<SignUpPage />);
+    change("Verification code", code);
+    submitForm("Verify email");
+  }
+
+  it("rejects an incorrect code without signing in", async () => {
+    mocks.signUp.verifications.verifyEmailCode.mockResolvedValue({
+      error: { code: "form_code_incorrect", message: "Incorrect code" },
+    });
+    enterCode();
+    expect(await alertText()).toContain("That code didn't work.");
+    expect(mocks.signUp.finalize).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("handles an expired code and lets the user request a new one", async () => {
+    mocks.signUp.verifications.verifyEmailCode.mockResolvedValue({
+      error: { code: "verification_expired", message: "Expired" },
+    });
+    enterCode();
+    expect(await alertText()).toContain("request a new one");
+    expect(mocks.signUp.finalize).not.toHaveBeenCalled();
+    fireEvent.click(button("Send a new code"));
+    await screen.findByText("A new code is on its way.");
+    expect(mocks.signUp.verifications.sendEmailCode).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [403, "/terms"],
+    [200, "/research"],
+  ])(
+    "routes to the right page when /auth/me returns %i",
+    async (status, route) => {
+      mocks.signUp.verifications.verifyEmailCode.mockImplementation(
+        async () => {
+          mocks.signUp.status = "complete";
+          return ok;
+        },
+      );
+      mocks.fetch.mockResolvedValue({ status, ok: status === 200 });
+      enterCode();
+      await waitFor(() => expect(mocks.push).toHaveBeenCalledWith(route));
+      expect(mocks.signUp.finalize).toHaveBeenCalled();
+      expectBackendCheck();
+    },
+  );
+
+  it("returns to the sign-up form with 'Use a different email'", () => {
+    render(<SignUpPage />);
+    fireEvent.click(button("Use a different email"));
+    expect(mocks.signUp.reset).toHaveBeenCalled();
+  });
+});
+
+describe("sign-in", () => {
+  function signInWith(email: string, password: string) {
+    render(<SignInPage />);
+    change("Email address", email);
+    change("Password", password);
+    submitForm("Sign in");
+  }
+
+  it("validates email and password before calling Clerk", async () => {
+    render(<SignInPage />);
+    for (const [email, password, message] of [
+      ["", "some-password", "Please enter your email address."],
+      ["test@example.com", "", "Please enter your password."],
+    ] as const) {
+      change("Email address", email);
+      change("Password", password);
+      submitForm("Sign in");
+      expect(await alertText()).toContain(message);
+    }
+    expect(mocks.signIn.password).not.toHaveBeenCalled();
+  });
+
+  describe("with correct credentials", () => {
+    beforeEach(() => {
+      mocks.signIn.password.mockImplementation(async () => {
+        mocks.signIn.status = "complete";
+        return ok;
+      });
+    });
+
+    it("sends the Clerk token to the backend and opens research", async () => {
+      signInWith("test@example.com", "some-password");
+      await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/research"));
+      expect(mocks.signIn.password).toHaveBeenCalledWith({
+        emailAddress: "test@example.com",
+        password: "some-password",
+      });
+      expect(mocks.signIn.finalize).toHaveBeenCalled();
+      expectBackendCheck();
+    });
+
+    it("sends users who have not accepted the terms to /terms", async () => {
+      mocks.fetch.mockResolvedValue({ status: 403, ok: false });
+      signInWith("test@example.com", "some-password");
+      await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/terms"));
+    });
+  });
+
+  it.each([
+    [
+      "wrong password",
+      "form_password_incorrect",
+      "Password is incorrect. Try again.",
+    ],
+    [
+      "unknown email",
+      "form_identifier_not_found",
+      "Couldn't find your account.",
+    ],
+  ])(
+    "shows the same generic message for %s",
+    async (_label, code, clerkMessage) => {
+      mocks.signIn.password.mockResolvedValue({
+        error: { code, message: clerkMessage },
+      });
+      signInWith("someone@example.com", "wrong-password");
+      const text = await alertText();
+      expect(text).toContain("Incorrect email or password.");
+      expect(text).not.toContain(clerkMessage);
+      expect(mocks.signIn.finalize).not.toHaveBeenCalled();
+      expect(mocks.fetch).not.toHaveBeenCalled();
+      expect(mocks.push).not.toHaveBeenCalled();
+    },
+  );
+
+  it("starts Google sign-in with the Google strategy", async () => {
+    render(<SignInPage />);
+    fireEvent.click(button("Continue with Google"));
+    await waitFor(() =>
+      expect(mocks.signIn.sso).toHaveBeenCalledWith(
+        expect.objectContaining({ strategy: "oauth_google" }),
+      ),
+    );
+  });
+});
+
+describe("reset password", () => {
+  const reset = mocks.signIn.resetPasswordEmailCode;
+
+  async function requestCode(email = "test@example.com") {
+    render(<ResetPasswordPage />);
+    change("Email address", email);
+    submitForm("Send reset code");
+    await screen.findByText("Check your email");
+  }
+
+  it("requires an email before contacting Clerk", async () => {
+    render(<ResetPasswordPage />);
+    submitForm("Send reset code");
+    expect(await alertText()).toContain("Please enter your email address.");
+    expect(mocks.signIn.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["registered email", ok],
+    [
+      "unregistered email",
+      {
+        error: {
+          code: "form_identifier_not_found",
+          message: "Couldn't find your account.",
+        },
+      },
+    ],
+  ])("shows the same next step for a %s", async (_label, result) => {
+    mocks.signIn.create.mockResolvedValue(result);
+    await requestCode();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Reset code")).toBeTruthy();
+  });
+
+  it("shows a generic error when the code cannot be sent", async () => {
+    reset.sendCode.mockResolvedValue({
+      error: { code: "internal_error", message: "boom" },
+    });
+    render(<ResetPasswordPage />);
+    change("Email address", "test@example.com");
+    submitForm("Send reset code");
+    expect(await alertText()).toContain(
+      "We couldn't send a reset code. Please try again.",
+    );
+  });
+
+  it("handles an expired reset code and lets the user request a new one", async () => {
+    reset.verifyCode.mockResolvedValue({
+      error: { code: "verification_expired", message: "Expired" },
+    });
+    await requestCode();
+    change("Reset code", "123456");
+    submitForm("Verify code");
+    expect(await alertText()).toContain("request a new one");
+    fireEvent.click(button("Send a new code"));
+    await screen.findByText("A new code is on its way.");
+    expect(reset.sendCode).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes back to the email step with 'Use a different email'", async () => {
+    await requestCode();
+    fireEvent.click(button("Use a different email"));
+    expect(mocks.signIn.reset).toHaveBeenCalled();
+    expect(screen.getByLabelText("Email address")).toBeTruthy();
+  });
+
+  describe("new password step", () => {
+    beforeEach(() => {
+      mocks.signIn.status = "needs_new_password";
+    });
+
+    it("rejects a password shorter than 8 characters", async () => {
+      render(<ResetPasswordPage />);
+      change("New password", "short");
+      submitForm("Set new password");
+      expect(await alertText()).toContain(
+        "Your password must be at least 8 characters.",
+      );
+      expect(reset.submitPassword).not.toHaveBeenCalled();
+    });
+
+    it("signs the user in and runs the backend check", async () => {
+      reset.submitPassword.mockImplementation(async () => {
+        mocks.signIn.status = "complete";
+        return ok;
+      });
+      render(<ResetPasswordPage />);
+      change("New password", "a-brand-new-password");
+      submitForm("Set new password");
+      await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/research"));
+      expect(reset.submitPassword).toHaveBeenCalledWith({
+        password: "a-brand-new-password",
+        signOutOfOtherSessions: true,
+      });
+      expect(mocks.signIn.finalize).toHaveBeenCalled();
+      expectBackendCheck();
+    });
+  });
+});

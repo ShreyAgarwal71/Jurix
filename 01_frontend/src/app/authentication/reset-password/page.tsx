@@ -36,7 +36,14 @@ export default function Page() {
 
     if (createError) {
       console.error(JSON.stringify(createError, null, 2));
-      setErrorMessage(createError.message);
+
+      if (createError.code !== "form_identifier_not_found") {
+        setErrorMessage("We couldn't send a reset code. Please try again.");
+        return;
+      }
+
+      // Unknown email: behave exactly as if a code was sent
+      setCodeSent(true);
       return;
     }
 
