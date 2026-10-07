@@ -23,11 +23,13 @@ def get_verified_identity(token: Annotated[str, Depends(oauth2_scheme)]) -> dict
             token,
             settings.clerk_jwt_key,
             algorithms=["RS256"],
+            leeway=10,
             options={"require": ["sub", "exp", "nbf"]},
         )
         if not isinstance(identity.get("sub"), str) or not identity["sub"]:
             raise HTTPException(401, detail="authentication_required")
-    except InvalidTokenError:
+    except InvalidTokenError as e:
+        print(e)
         raise HTTPException(401, detail="authentication_required") from None
     return identity
 
