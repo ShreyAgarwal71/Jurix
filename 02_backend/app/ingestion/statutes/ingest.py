@@ -20,6 +20,7 @@ What a reader must know:
 import argparse
 import itertools
 import logging
+import sys
 import time
 from collections import Counter
 from collections.abc import Iterable, Iterator
@@ -128,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="only these titles, separated by spaces, e.g. 1 4 (uscode) or 32 7.1 (indiana); "
         "default: all",
     )
-    parser.add_argument("--limit", type=int, metavar="N", help="stop after N sections")
+    parser.add_argument("--limit", type=positive_int, metavar="N", help="stop after N sections")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -143,6 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--release-point",
+        type=release_point_argument,
         metavar="NAME",
         help="uscode: e.g. 119-102not101 (default: the one the download page links to)",
     )
@@ -158,6 +160,29 @@ def build_parser() -> argparse.ArgumentParser:
         "Indiana)",
     )
     return parser
+
+
+def positive_int(text: str) -> int:
+    """A --limit value: a whole number from 1 to sys.maxsize; anything else is a usage error.
+
+    0 is refused because it would record a succeeded run that stored nothing. sys.maxsize is
+    the largest stop that itertools.islice accepts, so a larger number is refused too.
+    """
+    number = int(text)  # argparse turns a ValueError here into "invalid positive_int value"
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, not {number}")
+    if number > sys.maxsize:
+        raise argparse.ArgumentTypeError(f"must be at most {sys.maxsize}, not {number}")
+    return number
+
+
+def release_point_argument(text: str) -> ReleasePoint:
+    """A --release-point value, parsed; a name of the wrong form is a usage error."""
+    try:
+        return parse_release_point(text)
+    except ValueError as error:
+        # argparse shows an ArgumentTypeError's own message, which names the expected form.
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 # --- Sources -------------------------------------------------------------------------------------
@@ -193,9 +218,8 @@ def uscode_source(
     if args.titles is not None:
         check_titles(args.titles, [str(title) for title in USCODE_TITLES], "the U.S. Code")
         titles = [int(title) for title in args.titles]
-    if args.release_point is not None:
-        release_point = parse_release_point(args.release_point)
-    else:
+    release_point = args.release_point  # a ReleasePoint from release_point_argument, or None
+    if release_point is None:
         release_point = discover_release_point(args.base_url)
     source_name = USCODE_SOURCE_NAME.format(release_point=release_point.name)
     return source_name, uscode_sections(titles, release_point, args.base_url, skipped)
