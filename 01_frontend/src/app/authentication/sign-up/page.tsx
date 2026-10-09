@@ -1,7 +1,6 @@
 "use client";
 
 import { useAuth, useSignUp } from "@clerk/nextjs";
-import { OAuthStrategy } from "@clerk/nextjs/types";
 import { useRouter } from "next/navigation";
 import React from "react";
 import { API_URL } from "@/lib/api";
@@ -16,9 +15,32 @@ export default function Page() {
   // Only current requirements for password are 8 characters min and not a compromised password.
   const [password, setPassword] = React.useState("");
   const [acceptedTerms, setAcceptedTerms] = React.useState(false);
+  // Version of the terms on screen when the box was ticked
+  const [termsVersion, setTermsVersion] = React.useState<string | null>(null);
   const [code, setCode] = React.useState("");
   const [errorMessage, setErrorMessage] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  const [postAuth, setPostAuth] = React.useState<"idle" | "working" | "failed">(
+    "idle",
+  );
+
+  // Load the current terms version (public endpoint)
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const response = await fetch(`${API_URL}/terms/current`);
+
+        if (!response.ok) {
+          return;
+        }
+
+        const terms = await response.json();
+        setTermsVersion(terms.version);
+      } catch (error) {
+        console.error(error);
+      }
+    })();
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,7 +78,12 @@ export default function Page() {
 
     if (error) {
       console.error(JSON.stringify(error, null, 2));
-      setErrorMessage(error.message);
+      // Don't reveal whether an email is already registered
+      setErrorMessage(
+        error.code === "form_identifier_exists"
+          ? "We couldn't create an account with those details."
+          : error.message,
+      );
       return;
     }
 
@@ -70,7 +97,8 @@ export default function Page() {
     }
   };
 
-  const checkSession = async () => {
+  const finishSignUp = async () => {
+    setPostAuth("working");
     setErrorMessage("");
 
     try {
@@ -81,8 +109,37 @@ export default function Page() {
         setErrorMessage(
           "We couldn't create your session. Please try signing in again.",
         );
+        setPostAuth("failed");
 
         return;
+      }
+
+      // Skipped if the version never loaded: /auth/me below will send them to /terms
+      if (acceptedTerms && termsVersion) {
+        const accept = await fetch(`${API_URL}/terms/accept`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ version: termsVersion, accepted: true }),
+        });
+
+        // Terms changed since the box was ticked: let them review the new version
+        if (accept.status === 409) {
+          router.push("/terms");
+          return;
+        }
+
+        if (!accept.ok) {
+          console.log("Terms acceptance failed", accept.status);
+          setErrorMessage(
+            "We couldn't record your acceptance of the terms. Please try again.",
+          );
+          setPostAuth("failed");
+
+          return;
+        }
       }
 
       const response = await fetch(`${API_URL}/auth/me`, {
@@ -103,6 +160,7 @@ export default function Page() {
         setErrorMessage(
           "Something went wrong while setting up your account. Please try again.",
         );
+        setPostAuth("failed");
 
         return;
       }
@@ -113,6 +171,7 @@ export default function Page() {
       setErrorMessage(
         "We couldn't reach the server. Check your connection and try again.",
       );
+      setPostAuth("failed");
     }
   };
 
@@ -146,10 +205,14 @@ export default function Page() {
       return;
     }
 
+    // Set before finalize so the page doesn't flash "already signed in"
+    setPostAuth("working");
+
     try {
       await signUp.finalize();
     } catch (error) {
       console.error(error);
+      setPostAuth("idle");
       setErrorMessage(
         "We couldn't finish creating your account. Please try again.",
       );
@@ -157,7 +220,7 @@ export default function Page() {
       return;
     }
 
-    await checkSession();
+    await finishSignUp();
   };
 
   const handleResend = async () => {
@@ -192,11 +255,46 @@ export default function Page() {
     );
   }
 
+  // Account created, recording terms and checking the backend
+  if (postAuth === "working") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-black text-white">
+        <p className="text-neutral-400">Setting up your account...</p>
+      </main>
+    );
+  }
+
+  // Clerk signed them in but the backend step failed: retry, don't dead-end
+  if (postAuth === "failed") {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
+        <div className="w-full max-w-xl space-y-6">
+          {errorMessage && (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
+            >
+              <p>{errorMessage}</p>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={finishSignUp}
+            className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99]"
+          >
+            <span>Try again</span>
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   // Account created
   if (signUp.status === "complete" || isSignedIn) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
-        <p className="text-neutral-400">You're already signed in.</p>
+        <p className="text-neutral-400">You&apos;re already signed in.</p>
       </main>
     );
   }
@@ -300,7 +398,7 @@ export default function Page() {
               {/* Resend */}
               <div className="mt-6 text-center">
                 <p className="text-[14px] text-neutral-500">
-                  Didn&apos;t receive the code?
+                  Didn't receive the code?
                 </p>
 
                 <button
@@ -406,7 +504,7 @@ export default function Page() {
                 </p>
               </div>
 
-              {/* Terms
+              {/* Terms */}
               <label className="flex cursor-pointer items-start gap-3 pt-2">
                 <input
                   type="checkbox"
@@ -433,7 +531,7 @@ export default function Page() {
                   </Link>{" "}
                   and understand that Jurix provides research, not legal advice.
                 </span>
-              </label> */}
+              </label>
 
               {errorMessage && (
                 <div
@@ -447,7 +545,7 @@ export default function Page() {
               {/* Create account */}
               <button
                 type="submit"
-                disabled={fetchStatus === "fetching"}
+                disabled={!acceptedTerms || fetchStatus === "fetching"}
                 className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span>
