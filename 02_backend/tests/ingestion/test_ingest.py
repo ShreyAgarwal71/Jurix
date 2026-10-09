@@ -9,13 +9,14 @@ release savepoints inside it. The other tests need no database. To run only thos
 
 Sections come from fixtures/uslm_sample.xml, or are synthetic where a test needs a shape that the
 fixture lacks. Embeddings come from the real model, except where a test makes embedding fail. The
-command-line tests that need an Indiana Code zip build it from fixtures/indiana_title_sample.html,
-and no test uses the network.
+command-line tests that need a Code zip build one from a fixture (indiana_title_sample.html or
+uslm_sample.xml in fixtures/), and no test uses the network.
 
 One of the test_db_* tests also pins the full-text index on law.statute_chunks.
 """
 
 import logging
+import sys
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
@@ -40,7 +41,7 @@ from app.ingestion.statutes.ingest import (
     run_ingestion,
 )
 from app.ingestion.statutes.records import StatuteChunk, StatuteSection, Unit
-from app.ingestion.statutes.uscode import USCODE_TITLES, parse_uslm
+from app.ingestion.statutes.uscode import USCODE_TITLES, ReleasePoint, parse_uslm
 from app.models import CorpusRun
 
 # The table's model has the same name as the chunker's record, which keeps the name here.
@@ -235,6 +236,74 @@ def test_main_dry_run_reads_the_titles_asked_for(indiana_zip, capsys):
     ingest.main(["--source", "indiana", "--titles", "32", "--as-of", "2026-10-02", "--dry-run"])
 
     assert "Sections: 2\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        pytest.param(
+            ["--source", "uscode", "--titles", "1", "--release-point", "119_102"],
+            "argument --release-point: Not a release point name: '119_102'",
+            id="release-point-of-the-wrong-form",
+        ),
+        pytest.param(
+            ["--source", "uscode", "--release-point", "119-102not101", "--limit", "-1"],
+            "argument --limit: must be at least 1, not -1",
+            id="negative-limit",
+        ),
+        pytest.param(
+            ["--source", "indiana", "--limit", "0"],
+            "argument --limit: must be at least 1, not 0",
+            id="zero-limit",
+        ),
+        pytest.param(
+            ["--source", "uscode", "--limit", "ten"],
+            "argument --limit: invalid positive_int value: 'ten'",
+            id="limit-that-is-not-a-number",
+        ),
+        pytest.param(
+            ["--source", "uscode", "--limit", str(sys.maxsize + 1)],
+            f"argument --limit: must be at most {sys.maxsize}",
+            id="limit-beyond-what-islice-takes",
+        ),
+    ],
+)
+def test_main_rejects_a_bad_release_point_or_limit_before_reading_a_source(
+    argv, message, monkeypatch, capsys
+):
+    # argparse checks both values while parsing, so no source is read and no run is recorded.
+    monkeypatch.setattr(ingest, "uscode_source", fail_if_called("uscode_source"))
+    monkeypatch.setattr(ingest, "indiana_source", fail_if_called("indiana_source"))
+
+    with pytest.raises(SystemExit) as error:
+        ingest.main(argv)
+
+    assert error.value.code == 2
+    assert message in capsys.readouterr().err
+
+
+def test_main_dry_run_reads_the_release_point_asked_for_and_stops_at_the_limit(
+    tmp_path, monkeypatch, capsys
+):
+    title_zip = tmp_path / "usc.zip"
+    title_zip.write_bytes(zip_bytes({"usc.xml": FIXTURE.read_bytes()}))
+    downloads: list[tuple[int, ReleasePoint]] = []
+
+    def serve_fixture(title: int, release_point: ReleasePoint, base_url: str) -> Path:
+        # Stands in for download_title: every title gets the fixture's four sections.
+        downloads.append((title, release_point))
+        return title_zip
+
+    forbid_fetch(monkeypatch)
+    monkeypatch.setattr(ingest, "download_title", serve_fixture)
+
+    ingest.main(
+        ["--source", "uscode", "--release-point", "119-102not101", "--limit", "1", "--dry-run"]
+    )
+
+    # One section was asked for, so only Title 1 was fetched: titles are downloaded lazily.
+    assert downloads == [(1, ReleasePoint("119", "102not101"))]
+    assert "Sections: 1\n" in capsys.readouterr().out
 
 
 # --- Chunking, dry runs and rows: no database needed ---------------------------------------------

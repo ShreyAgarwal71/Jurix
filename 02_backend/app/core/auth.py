@@ -46,6 +46,7 @@ def get_current_user(
 def require_research_user(user: Annotated[User, Depends(get_current_user)]) -> str:
     return user.clerk_user_id
 
+
 def require_admin(
     user: Annotated[User, Depends(get_current_user)],
 ) -> User:
