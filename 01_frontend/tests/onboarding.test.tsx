@@ -63,6 +63,13 @@ beforeEach(() => {
         issue_category: "housing",
         description: "My landlord kept my deposit after I moved out.",
       };
+    if (path === "/intake/query-test/extract")
+      return { query_id: "query-test", facts: [
+        { id: "deposit", text: "The landlord kept a $900 deposit." },
+        { id: "move-out", text: "The user moved out on September 30." },
+      ], disclaimer: "Research, not legal advice." };
+    if (path === "/intake/query-test/facts")
+      return { query_id: "query-test", facts: [{ id: "move-out", text: "Moved out on October 1." }], disclaimer: "Research, not legal advice." };
     return { accepted: true };
   });
 });
@@ -84,6 +91,27 @@ function fillScope() {
 }
 
 describe("intake form", () => {
+  it("loads mock facts from the saved intake and allows edits and deletion", async () => {
+    const button = await openResearch();
+    fillScope();
+    fireEvent.change(screen.getByLabelText("Describe your situation"), {
+      target: { value: "My landlord kept my deposit after I moved out." },
+    });
+    fireEvent.click(button);
+    const first = await screen.findByLabelText("Fact 1") as HTMLTextAreaElement;
+    expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-test/extract", "test-token", { method: "POST" });
+    fireEvent.change(first, { target: { value: "The landlord kept $800." } });
+    expect(first.value).toBe("The landlord kept $800.");
+    fireEvent.click(screen.getByRole("button", { name: "Delete fact 1" }));
+    expect((screen.getByLabelText("Fact 1") as HTMLTextAreaElement).value).toBe("The user moved out on September 30.");
+    expect(screen.queryByLabelText("Fact 2")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Fact 1"), { target: { value: "Moved out on October 1." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
+    await screen.findByText("Reviewed facts saved. Search integration is the next step; no search has run.");
+    expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-test/facts", "test-token", {
+      method: "PUT", body: JSON.stringify({ facts: [{ id: "move-out", text: "Moved out on October 1." }] }),
+    });
+  });
   it("requires both scope fields even with a valid description", async () => {
     const button = await openResearch();
     fireEvent.change(screen.getByLabelText("Describe your situation"), {

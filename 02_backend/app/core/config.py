@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,6 +22,7 @@ class Settings(BaseSettings):
     # {genai_base_url}/models lists them); no default, so every laptop sets it on purpose.
     genai_api_key: SecretStr = SecretStr("")
     genai_model: str = ""
+    genai_structured_backend: Literal["vllm", "ollama"] = "vllm"
     genai_base_url: str = "https://genai.rcac.purdue.edu/api"
 
 

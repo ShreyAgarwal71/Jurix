@@ -106,6 +106,14 @@ The second command takes a minute or two and ends by printing the row counts: 10
 
 ## Onboarding and frontend
 
+Fact extraction uses the same Purdue GenAI key and model described above. For the example
+`gemma4:26b-a4b` model, `GENAI_STRUCTURED_BACKEND=vllm` (the default) requests schema-based
+JSON. If you choose an Ollama-hosted model, set it to `ollama` instead. Restart the backend
+after changing `.env`. On `/research`, save a description, review the extracted statements,
+and confirm your corrections. Confirmed facts are stored on the intake; this page does not
+start retrieval yet. Invalid model output gets one retry, and failures show an error instead
+of sample facts. Automated extraction tests use a fake client and spend no provider quota.
+
 The landing page is `/`, current research terms are `/terms`, and intake is `/research`.
 See [Onboarding setup and verification](03_documents/06%20Onboarding%20Setup%20and%20Verification.md)
 for Clerk configuration, environment variables, tests, and the manual walkthrough.

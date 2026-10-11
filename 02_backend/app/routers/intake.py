@@ -1,11 +1,27 @@
+from typing import Literal, cast
+
 from fastapi import APIRouter
 
 from app.core.auth import ResearchUser
 from app.core.db import DbSession
-from app.schemas.intake import IntakeRequest, IntakeResponse
+from app.schemas.extraction import ConfirmFactsRequest, ExtractionResponse
+from app.services.extraction import confirm_facts, extract_intake_facts
+from app.schemas.intake import IntakeRequest, IntakeResponse, Jurisdiction, IssueCategory
 from app.services.intake import create_intake
 
 router = APIRouter(tags=["intake"])
+
+
+@router.put("/intake/{query_id}/facts", response_model=ExtractionResponse)
+def put_facts(
+    query_id: str, request: ConfirmFactsRequest, user_id: ResearchUser, db: DbSession
+) -> ExtractionResponse:
+    return confirm_facts(db, user_id, query_id, request)
+
+
+@router.post("/intake/{query_id}/extract", response_model=ExtractionResponse)
+def extract_intake(query_id: str, user_id: ResearchUser, db: DbSession) -> ExtractionResponse:
+    return extract_intake_facts(db, user_id, query_id)
 
 
 @router.post("/intake", response_model=IntakeResponse, status_code=201)
@@ -13,9 +29,9 @@ def post_intake(request: IntakeRequest, user_id: ResearchUser, db: DbSession) ->
     query = create_intake(db, user_id, request)
     return IntakeResponse(
         query_id=query.id,
-        jurisdiction=query.jurisdiction,
-        issue_category=query.issue_category,
+        jurisdiction=Jurisdiction(query.jurisdiction),
+        issue_category=IssueCategory(query.issue_category),
         description=query.description,
-        facts_status=query.facts_status,
+        facts_status=cast(Literal["not_extracted"], query.facts_status),
         created_at=query.created_at,
     )

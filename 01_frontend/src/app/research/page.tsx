@@ -8,6 +8,9 @@ import { apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 
 type Intake = { query_id: string; jurisdiction: string; issue_category: string; description: string };
+type Fact = { id: string; text: string };
+
+type Extraction = { query_id: string; facts: Fact[]; disclaimer: string };
 
 export default function ResearchPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
@@ -17,6 +20,11 @@ export default function ResearchPage() {
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [saved, setSaved] = useState<Intake | null>(null);
+  const [facts, setFacts] = useState<Fact[]>([]);
+  const [extracting, setExtracting] = useState(false);
+  const [factsLoaded, setFactsLoaded] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const length = Array.from(description.trim()).length;
@@ -49,8 +57,40 @@ export default function ResearchPage() {
         method: "POST", body: JSON.stringify({ jurisdiction, issue_category: category, description }),
       });
       setSaved(intake);
+      await loadFacts(intake.query_id);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to save intake."); }
     finally { setSaving(false); }
+  }
+
+  async function loadFacts(queryId: string) {
+    setExtracting(true);
+    setError("");
+    try {
+      const result: Extraction = await apiRequest(`/intake/${encodeURIComponent(queryId)}/extract`, await getToken(), { method: "POST" });
+      setFacts(result.facts);
+      setFactsLoaded(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to extract facts. Try again.");
+    } finally {
+      setExtracting(false);
+    }
+  }
+
+  async function confirmFacts() {
+    if (!saved || confirming || !facts.length || facts.some(fact => !fact.text.trim())) return;
+    setConfirming(true);
+    setError("");
+    try {
+      const result: Extraction = await apiRequest(`/intake/${encodeURIComponent(saved.query_id)}/facts`, await getToken(), {
+        method: "PUT", body: JSON.stringify({ facts }),
+      });
+      setFacts(result.facts);
+      setConfirmed(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to save reviewed facts. Try again.");
+    } finally {
+      setConfirming(false);
+    }
   }
 
   return (
@@ -83,7 +123,40 @@ export default function ResearchPage() {
           <button disabled={!valid || saving} className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50">{saving ? "Saving…" : "Save research request"}</button>
         </form>
       )}
-      {saved && <section className="space-y-3" role="status"><h2 className="text-xl font-bold">Research request saved</h2><p>Scope: {saved.jurisdiction === "US-IN" ? "Indiana + federal law" : "Federal law only"} · {saved.issue_category}</p><p>{saved.description}</p><p>Fact extraction and cited answers are the next development step. No search has run yet.</p><button className="underline" onClick={() => { setSaved(null); setDescription(""); }}>Start another request</button></section>}
+      {saved && (
+        <section className="space-y-4">
+          <h2 className="text-xl font-bold">Research request saved</h2>
+          <p>Scope: {saved.jurisdiction === "US-IN" ? "Indiana + federal law" : "Federal law only"} · {saved.issue_category}</p>
+          <p>{saved.description}</p>
+          <h3 className="text-lg font-semibold">Review extracted facts</h3>
+          <p>These statements were extracted from your description and may contain mistakes. Edit or delete rows, then confirm to save your reviewed facts. No search has run.</p>
+          {extracting && <p role="status">Extracting facts…</p>}
+          {!factsLoaded && !extracting && <button type="button" className="underline" onClick={() => loadFacts(saved.query_id)}>Retry extraction</button>}
+          {facts.map((fact, index) => (
+            <div key={fact.id} className="space-y-2">
+              <label htmlFor={`fact-${fact.id}`} className="block font-semibold">Fact {index + 1}</label>
+              <textarea
+                id={`fact-${fact.id}`}
+                value={fact.text}
+                disabled={confirming || confirmed}
+                onChange={e => {
+                  const text = e.target.value;
+                  setFacts(current => current.map(item => item.id === fact.id ? { ...item, text } : item));
+                }}
+                rows={2}
+                className="w-full rounded-lg border p-3"
+              />
+              <button type="button" disabled={confirming || confirmed} aria-label={`Delete fact ${index + 1}`} className="underline disabled:opacity-50" onClick={() => {
+                setFacts(current => current.filter(item => item.id !== fact.id));
+              }}>Delete</button>
+            </div>
+          ))}
+          {factsLoaded && facts.length === 0 && <p>No facts remain. Start another request and add details about your situation.</p>}
+          {factsLoaded && !confirmed && <button type="button" disabled={confirming || !facts.length || facts.some(fact => !fact.text.trim())} className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50" onClick={confirmFacts}>{confirming ? "Saving facts…" : "Confirm reviewed facts"}</button>}
+          {confirmed && <p role="status">Reviewed facts saved. Search integration is the next step; no search has run.</p>}
+          <button disabled={saving || extracting || confirming} className="underline disabled:opacity-50" onClick={() => { setSaved(null); setDescription(""); setFacts([]); setFactsLoaded(false); setConfirmed(false); setError(""); }}>Start another request</button>
+        </section>
+      )}
     </main>
   );
 }
