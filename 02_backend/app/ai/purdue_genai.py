@@ -6,9 +6,8 @@ guide (https://docs.rcac.purdue.edu/services/genai/api/, read 2026-10-05):
   choices[0].message.content. GET {base_url}/models lists the models the key may use.
 - 20 requests a minute per user, concurrent and sequential alike. Over the limit the service
   may answer with JSON null instead of an error status.
-- Two serving backends, vLLM and Ollama, ask for structured output differently. This client
-  asks for none: a caller that wants JSON says so in its prompt (T-35's generation service
-  does).
+- Two serving backends, vLLM and Ollama, ask for structured output differently. Extraction
+  supplies output_schema and structured_backend; other callers keep prompt-only output.
 
 Try it from 02_backend, with GENAI_API_KEY and GENAI_MODEL set in .env:
     uv run python -m app.ai.purdue_genai "Say hello in one sentence."
@@ -59,6 +58,8 @@ class PurdueGenAiClient:
     model: str
     base_url: str  # settings.genai_base_url; app/core/config.py holds the default
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    output_schema: dict | None = None
+    structured_backend: str = "vllm"
 
     def generate(self, prompt: str) -> str:
         """The model's reply to `prompt`, sent as one user message with no system prompt."""
@@ -69,6 +70,14 @@ class PurdueGenAiClient:
             "temperature": TEMPERATURE,
             "max_tokens": MAX_OUTPUT_TOKENS,
         }
+        if self.output_schema is not None:
+            if self.structured_backend == "ollama":
+                body["format"] = self.output_schema
+            else:
+                body["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": "extracted_facts", "schema": self.output_schema},
+                }
         started = time.monotonic()
         reply = post_json(self.base_url + CHAT_PATH, self.api_key, body, self.timeout_seconds)
         content = reply_content(reply)

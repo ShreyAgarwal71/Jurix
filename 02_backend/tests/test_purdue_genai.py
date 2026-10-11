@@ -84,6 +84,27 @@ def test_generate_posts_one_chat_request_with_the_key_and_returns_the_text(monke
     }
 
 
+@pytest.mark.parametrize("backend", ["vllm", "ollama"])
+def test_structured_output_attaches_schema(monkeypatch, backend):
+    from dataclasses import replace
+
+    schema = {
+        "type": "object",
+        "properties": {"facts": {"type": "array", "items": {"type": "string"}}},
+    }
+    calls = stub_urlopen(monkeypatch, chat_reply('{"facts":[]}'))
+    replace(CLIENT, output_schema=schema, structured_backend=backend).generate(
+        "Extract facts as JSON."
+    )
+    body = json.loads(calls[0][0].data)
+    if backend == "ollama":
+        assert body["format"] == schema
+        assert "response_format" not in body
+    else:
+        assert body["response_format"]["json_schema"]["schema"] == schema
+        assert "format" not in body
+
+
 def test_generate_logs_the_numbers_and_never_the_text(monkeypatch, caplog):
     stub_urlopen(
         monkeypatch, chat_reply("PRIVATE REPLY", {"prompt_tokens": 15, "completion_tokens": 7})
