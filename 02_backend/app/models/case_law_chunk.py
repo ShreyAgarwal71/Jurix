@@ -55,7 +55,7 @@ class CaseLawChunk(Base):
 
     # ---- shared with law.statute_chunks ----
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, server_default=NEXT_SOURCE_ID)
-    jurisdiction: Mapped[str] = mapped_column(Text)  # "IN" or "US"
+    jurisdiction: Mapped[str] = mapped_column(Text)  # "US-IN" or "US-FED"
     source_type: Mapped[str] = mapped_column(Text, server_default=SOURCE_TYPE)
     external_id: Mapped[str] = mapped_column(Text)  # CourtListener's opinion id
     citation: Mapped[str] = mapped_column(Text)

@@ -1429,3 +1429,1119 @@ Index(
 )
 
 
+PROMPT 10]
+
+Analyze all the changes I've made so far. And all the changes in the code so far. Then make a plan for what to do for week two's tasks. Pull from branch and make a new one for a new user story if I have that for this week.
+go through the current main to see how it works in collaboration
+is there anything refineable
+make sure to plan the other user story well too
+look at the api contract document too
+there is admin role though khue added one and i have #root
+CLERK_SECRET_KEY=CLERK_JWT_KEY="-----BEGIN PUBLIC KEY-----
+-----END PUBLIC KEY-----
+"
+CLERK_AUTHORIZED_PARTIES=http://localhost:3000
+
+#frontend
+# Clerk
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
+CLERK_SECRET_KEY=
+NEXT_PUBLIC_CLERK_SIGN_IN_URL=/authentication/sign-in
+think if thrres anything covered on w2 or curr main we need to consider
+
+RESPONSE 10]
+
+# Plan: finish US-01-D (T-19 to T-21) and build all of US-04-D (T-22 to T-27)
+
+## Context
+
+Week 1 (T-15 to T-18) is merged through PR #4. The Sprint 1 schedule gives you:
+- **Week 2 (10/05–10/11), ending today:**
+  - US-01-D: T-19 (idempotency), T-20 (the /admin/case-law-status page), T-21 (tests)
+  - US-04-D: T-22 (vector search), T-23 (keyword search)
+- **Week 3 (10/12–10/19):** US-04-D T-24 (fusion and `POST /research/retrieve`), T-25 (relevance gate), T-26 (results page), T-27 (tests and benchmark)
+
+Your local branches are behind. Main has 30+ new commits since Oct 4: PRs #6–#11 from Noah and Khue. This plan is written against **current origin/main (`b1a5c65`, 10/09)**.
+
+**Branching (your choice):**
+- Finish T-19 to T-21 on `feature/US-01-D-case-law-ingestion`, brought up to date with main.
+- Build US-04-D on a new `feature/US-04-D-retrieval` branched from main.
+
+**After approval I only run the git steps below.** You write the code; the rest is the design for you to work from.
+
+## What's on main now
+
+**Your merged work:**
+- **Fetching:** `app/ingestion/case_law/courtlistener.py` fetches opinions with a 12.5 s throttle, retries, a cache, and in-run dedupe (`DUPLICATE`).
+- **Parsing:** it turns HTML and PDF text into paragraphs, with the docket-number citation fallback.
+- **Records and chunking:** `records.py` and `chunker.py` (500-token limit).
+- **Table:** `models/case_law_chunk.py` and migration `0004` add the HNSW index and the GIN index on `to_tsvector('english', text)`.
+- **Ingest command:** `ingest.py` has an upsert on `uq_case_law_chunks_source_chunk`, deletion of leftover chunks, a commit per opinion, and `corpus_runs` rows.
+- **Tests:** parser, chunker and ingest tests.
+
+**Teammates, oldest first:**
+- **Shrey, PR #3 and #5:**
+  - `POST /intake` saves `app.research_queries` with `jurisdiction` limited to `US-IN`/`US-FED` by a CHECK.
+  - Terms acceptance (`/terms/*`, `app.terms_acceptances`).
+  - The shared error envelope `core/errors.py`.
+  - API contract v0.2 (`03_documents/05 API Contract.md`).
+  - Frontend pages `/research` and `/terms`, plus `DisclaimerBanner`.
+  - No fact extraction or confirmation on any branch yet.
+- **Noah:**
+  - `0005` renames statute jurisdictions `IN`/`US` → `US-IN`/`US-FED`.
+  - **`0006_statute_chunks_text_search`** adds the GIN index on statutes with the *same expression* as yours, "so one query form serves both tables".
+  - **`app/ai/purdue_genai.py`** is the real `AiClient` (generate/classify), with `ModelUnavailableError` and `ModelTimeoutError`.
+  - **`services/generation.py`** (T-35) reads a retrieval `Passage(source_id: str, source_type: "statute"|"case", citation, title, excerpt)`.
+  - **`tests/fixtures/retrieval_security_deposit.json`** is a full mock `POST /research/retrieve` response in contract shape, with real Indiana Code chunks. It's the exact shape Noah expects from you.
+  - **T-33/T-34:** `/admin/statute-status`, the pattern your T-20 should follow.
+- **Khue:**
+  - Clerk auth hardened (JWT leeway, `tests/jwt_helpers.py`, `test_auth*.py`).
+  - **`User.role`** (migration `26a8cbd8d233`, default `"user"`).
+  - **`require_admin`** in `core/auth.py` (403 `admin_required`, already in the errors map) and `GET /auth/me` returning the role.
+  - The auth UI.
+  - Branch `feature/US-07-D-source-excerpt` adds `GET /sources/{id}`. It reads both chunk tables by (`jurisdiction`, `external_id`) and doesn't support `?retrieval_id=` yet. That part needs your snapshot.
+
+**How a request flows today:**
+1. Clerk sign-in.
+2. `/terms` creates the `app.users` row on acceptance.
+3. `/research` checks `/terms/status`, then `POST /intake`.
+
+After that, nothing. Fact confirmation (Shrey), retrieval (you), generation (Noah, service only) and the source view (Khue, on a branch) are the missing links.
+
+**Conventions to follow:**
+- **Auth:**
+  - `ResearchUser` gives the Clerk user id and requires terms acceptance.
+  - `Depends(require_admin)` checks admins.
+  - Admin is granted by hand in your *local* database: `UPDATE app.users SET role='admin' WHERE email=…` (README).
+- **Layering:** a router (thin) calls a service (queries) and returns a schema (Pydantic, `extra="forbid"`). Register routers in `main.py` and models in `models/__init__.py`.
+- **Error codes:** `HTTPException(status, detail="<code>")`. A code missing from the `messages` map in `core/errors.py` is sent as `request_failed`.
+- **Response format:**
+  - every success response has a `disclaimer` `Literal`
+  - timestamps are RFC 3339 UTC with a `Z`: reuse Noah's `Timestamp` type in `schemas/statute_status.py`
+  - ids are strings
+- **Tests:**
+  - Database tests use `engine.connect()`, begin a transaction, use `Session(..., join_transaction_mode="create_savepoint")`, then roll back.
+  - Endpoint tests override `get_db`, and `get_current_user` or `require_research_user`.
+  - Noah's tests compare before and after, so they pass on an empty database *and* on the full corpus. Copy that.
+- **Migrations:** one head today, **`26a8cbd8d233`**. After pulling, run `alembic heads`; if there are two, run `alembic merge heads` and never edit someone else's migration.
+
+**Gaps that affect you:**
+1. **Case law still uses `"IN"`** (`records.py` COURTS) while everything else uses `"US-IN"`. A `US-IN` search would miss every opinion. The unique key includes jurisdiction, so changing only the code and re-running would duplicate every opinion. That's why the fix goes in T-19.
+2. **There are no `issue_category` tags** on either chunk table, but the contract requires them before retrieval integration (see T-24).
+3. **There's no confirmed-facts storage** (Shrey). T-24's 409 check and its search text depend on it.
+
+## Git setup (the only thing I execute)
+1. `git checkout main`, then `git pull --ff-only origin main`. The fetch has already been done.
+2. `git checkout feature/US-01-D-case-law-ingestion`, then `git merge main`. This is a fast-forward because PR #4 is already in main. Then `git push`.
+3. `git checkout -b feature/US-04-D-retrieval main`, then `git push -u origin feature/US-04-D-retrieval`.
+4. Switch back to `feature/US-01-D-case-law-ingestion` for T-19.
+5. Then, from `02_backend`, run `uv sync` and `uv run alembic upgrade head`. That applies `0006` and the role migration to your database.
+
+## US-01-D (branch `feature/US-01-D-case-law-ingestion`)
+
+### T-19: idempotent ingestion
+Re-runs are already safe: the upsert and leftover delete in `save_opinion`, covered by `test_db_saving_the_same_opinions_twice_updates_rows_in_place`. What's left is the jurisdiction code:
+- In `records.py`, change COURTS `ind` and `indctapp` to `"US-IN"`, and update the Court comment.
+- In `models/case_law_chunk.py`, update the column comment to `# "US-IN" or "US-FED"`.
+- Add a new migration `0007_case_law_jurisdiction_codes.py` with `revision = "case_law_jurisdiction_codes"` and `down_revision = "26a8cbd8d233"`.
+- The migration is a plain `UPDATE law.case_law_chunks SET jurisdiction='US-IN' WHERE jurisdiction='IN'`, with the reverse as the downgrade. A few thousand rows don't need the index drop and rebuild Noah used for 187k statute rows.
+- Copy Noah's CLI hardening from PR #10 (his T-32). Your `--limit` is `type=int`, so `--limit 0` records a *succeeded* run that stored nothing, which would then show up as the "last run". Give it a `positive_int` type like his in `statutes/ingest.py`, and add a parser test that `--limit 0` and `--limit -1` are usage errors.
+
+### T-20: `/admin/case-law-status`
+Mirror Noah's T-33 so the two admin pages look and behave the same. His router docstring says each admin page gets **its own router file**, so you never edit his.
+
+- **`app/routers/case_law_status.py`:** `APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])` with `GET /case-law-status`. Register it in `main.py`.
+- **`app/schemas/case_law_status.py`:** import `Timestamp` from `app.schemas.statute_status` rather than copying it.
+  - `CaseLawStatusResponse`:
+    - `document_count` (opinions), `chunk_count`, `last_run_at: Timestamp`
+    - `jurisdictions: list[JurisdictionStatus]`
+    - `samples: list[SampleCase]`
+    - `disclaimer`, and `case_treatment_notice` since it shows case names
+  - `JurisdictionStatus`: `jurisdiction`, `document_count`, `chunk_count` and `courts: list[CourtStatus]`.
+  - `CourtStatus`: `court_name`, `document_count`, `last_run_at`. This plays the part of Noah's per-source list.
+  - `SampleCase`: `source_id`, `jurisdiction`, `citation`, `title` (the case name), `decision_date`.
+- **`app/services/case_law_status.py`:** `case_law_status(db)` with three queries, as in Noah's service:
+  - **Per jurisdiction:** `count(distinct external_id)` and `count()`, grouped by jurisdiction.
+  - **Per court:** join `CorpusRun` on `corpus_run_id`, group by jurisdiction and `court_name`, with `max(CorpusRun.finished_at)`. That's the latest finish among runs whose rows are still stored, the same rule as Noah's. `records_added` isn't used.
+  - **Samples:** `chunk_index == 0` rows ordered by `decision_date desc, id desc`, limit `SAMPLE_COUNT = 5`. Five newest opinions is what the acceptance criteria ask for.
+- **Frontend:** `01_frontend/src/app/admin/case-law-status/page.tsx`, copying the structure of `admin/statute-status/page.tsx`:
+  - The flow is `useAuth` → `/auth/me` role check → "This page is for Jurix administrators." for non-admins, then `apiRequest("/admin/case-law-status", token)`.
+  - Reuse the `formatCount` / `RunTime` approach.
+  - Sections: totals, one per jurisdiction with its courts, then "Sample cases" (case name, citation, date).
+  - Optional: move `formatCount` / `RunTime` into a shared `src/app/admin/format.tsx` that both pages import. That edits Noah's page, so ask him first.
+
+### T-21: tests
+**`tests/test_case_law_status.py`**, modelled on `tests/test_statute_status.py`:
+- Override `get_current_user` with an in-memory `User(role=…)` and `get_db` with the rolled-back session.
+- **Guard:** Noah's `test_statute_status.py` already sweeps **every** `/admin` path from `app.openapi()`. It sends a GET to each with no token (expects 401) and as a non-admin (expects 403), with `forbid_db`. Your route is picked up automatically, so it must be a **GET**, guarded at the router level, with no database access before the guard. Don't duplicate those tests; add only a test that an admin gets 200.
+- **Counts match the database:** store a run plus fixture opinions (through `save_opinion` or hand-built rows). The deltas in `document_count`, `chunk_count` and per-court counts should equal what you added, and should match `SELECT count(...)` directly. Compare before and after so the test passes on any database.
+- **Format:** `last_run_at` ends in `Z`, samples are newest first and at most 5, and both notices are present.
+
+**`test_case_law_ingest.py` additions:**
+- Rows carry `"US-IN"`.
+- Seed a row with `"IN"`, run the migration's UPDATE, re-ingest the same opinion, and check the row count is unchanged. That's the dedupe case the rename could break.
+- In-run duplicates are already covered by `test_same_opinion_twice_is_skipped_as_duplicate`.
+
+**Frontend:** `01_frontend/tests/case-law-status.test.tsx`, modelled on `statute-status.test.tsx`: the admin sees counts and samples, a non-admin sees the message, and an empty corpus shows "No cases stored yet."
+
+## US-04-D (branch `feature/US-04-D-retrieval`)
+
+**Shared pieces** in `app/retrieval/`:
+- **`scope.py`:** `SEARCH_JURISDICTIONS = {"US-IN": ("US-IN", "US-FED"), "US-FED": ("US-FED",)}` and `jurisdictions_for(code)`, which raises `ValueError` on anything else. The contract says a search never silently broadens.
+- **`records.py`:** a `Candidate` dataclass:
+  - the row (either model)
+  - `similarity` (cosine, `1 - distance`)
+  - `keyword_rank` (ts_rank_cd or None)
+
+  Both chunk tables share columns `id` to `updated_at`, so one query builder handles both: loop over `(CaseLawChunk, StatuteChunk)`.
+
+### T-22: `vector.py`
+`vector_search(db, query: str, jurisdiction: str, limit: int = 50) -> list[Candidate]`:
+- Call `embed_query(query)` once.
+- **Per table:** filter with `.where(M.jurisdiction.in_(jurisdictions_for(jurisdiction)))`, order by `M.embedding.cosine_distance(vec)`, then limit.
+- **Merge:** sort by similarity desc, then `id`.
+- **Before the queries:** an HNSW scan returns at most `hnsw.ef_search` rows (default 40), so `LIMIT 50` silently comes back with 40, and the WHERE filter cuts it further. Run:
+  - `SET LOCAL hnsw.ef_search = 100`
+  - `SET LOCAL hnsw.iterative_scan = relaxed_order` (pgvector ≥ 0.8; check `SELECT extversion FROM pg_extension WHERE extname='vector'`)
+
+### T-23: `keyword.py`
+`keyword_search(db, query: str, jurisdiction: str, limit: int = 50) -> list[Candidate]`:
+- **Document expression:** `func.to_tsvector(text("'english'"), M.text)`, the exact expression both GIN indexes use (yours in `0004`, Noah's in `0006`). Use the literal `text("'english'")`, not `"english"`: a bound parameter stops matching the index once Postgres switches to a generic plan.
+- **OR the words together.** `plainto_tsquery` and `websearch_to_tsquery` require *every* word, so a real description would match almost nothing. Use `to_tsquery('english', replace(plainto_tsquery('english', :q)::text, ' & ', ' | '))`. `plainto_tsquery` still cleans the raw text.
+- **Filter and rank:** `.where(doc.op("@@")(tsq))` with the same jurisdiction filter. Order by `ts_rank_cd(doc, tsq) desc, id`.
+- **Similarity for the gate:** also select `M.embedding.cosine_distance(vec)`, so T-25 can gate keyword-only hits. It's cheap on 50 rows.
+
+### Basic tests now
+Put these in `tests/retrieval/test_vector.py` and `test_keyword.py`; T-27 adds the rest.
+- A `US-FED` search returns only `US-FED`, and `US-IN` can return both.
+- An unsupported code raises `ValueError`.
+- The same query twice gives the same ids in the same order.
+- A multi-word description returns keyword hits even when no chunk contains every word.
+- Assert properties, not exact lists, because a database may hold Noah's 187k-row snapshot.
+
+### T-24: fusion and `POST /research/retrieve` (10/12–10/14)
+**Files:** `app/schemas/research.py`, `app/retrieval/fusion.py`, `app/services/retrieval.py`, `app/routers/research.py` (`prefix="/research"`). Register the router in `main.py`.
+
+**Schema:**
+- `RetrieveRequest {query_id}` with `extra="forbid"`.
+- `RetrieveResponse` and `HitOut` match contract §4 field for field. **Check them against `tests/fixtures/retrieval_security_deposit.json`**, Noah's mock of your response: a test that validates the fixture's `retrieval` object with `RetrieveResponse` keeps the two in sync.
+
+**Shrey's fact confirmation is a blocker.** It isn't on any branch: his last push was 10/04. So split the service:
+- `retrieve_for_text(db, jurisdiction, issue_category, search_text) -> RetrievalResult`: steps 4–7 below, with no request, owner or facts involved.
+- `retrieve(db, user_id, query_id)`: steps 1–3 and 8, wrapped around it.
+
+That lets you write, test and benchmark everything except the 409 check before his work lands. Wire it in the day it does.
+
+**`retrieve(db, user_id, query_id)` runs these steps:**
+1. **Load the query.** Load the `ResearchQuery` owned by `user_id`. Missing and someone else's both return 404 `query_not_found`.
+2. **Check facts.** Confirmed facts and `facts_revision` come from Shrey's storage (not built yet), read through one small function such as `confirmed_facts(db, query) -> (list[str], int)`. If they're not confirmed, return 409 `facts_not_confirmed`. Agree the function name with Shrey.
+3. **Build the search text.** The description, then the confirmed facts, one per line.
+4. **Search.** Run `vector_search` and `keyword_search` with a limit of 50 each.
+5. **Gate** (T-25 below).
+6. **Fuse** with `fuse(vector, keyword, k=60, top=10)`:
+   - Each hit's score is the sum of `1/(k + rank)` over the lists it appears in.
+   - Sort by score desc, then the **integer** id. As strings, "10" would sort before "9".
+   - Number the top 10 as ranks 1–10.
+   - It's a pure function, so it's easy to unit test.
+7. **Map each hit to `HitOut`** (Noah's fixture shows the expected values):
+   - `source_id`: `str(id)`.
+   - `source_type`: `case_law` → `case`.
+   - `excerpt`: the exact chunk text.
+   - `source_name`: `court_name` for cases. For statutes it's `"United States Code"` or `"Indiana Code"` by jurisdiction.
+   - Case fields: `court` (= `court_name`) and `decision_date`, with statute fields null. Statute fields: `code_title`, `section` and `effective_date`, with case fields null. A null date stays null.
+   - `corpus_refreshed_at`: the finish time of the hit's own run (`corpus_run_id`), as a `Timestamp`. That matches Noah's "the run that last wrote this row" rule. Khue's US-03-D display reads the same value.
+8. **Save the snapshot**, then return. Log ids and counts only, never the description, facts or excerpts (contract).
+
+**Snapshot tables** (the contract asks the team to "agree on snapshot storage"; propose Postgres in the `app` schema). Add models and a migration:
+- `app.retrievals`: `id` (uuid string, the `retrieval_id`), `query_id` (FK), `user_id`, `facts_revision`, `status`, `jurisdiction`, `issue_category`, `created_at`.
+- `app.retrieval_hits`: `retrieval_id` (FK), `rank`, every `HitOut` field including `excerpt` and `score`, unique on (`retrieval_id`, `source_id`).
+- **Who reads them:**
+  - Noah's generation builds `Passage`s from the hit rows.
+  - Khue's `GET /sources/{id}?retrieval_id=` checks ownership and membership here and returns the saved `excerpt`.
+  - Show both of them the shape early in Week 3.
+
+**Issue category** (contract: tags must be agreed before integration). Proposal to bring to Noah:
+- **Column:** a nullable `issue_categories text[]` on both chunk tables, with a GIN index. Each owner adds the migration for their own table.
+- **Statutes (Noah):** tag by code title, e.g. Ind. Code 32 → housing, 22 → employment, 26 → contracts; 29 U.S.C. → employment; 42 U.S.C. § 3601 et seq. → housing.
+- **Case law (you):** `AiClient.classify(text, ["housing", "employment", "contracts", "other"])` at ingest. Noah's `purdue_genai.py` client exists now. Back-fill existing rows with a one-off command.
+- **Filter:** add an `issue_category` parameter to both searches. Unless it's `other`, add `WHERE :c = ANY(issue_categories) OR issue_categories IS NULL`. Drop the `IS NULL` branch once both corpora are tagged.
+- **Until agreed:** filter by jurisdiction only, store the category in the snapshot, and say so in the PR.
+
+**Errors:** add `query_not_found`, `retrieval_not_found` and `facts_not_confirmed` to the `messages` map in `core/errors.py`. It's Shrey's file, so tell him.
+
+### T-25: relevance gate (10/14–10/15)
+- **Gate:** drop candidates with `similarity < MIN_SIMILARITY` *before* fusion. The contract calls for "a separate relevance gate before ranking". `MIN_SIMILARITY` lives in `fusion.py`, and T-27 tunes it.
+- **No relevant results:** if nothing passes, return `status: "no_relevant_results"`, `hits: []` and the contract's exact `message`. Still save the snapshot, so Noah can return 409 `no_retrieval_results`.
+- **Score display:** `score` is the fused RRF score. Never present it as a percentage.
+
+### T-26: `/research/results` (10/16–10/17)
+- **Add `GET /research/retrievals/{retrieval_id}`.** It returns the saved snapshot with the same ownership check (404 `retrieval_not_found`), so refreshing the page doesn't create a new retrieval. The contract allows additive changes but says to update the document with them, so in the same PR:
+  - add §4b with an example to `05 API Contract.md`
+  - bump it to v0.3
+  - tell Shrey (owner), Noah and Khue
+- **The page:** `01_frontend/src/app/research/results/page.tsx` is a client component that reads `retrieval_id` from `useSearchParams()`, following the same pattern as `research/page.tsx`. It's reached after Shrey's fact-confirm step POSTs `/research/retrieve`.
+- **Each hit card shows:**
+  - title and citation
+  - a **Case** or **Statute** badge
+  - court and date, or code title and section
+  - the excerpt in a `line-clamp-4` box, never altered
+  - "relevance score" (not a percentage)
+  - source name and the refresh line ("Corpus last refreshed on …" or "Refresh date unavailable"). Use Khue's US-03-D component if it's ready.
+- **Page-level elements:** `DisclaimerBanner` and the `case_treatment_notice`. The empty state shows the message and a link back to `/research`.
+- **Test:** `01_frontend/tests/results.test.tsx` checks that hits render and that the empty state renders.
+
+### T-27: tests and benchmark (10/17–10/19)
+**`tests/retrieval/test_fusion.py`** (no database):
+- the RRF math
+- a hit in both lists beats a hit in one
+- ties go by integer id
+- results are capped at 10
+- the gate drops hits below the floor, and an all-dropped run gives `no_relevant_results`
+
+**`tests/test_research_retrieve.py`** (savepoint session and overrides):
+- another user's `query_id` or `retrieval_id` → 404
+- facts not confirmed → 409
+- unknown field → 422
+- edited facts reach the search text
+- `facts_revision` is saved
+- a `US-FED` query returns only `US-FED` hits
+- calling twice gives the same order
+- GET returns the same body
+- both notices are present, and the description never appears in an error
+- Noah's fixture validates as `RetrieveResponse`
+
+**Benchmark:**
+- `tests/retrieval/benchmark.json` holds 10 questions (`description`, `jurisdiction`, `issue_category`, `expected` citations). Mix Indiana and federal, and include at least two where a case is the expected source.
+- **Candidates to verify yourself:**
+  - Ind. Code 32-31-3 (deposits; Noah's fixture already confirms § 32-31-3-12 is in the corpus)
+  - Ind. Code 22-2-5 (wages)
+  - 29 U.S.C. § 207
+  - 15 U.S.C. § 1692 et seq.
+  - 42 U.S.C. § 3604
+- **Runner:** `uv run python -m app.retrieval.benchmark` prints hit@5. A pytest test marked `benchmark` asserts ≥ 8/10 and is skipped on an empty corpus.
+- **Tuning:** tune `MIN_SIMILARITY` and the per-search limits with the runner, and record the results in the PR.
+- **If recall is short:** try the BGE query prefix ("Represent this sentence for searching relevant passages: ") in `embed_query`. That's a shared file, so tell Noah.
+
+## Other things from Week 2 and current main to keep in mind
+- **Merge-conflict hotspots:** `app/main.py` (Khue's US-07-D branch and Noah both add routers), `core/errors.py`, `models/__init__.py` and `01_frontend/src/lib/api.ts` (Khue's branch edits it).
+  - Add your lines at the end of each list, on their own lines.
+  - Don't change `api.ts`; `apiRequest` already does what you need.
+  - Pull main before each PR.
+- **Test rows need real embeddings.** Noah's status tests store rows with all-zero vectors (`NO_EMBEDDING`). Cosine distance against a zero vector is NaN, so retrieval tests must build rows with `embed_passages(...)`. Never reuse his zero-vector helper for search tests.
+- **Noah's fixture is a free contract test.** In `tests/fixtures/retrieval_security_deposit.json`, the scores (0.0328 ≈ 1/61 + 1/62) assume RRF with k = 60 and ranks starting at 1. Keep that convention, or tell Noah.
+- **Generation's assumptions about your output:**
+  - Hits arrive in rank order.
+  - `source_type` is `"statute"` or `"case"`; never `"case_law"`, or `Passage` validation fails.
+  - It never runs on a retrieval with no hits.
+- **Keyword search on statutes is ready.** Noah's `0006` added the statute GIN index on the same expression, so T-23 needs no new migration.
+- **Week 2 AI prompt log.** The course keeps per-person logs in `04_ai prompts/`, and Noah has already pushed his Week 2 prompts. Add this week's real prompts to `Rachel.txt` before the sprint review.
+
+## Raise at standup
+- **Shrey:** when is confirmed-facts storage due, and what's the function name? T-24 is blocked without it.
+- **Noah:** the issue-category tagging proposal, and the snapshot table shape his generation will read.
+- **Khue:** the snapshot tables for `?retrieval_id=` on `GET /sources/{id}`, and the refresh-date display.
+- **Shrey:** the three new error codes for `core/errors.py`, and the contract bump to v0.3.
+
+## Verification
+- **Migrations and backend tests:**
+  - `uv run alembic heads` shows one head, then `uv run alembic upgrade head`.
+  - `uv run pytest tests/ingestion tests/test_case_law_status.py tests/retrieval tests/test_research_retrieve.py` passes.
+  - `uv run pytest tests/test_statute_status.py` still passes; its `ADMIN_PATHS` sweep now includes your route.
+- **Idempotency:** run `uv run python -m app.ingestion.case_law.ingest --limit 5` twice. The row count should stay the same, and `SELECT DISTINCT jurisdiction FROM law.case_law_chunks` should return only `US-IN`.
+- **Status page:** make yourself admin locally (README command), open `/admin/case-law-status`, and check the counts against psql. As a non-admin you should see the admin message.
+- **Benchmark:** `uv run python -m app.retrieval.benchmark` shows ≥ 8/10.
+- **End to end:** `/research` → confirm facts → `/research/results?retrieval_id=…`. A refresh keeps the same snapshot, and a nonsense description shows "no relevant results".
+- **Frontend:** `npm test` passes.
+
+
+PROMPT 11]
+pause between functions to reflect on the codebase and wait for me to ask on it
+
+RESPONSE 11]
+Got it. I’ll go one function at a time, say how each fits the codebase, and then stop for your questions. I saved that as a preference so it carries over to later sessions.
+
+Function 1: upgrade() / downgrade() in the new migration (T-19)
+
+File: 02_backend/migrations/versions/0007_case_law_jurisdiction_codes.py
+
+Sketch:
+
+revision = "case_law_jurisdiction_codes"
+down_revision = "26a8cbd8d233"
+
+CONTRACT_CODES = {"IN": "US-IN"}
+
+def upgrade():
+    rename_jurisdictions(CONTRACT_CODES)
+
+def downgrade():
+    rename_jurisdictions({new: old for old, new in CONTRACT_CODES.items()})
+
+def rename_jurisdictions(renames):
+    update = sa.text("UPDATE law.case_law_chunks SET jurisdiction = :new WHERE jurisdiction = :old")
+    for old, new in renames.items():
+        op.execute(update.bindparams(old=old, new=new))
+
+How it fits the codebase:
+
+It copies Noah’s 0005_statute_jurisdiction_codes.py, minus the index rebuild. Noah’s CONTRACT_CODES mapping, rename_jurisdictions helper and inverted-dict downgrade are a pattern a reviewer will recognize. His version also drops and rebuilds the HNSW vector index, because 187k rows changing one at a time would be slow. Your local table has 30 rows, so a plain UPDATE is enough.
+down_revision matters. Khue’s 26a8cbd8d233 (user role) is the only head right now. If anyone merges a migration before your PR, alembic heads will show two heads. The README says to add a merge migration then, not to edit this one.
+Only "IN" needs mapping. records.py COURTS only creates "IN" (the ind and indctapp courts). No case-law row has ever been "US", so a "US" → "US-FED" entry would be dead code. If you add federal courts later, they’ll be written as "US-FED" from the start.
+The unique key is why this has to be a migration. uq_case_law_chunks_source_chunk is on (jurisdiction, external_id, chunk_index). If you only edit records.py and re-ingest, every opinion gets a new key and is inserted again, so your 30 rows become 60. Renaming in place first means the next ingest updates the existing rows.
+Ordering with the code change. The migration and the records.py edit should land in the same commit. Anyone who pulls then runs alembic upgrade head before ingesting, which is already the README workflow.
+Who it unblocks: Khue’s GET /sources/{id} reads rows by their own jurisdiction, so it’s unaffected. Your T-22 filter jurisdiction IN ('US-IN', 'US-FED') would silently skip every opinion without this rename.
+
+Open point for you: Noah’s migration doesn’t touch law.corpus_runs, and yours doesn’t need to either, since runs have no jurisdiction column. Do you want the migration to print or check a row count afterward, or keep it silent like his?
+
+What would you like to ask about this one before we move on to the records.py change?
+
+PROMPT 12]
+Did you make the new branch yet? Or will you do that after i finish this user story?
+
+RESPONSE 12]
+Yes, I already made it, before we started on the functions. feature/US-04-D-retrieval is branched from the current main (b1a5c65) and pushed to GitHub, so it also exists on origin.
+
+All three branches point at the same commit right now:
+
+Branch	Status
+main	up to date with origin
+feature/US-01-D-case-law-ingestion	up to date with main and pushed; you’re on this one
+feature/US-04-D-retrieval	new, pushed and tracking origin
+
+You’re on the US-01-D branch because T-19 to T-21 come first. When you finish them and open that PR, run git checkout feature/US-04-D-retrieval for T-22. If main changes in between (for example your US-01-D PR merges), merge main into the US-04-D branch first so it has your jurisdiction migration.
+
+Any questions on the migration, or shall we move on to the records.py change?
+
+PROMPT 13]
+Noah’s migration doesn’t touch law.corpus_runs, and yours doesn’t need to either, since runs have no jurisdiction column. Do you want the migration to print or check a row count afterward, or keep it silent like his? What do you recommend for this?
+
+RESPONSE 13]
+Why not count or print inside the migration:
+
+Alembic already logs the run. Running upgrade 26a8cbd8d233 -> case_law_jurisdiction_codes shows the migration ran. A row count printed beside it would scroll past during upgrade head and nobody would read it.
+A leftover-IN check can’t fail. After UPDATE … WHERE jurisdiction = 'IN', no IN row can remain, so asserting that adds code without catching anything.
+Migrations are a fixed record, not a test. Like Noah’s, yours should only change the schema or data. Checking that it worked is T-21’s job: seed an "IN" row, run the rename, re-ingest, and assert the count is unchanged and the row is "US-IN". That runs on every pytest, not once.
+
+One edge case to know about, since it’s the only way this migration can fail:
+
+Suppose a teammate pulls your branch, runs the ingest before alembic upgrade head, and the new records.py writes "US-IN" copies of opinions they already had as "IN". Their table then holds both versions of those opinions. Your UPDATE would turn the IN rows into US-IN rows that collide with the new ones, hit the unique constraint, and the whole migration would roll back with an error.
+
+I’d leave that unhandled:
+
+It only happens if someone breaks the README order (upgrade, then ingest).
+It fails loudly and safely: nothing is changed, and the error names the constraint.
+The fix is one line for them: DELETE FROM law.case_law_chunks WHERE jurisdiction = 'IN', then upgrade again and re-ingest.
+
+Handling it automatically would mean deleting rows inside a migration, which is riskier than the failure it prevents. A sentence in your PR description saying “run alembic upgrade head before ingesting” covers it.
+
+For your own check now, after you upgrade, run this once by hand and expect US-IN|30:
+
+docker compose exec -T db psql -U jurix -d jurix -c "SELECT jurisdiction, count(*) FROM law.case_law_chunks GROUP BY 1"
+
+Anything else on the migration, or ready for the records.py change?
+
+PROMPT 13]
+test my function
+
+RESPONSE 13]
+Tested on your local database:
+
+Step	case_law_chunks
+before	IN × 30
+alembic upgrade head	US-IN × 30
+alembic downgrade -1	IN × 30
+
+alembic heads shows one head, case_law_jurisdiction_codes.
+
+I left your database downgraded on purpose, at 26a8cbd8d233 with all 30 rows still IN. records.py still says "IN", so an ingest after upgrading would duplicate every opinion. Change COURTS in records.py first, then run uv run alembic upgrade head, and commit both together.
+
+The records.py change isn’t a function: it’s "IN" → "US-IN" on the two Court(...) lines, plus the comment above Court and the jurisdiction column comment in models/case_law_chunk.py.
+
+Lint: ruff flags the header lines Alembic generates, but pyproject.toml excludes migrations/ from ruff (extend-exclude), and every team migration uses the same header. So this matches the codebase. A plain ruff check . shows one unrelated error that’s already on main: an unused e in Khue’s core/auth.py.
+
+Next function: positive_int for --limit (T-19)
+
+What happens today: --limit is type=int, so --limit 0 or --limit -5 is accepted. In courtlistener.iter_search_results:
+
+page = fetch_json(url)          # one rate-limited request (~12.5 s) per court
+for result in page["results"]:
+    if limit is not None and count >= limit:   # 0 >= 0 → stop right away
+        return
+
+So --limit 0:
+
+Spends one throttled request per court (about 25 s for both courts) and throws the results away.
+run_ingestion records a succeeded corpus_runs row with records_added = 0.
+
+The second point is what matters. Khue’s US-03-D shows “Corpus last refreshed on …” from the latest succeeded run, so an empty run would claim the corpus was refreshed when nothing was fetched. A negative limit behaves exactly like 0.
+
+Plan:
+
+# Reads a --limit value: a whole number, at least 1.
+# 0 or less is refused because the run would fetch nothing yet still be recorded as succeeded,
+# and that empty run would then count as the corpus's latest refresh.
+# Input: text (what was typed after --limit)
+# Output: the number
+# Used in: build_parser (--limit)
+def positive_int(text: str) -> int:
+    number = int(text)   # argparse turns a ValueError into "invalid positive_int value: 'abc'"
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, not {number}")
+    return number
+
+Then in build_parser, change --limit to type=positive_int.
+
+Decisions and why:
+
+Write your own copy instead of importing Noah’s. from app.ingestion.statutes.ingest import positive_int would make the case-law command load the whole statute pipeline (uscode, indiana, zip downloads) for a five-line check. A shared app/ingestion/arguments.py would be cleanest, but that means editing Noah’s file mid-sprint. Keep your own copy, and suggest the shared module to Noah as a later cleanup.
+Drop Noah’s sys.maxsize check. His exists because itertools.islice crashes above sys.maxsize. Your code compares a counter (count >= limit), which handles any size, so copying it would add a rule with no reason.
+Let argparse produce the error. Raising ArgumentTypeError gives the standard usage line and exit status 2. The behavior and the test style then match Noah’s.
+Leave --filed-after alone. A future date also returns zero results, but that’s a real query with a real (empty) answer, not a typo. Rejecting it would be guessing at intent.
+
+Tests, in test_case_law_ingest.py next to the parser tests (no database needed):
+
+--limit 0, --limit -1 and --limit abc each raise SystemExit with code 2. Use pytest.raises(SystemExit) and check excinfo.value.code == 2.
+The error message names the value: capsys captures stderr containing "must be at least 1, not 0".
+--limit 1 parses as 1. The existing test_parser_reads_courts_limit_date_and_dry_run already covers 5.
+
+Things to think about:
+
+It doesn’t fix an empty run that wasn’t caused by --limit. For example, --filed-after 2030-01-01 still records a succeeded run with 0 opinions. If you want “a succeeded run always stored something”, that’s a separate rule in run_ingestion (mark it failed, or don’t record it). Your T-20 status design already ignores runs with no stored rows, as Noah’s does, so I’d leave it unless Khue’s refresh date reads corpus_runs directly.
+Where it goes: right after build_parser in ingest.py, so the parser and its argument types sit together, as in Noah’s file.
+
+Questions on positive_int, or on the empty-run point, before you write it?
+
+PROMPT 14]
+i dont get what --limit is
+
+RESPONSE 14]
+--limit is an option you type when you run your case-law ingestion. It caps how many cases to fetch from each court.
+
+It’s defined in build_parser() in your ingest.py:
+
+parser.add_argument("--limit", type=int, help="max cases per court (default: no limit)")
+
+Why it exists: CourtListener only lets you make about 5 requests a minute, so each opinion takes ~12 seconds to download. Indiana’s two courts have thousands of opinions, so ingesting all of them could take many hours. --limit lets you do a small run:
+
+uv run python -m app.ingestion.case_law.ingest --limit 20
+
+This fetches up to 20 cases from the Indiana Supreme Court and 20 from the Court of Appeals, so at most 40 opinions in a few minutes, then stops. That’s probably how your local database got its 30 rows.
+
+Without --limit, it keeps going until it has every published opinion from both courts.
+
+How it works in the code:
+
+main() reads args.limit from the command line.
+It passes that to iter_opinions(args.courts, skipped, args.limit, ...) in courtlistener.py.
+That passes it to iter_search_results(court_id, limit, ...), which counts results and stops once the count reaches the limit:
+if limit is not None and count >= limit:
+    return
+
+Why we’re changing it: right now --limit accepts any whole number, including 0 and negative numbers. With --limit 0 the program fetches nothing, but still saves a “succeeded” ingestion run to the database. That empty run would look like a real refresh, and Khue’s “Corpus last refreshed on …” date could show it. positive_int makes the command reject 0 or less with an error before anything runs:
+
+
+PROMPT 15]
+The second point is what matters. Khue’s US-03-D shows “Corpus last refreshed on …” from the latest succeeded run, so an empty run would claim the corpus was refreshed when nothing was fetched. A negative limit behaves exactly like 0. How do we resolve this?
+
+PROMPT 16]
+Fix it in two places: block the obvious cause in your command, and make sure whatever reads the refresh date ignores empty runs. Only the second one catches every case.
+
+1. Stop the obvious cause: positive_int on --limit
+
+This is the function we planned. --limit 0 and --limit -5 are rejected before anything runs, so they can never create an empty run. It’s cheap and catches typos, but it only covers one cause.
+
+2. Ignore empty runs where the refresh date is read
+
+A run can still finish with nothing saved even with a valid --limit:
+
+--filed-after 2030-01-01: no cases match.
+Every case fetched gets skipped (malformed, no text, no citation).
+CourtListener returns an empty page.
+
+Each of these is recorded as succeeded with records_added = 0, and none of them is an error, so positive_int can’t help. The real fix is in what counts as “last refreshed”:
+
+The refresh date is the newest finish time among the runs whose rows are still in the table, not the newest succeeded run.
+
+A run that saved nothing owns no rows, so it never counts, whatever caused it to be empty.
+
+This isn’t a new rule; the team already uses it:
+
+Noah’s statute status (services/statute_status.py) says it directly: “a run that wrote nothing never appears”. It joins chunks to corpus_runs and takes max(finished_at).
+Your T-20 status page uses the same join (planned).
+Your T-24 retrieval uses each hit’s own corpus_run_id for corpus_refreshed_at, so a hit can only show the date of the run that actually wrote it (planned).
+
+The one reader not covered yet is Khue’s US-03-D “Corpus last refreshed on …” line, which isn’t built (it’s Week 3). The contract wording (“latest successful run for the matching source/corpus”) reads like “latest succeeded row in corpus_runs”, which is the version an empty run would fool. So the resolution is mostly a message to Khue:
+
+“For the refresh date, use the latest finish among runs that still own rows, the same rule as Noah’s statute status. A succeeded run can be empty (e.g. --filed-after in the future), and it shouldn’t count as a refresh.”
+
+What I’d avoid
+Marking an empty run as failed. Nothing failed, and it would make a legitimate “no new opinions” run look like an error.
+Adding an empty status or not recording empty runs at all. Both change how corpus_runs works, and Noah’s statute ingest, Khue and the status pages all depend on it. A run log should record every run; the readers decide what counts.
+So the full resolution is
+Where	What	Who
+case_law/ingest.py	positive_int for --limit	you (T-19)
+/admin/case-law-status	last run = runs that still own rows	you (T-20, already planned)
+retrieval corpus_refreshed_at	the hit’s own run	you (T-24, already planned)
+“Corpus last refreshed on …”	same rule as Noah’s	Khue (US-03-D): tell them at standup
+
+If you want, I can also add a sentence to the positive_int comment saying the refresh-date rule is the real safeguard, so nobody later thinks positive_int covers every empty run. Any questions before you write positive_int?
+
+
+PROMPT 16]
+What's in the planning right now? For T20.
+
+T-20: the /admin/case-law-status page
+
+Goal (US-01-D acceptance criterion 4): after ingestion, an admin opens /admin/case-law-status and sees the document count, jurisdictions covered, last run time and five sample case titles.
+
+It copies Noah’s T-33 statute-status page, so the two admin pages match. It’s built in this order, one piece at a time:
+
+1. Response schema: app/schemas/case_law_status.py ← next
+
+The shape of the JSON the endpoint returns:
+
+Totals: opinion_count, chunk_count, last_run_at
+Per jurisdiction: jurisdiction, counts, and a list of courts
+Per court: court, court_name, counts, last_run_at. This replaces Noah’s per-source list, since your source is always “courtlistener”.
+samples: the 5 newest opinions (source_id, jurisdiction, title, citation, court_name, decision_date)
+Notices: disclaimer and case_treatment_notice (required because it shows case names)
+Reuse: Noah’s Timestamp type, so times print as …Z, or null.
+2. Service: app/services/case_law_status.py
+
+case_law_status(db) builds the response from three queries, like Noah’s service:
+
+jurisdiction_rows: per jurisdiction, distinct opinions (count(distinct external_id)) and chunks.
+court_rows: per jurisdiction and court, the counts plus max(corpus_runs.finished_at) over runs that still own rows. That’s the rule we agreed on, so empty runs never show as “last run”.
+sample_rows: chunk_index == 0 rows (one per opinion), newest decision_date first, limit 5.
+
+Every number is counted from the table when the page loads; records_added isn’t used.
+
+3. Router: app/routers/case_law_status.py
+GET /admin/case-law-status, on its own router file as Noah’s docstring asks.
+dependencies=[Depends(require_admin)] on the router: 401 if not signed in, 403 if not an admin.
+Registered in main.py, added at the end of the list.
+4. Frontend page: 01_frontend/src/app/admin/case-law-status/page.tsx
+
+Same structure as admin/statute-status/page.tsx:
+
+Signed out: a sign-in link.
+Signed in, it calls /auth/me for the role:
+not an admin: “This page is for Jurix administrators.”
+an admin: fetches /admin/case-law-status.
+Sections: Totals → one per jurisdiction with its courts → Sample cases (name, citation, court, date).
+Times in the reader’s time zone; counts formatted like 1,234; “No cases stored yet” when empty.
+T-21 tests that go with it
+Backend tests/test_case_law_status.py, modelled on Noah’s:
+an admin gets 200
+counts go up by exactly what a test adds (before and after, so it passes on any database)
+an empty run never becomes last_run_at
+samples are newest first, at most 5
+Z timestamps and both notices are present
+unknown fields are rejected
+
+The 401/403 guard checks are already covered by Noah’s sweep over every /admin route.
+
+Frontend 01_frontend/tests/case-law-status.test.tsx: an admin sees counts and samples, a non-admin sees the message, and the empty state renders.
+Open choices (my recommendation in bold)
+Field name: opinion_count vs document_count
+Breakdown: per court vs per source
+Timestamp: import Noah’s vs copy it
+Shared frontend helpers (formatCount, RunTime): copy into your page for now, and suggest a shared file to Noah later, so you don’t edit his page mid-sprint.
+
+PROMPT 17]
+
+rewrite my response schema its not working
+
+RESPONSE 17]
+
+Done: the response schema
+
+I wrote case_law_status.py in app/schemas/. It isn’t committed, per your rule.
+
+Checked:
+
+ruff: clean
+I built a sample response and printed the JSON. A time given as 21:25 Eastern came out as "last_run_at": "2026-10-04T01:25:01Z" (UTC with a Z), a missing time came out as null, and the date as "2025-05-30". The notices are filled in automatically.
+An unknown field is rejected (extra_forbidden), and so is a time with no time zone (timezone_aware). That’s the protection we get from reusing Noah’s Timestamp.
+Next: the service app/services/case_law_status.py
+
+This is where the numbers come from. The router will call one function, case_law_status(db), and it returns the schema above.
+
+Plan: two queries, not Noah’s three.
+
+def case_law_status(db) -> CaseLawStatusResponse:
+    courts = court_rows(db)        # query 1
+    samples = sample_rows(db)      # query 2
+    → group courts by jurisdiction, add up the totals, build the response
+
+def court_rows(db):
+    SELECT jurisdiction, court, court_name,
+           count(DISTINCT external_id) AS opinion_count,
+           count(*)                    AS chunk_count,
+           max(corpus_runs.finished_at) AS last_run_at
+    FROM law.case_law_chunks JOIN law.corpus_runs ON corpus_runs.id = corpus_run_id
+    GROUP BY jurisdiction, court, court_name
+    ORDER BY jurisdiction, court_name
+
+def sample_rows(db):
+    SELECT id, jurisdiction, title, citation, court_name, decision_date
+    FROM law.case_law_chunks
+    WHERE chunk_index = 0                       -- one row per opinion
+    ORDER BY decision_date DESC, id DESC
+    LIMIT 5
+
+Why two queries are enough: Noah needs a separate per-jurisdiction query because a statute section’s chunks can belong to different runs and sources, so his per-source counts don’t add up to the jurisdiction totals. Your opinions always sit in exactly one court, and save_opinion rewrites all of an opinion’s chunks under the same run and deletes leftovers. So adding up the court rows gives exactly the jurisdiction and overall totals, and the extra query would be redundant.
+
+How each requirement is met:
+
+Acceptance criterion 4 asks for	Comes from
+document count	sum of opinion_count over courts
+jurisdictions covered	the distinct jurisdiction values in court_rows
+last run time	the newest court last_run_at (None ignored)
+five sample case titles	sample_rows, SAMPLE_COUNT = 5
+
+Decisions and why:
+
+Use max(finished_at) over joined rows, not “latest succeeded run”. The join only sees runs that still own chunks, so an empty run can never be “last run”. That’s the rule we agreed on.
+Samples are the newest by decision_date, not newest stored. Noah picks the most recently stored sections because statutes have no single date. For case law, the newest decisions are what a person checking the page expects to see, and id DESC breaks ties so the order is stable.
+Count from the table every time. No cached counters and no records_added, so the page always matches what’s stored. The table is small, so these queries are fast.
+A null finished_at stays null. A run still in progress has rows but no finish time. max() skips nulls, so a court shows null only if all its runs are unfinished, the same behavior as Noah’s.
+
+Things to think about:
+
+An empty table returns no court rows, so totals of 0, last_run_at: null, and empty lists. The page shows “No cases stored yet”.
+count(DISTINCT external_id) assumes one opinion = one external_id. That holds because the id is CourtListener’s opinion id and is unique within a jurisdiction (your unique constraint).
+The tests (T-21) will assert that these sums equal direct SELECT count(...) queries, so the “two queries are enough” claim is checked, not just argued.
+
+PROMPT 18]
+verify and check my status.py code i just added
+
+RESPONSE 18]
+Now verifying: the full suite, a check that Noah’s guard sweep picks up the new path, and live requests as an admin and as a regular user.
+
+390 passed, up from 388: Noah’s sweep picked up the new path, which adds two cases. My grep missed the test names, so I’ll run that part again.
+
+The backend for T-20 is done. Before planning the page, I’ll look at Noah’s frontend test so the plan matches it.
+
+PROMPT 19]
+whats all the remaining tasks for week 2?
+
+RESPONSE 19]
+Week 2 (10/05–10/11) ends today. Here’s what’s left of it:
+
+US-01-D (branch feature/US-01-D-case-law-ingestion)
+Task	Status	What’s left
+T-19 idempotent ingestion	✅ done (uncommitted)	none
+T-20 /admin/case-law-status	🟡 backend done	the frontend page
+T-21 tests	🟡 partly done	backend tests/test_case_law_status.py; frontend tests/case-law-status.test.tsx
+
+The --limit tests and the rename dedupe test from T-21 are already in.
+
+Then: commit (when you say so), push, and open the US-01-D PR.
+
+US-04-D (branch feature/US-04-D-retrieval, nothing started)
+Task	What it is
+T-22 vector search	app/retrieval/scope.py, records.py, vector.py: vector_search(db, query, jurisdiction) over both chunk tables, filtered by jurisdiction, HNSW settings
+T-23 keyword search	app/retrieval/keyword.py: keyword_search(...) with OR-matching full-text search on the existing GIN indexes
+basic tests	tests/retrieval/test_vector.py, test_keyword.py
+
+Before starting, merge main (with your US-01-D work) into this branch, so retrieval sees "US-IN" case law.
+
+Not code, but due this week
+AI prompt log: add your Week 2 prompts to 04_ai prompts/Rachel.txt.
+Standup items:
+Shrey: fact-confirmation timing (blocks T-24)
+Noah: the issue-category tagging proposal and snapshot tables
+Khue: the “last refreshed” rule (only runs that still own rows) and the snapshot for ?retrieval_id=
+Realistically
+
+Since today is the last day of Week 2:
+
+Finishing US-01-D today is doable: one page and two test files.
+T-22 and T-23 are the big remaining pieces. They’ll probably run into Week 3 next to T-24 (fusion), which builds right on top of them. That’s worth mentioning at standup as a slip, especially since T-24 is blocked on Shrey anyway.
+
+PROMPT 20]
+where do i put the keys? i have them but dont know where to put them
+
+RESPONSE 20]
+I’ve laid out exactly where to add your Clerk keys: the JWT public key goes in Jurix/.env, and the publishable/secret keys go in a new 01_frontend/.env.local file. While you add those, I’ll retry writing the page file since my last attempt hit a tool error.
+
+PROMPT 21]
+build the frontend for t20 then run it so i can open on my browser
+
+RESPONSE 21]
+The page is written. While you add the keys, I’ll install the frontend dependencies and run the type and lint checks. This doesn’t need the keys.
+
+Dependencies installed, ESLint is clean, and the new page has no TypeScript errors—the one error in layout.tsx is pre-existing and resolves once the dev server runs. Now I’ll set up the run configuration for both servers so they’re ready to start once your keys are in.
+
+The backend doesn’t need Clerk keys to start, so I’ll start it now and check that it’s healthy.
+
+Something is already using port 8000, a python3.12 process. Jurix’s backend runs on Python 3.13, so I’ll check what it is before doing anything.
+
+Port 8000 is taken by your CS 490 private-llm-spatial-benchmark demo server, which has been running since yesterday at 4:45 PM. It isn’t Jurix, so I won’t touch it without asking.
+
+PROMPT 22]
+i tried creatimg an account but the screen got stuck when i clicked crete account
+
+RESPONSE 22]
+I’ll check the server logs and how the sign-up page works.
+
+Found it — Clerk’s logging an infinite redirect loop, meaning your publishable and secret keys likely belong to different Clerk apps. I’ll verify this by comparing the public key from your pk_ app against your CLERK_JWT_KEY, without exposing any secrets.
+
+Your pk_ key and CLERK_JWT_KEY both match the same Clerk app, so those check out. Now I’ll verify the sk_ secret key by querying Clerk’s API directly and reporting only whether it matches.
+
+A 403 can mean Clerk’s firewall blocked the request’s default user agent rather than rejected the key, so I’ll retry with a normal user agent before drawing a conclusion.
+
+All three keys match the same Clerk app (assured-grouper-7737), so a key mismatch isn’t the problem. Next I’ll read what the Create account button actually does.
+
+The backend log shows no /terms/accept or /auth/me requests, meaning the flow stalled on Clerk’s side before reaching Jurix—likely during account creation or the verification code email step. I’ll check what the page displays while waiting.
+
+The keys are fine, so the cause is in the sign-up flow. Here’s what I found in Khue’s sign-up page:
+
+The page only switches to the “Verify your email” code screen if Clerk reports that email verification is the only thing missing:
+signUp.status === "missing_requirements" &&
+signUp.unverifiedFields.includes("email_address") &&
+signUp.missingFields.length === 0
+If your Clerk app also requires something the form doesn’t ask for (a username, first/last name or phone number), missingFields isn’t empty. The page then stays on the sign-up form with no error, which looks exactly like “stuck”.
+Another possibility: Clerk’s bot protection (CAPTCHA) challenge didn’t load, so the button waits forever.
+
+Your keys belong to the Clerk app assured-grouper-7737. If that’s an app you created yourself rather than the team’s, its sign-up settings may differ from what Khue built the form for. That would explain why it works for Khue and not for you.
+
+Can you check three things?
+What does the button say while it’s stuck?
+“Creating account…” forever → most likely the CAPTCHA (an ad blocker, Brave shields or Safari privacy settings can block it).
+It goes back to “Create account” and nothing happens → most likely a missing required field.
+Did you get an email with a 6-digit code? If yes, the account was created and only the screen switch failed.
+The browser console: press ⌘⌥J (Chrome) or ⌘⌥C (Safari) on the sign-up page, click Create account again, and paste any red error lines here. Leave out anything that looks like a key.
+
+Also worth asking: is assured-grouper-7737 the team’s Clerk app (from Khue or Shrey) or a new one you made? If it’s yours, in the Clerk dashboard → User & Authentication, make sure email + password are the only required sign-up fields, with no username, name or phone.
+
+I can’t create an account myself, since that would make a real Clerk account, but once I know which case it is I can fix it.
+
+PROMPT 23]
+this is what its stuck on
+
+PROMPT 23]
+“Creating account…” that never finishes means the page is waiting on Clerk’s CAPTCHA (bot check). That check puts a “Verify you are human” box in an invisible spot at the very bottom of the page (<div id="clerk-captcha" />), and in some browsers it never loads. If you’re using the browser panel in this app, I can inspect it directly.
+
+The CAPTCHA slot is in place, but the Cloudflare CAPTCHA script never loaded (no script or frame for it). I’ll check the network requests to Clerk and Cloudflare next.
+
+The CAPTCHA is the problem, and it’s caused by the browser panel inside this app, not by Jurix or your keys.
+
+What I found on the page:
+
+Clerk added its Cloudflare CAPTCHA to the bottom of the page (cf-turnstile-response widget).
+Its answer is still empty, and the challenge frame never appeared, so the CAPTCHA never ran.
+Clerk waits for that answer before creating the account, so the button stays on “Creating account…” forever.
+The panel is an embedded browser (it identifies itself as Claude/… instead of plain Chrome), and Cloudflare’s CAPTCHA doesn’t complete in it.
+Fix: use your normal browser
+Open Chrome or Safari (not the panel) and go to http://localhost:3000/authentication/sign-up.
+Create the account. If a small “Verify you are human” box appears below the form, click it.
+Enter the 6-digit code Clerk emails you, and you should land on /research. If the page says “We couldn’t create an account with those details”, the account already exists, so use Sign in instead.
+Make yourself admin, from the Jurix folder, using the email you signed up with (from your screenshot):
+docker compose exec db psql -U jurix -d jurix -c "UPDATE app.users SET role = 'admin' WHERE email = 'rafikrachel@gmail.com'"
+
+Expect UPDATE 1.
+
+In the same browser, open http://localhost:3000/admin/case-law-status.
+
+Do every step in that one browser, because your sign-in only lives in the browser you signed in with. Both servers keep running and work with any browser on your Mac.
+
+If Chrome also hangs on “Creating account…”, try with ad blockers or privacy extensions turned off for localhost (they can block Cloudflare’s CAPTCHA too), and tell me what you see.
+
+
+PROMPT 24]
+make a boilerplate code for me to fill it in this chat for t21
+
+RESPONSE 24]
+# Tests for GET /admin/case-law-status: its counts, its last-run rule, its samples, and the
+# response format. (The 401/403 guard is already tested for every /admin route by
+# tests/test_statute_status.py, so it isn't repeated here.)
+#
+# Tests named test_db_* need the Docker database running and migrated. Each one runs inside a
+# transaction that gets rolled back, so the dev database is left as it was. They compare the
+# response before and after adding rows, so they pass on an empty database and a full one.
+# To run only the tests that don't need the database:
+#     uv run pytest tests/test_case_law_status.py -k "not test_db_"
+
+import uuid
+from collections.abc import Iterator
+from datetime import UTC, date, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from sqlalchemy import distinct, func, select
+from sqlalchemy.orm import Session
+
+from app.ai.embeddings import EMBEDDING_DIM
+from app.core.auth import get_current_user
+from app.core.db import engine, get_db
+from app.main import app
+from app.models import CaseLawChunk, CorpusRun, User
+from app.schemas.case_law_status import CaseLawStatusResponse
+from app.services import case_law_status as service
+from app.services.case_law_status import SAMPLE_COUNT
+
+PATH = "/admin/case-law-status"
+# Later than any real run or decision, so the rows these tests add are always the newest.
+FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
+FUTURE_WRITTEN = "2100-01-01T00:00:00Z"  # FUTURE in the contract's format
+FUTURE_DATE = date(2100, 1, 1)
+# Status never searches by vector, so any vector of the right length will do.
+# Never reuse these rows for search tests: cosine distance against a zero vector is NaN.
+NO_EMBEDDING = [0.0] * EMBEDDING_DIM
+
+
+# ---- Fixtures ----------------------------------------------------------------------------
+
+
+# A database session inside a transaction that's rolled back after the test.
+@pytest.fixture
+def session() -> Iterator[Session]:
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
+            yield session
+        transaction.rollback()
+
+
+# A client signed in as an admin, whose requests read through `session`.
+@pytest.fixture
+def admin_client(session: Session) -> Iterator[TestClient]:
+    app.dependency_overrides[get_db] = lambda: session
+    app.dependency_overrides[get_current_user] = lambda: User(
+        clerk_user_id="test-case-law-admin", email="case-law-admin@example.com", role="admin"
+    )
+    try:
+        with TestClient(app) as client:
+            yield client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+# ---- Helpers -----------------------------------------------------------------------------
+
+
+# Stores a succeeded case-law run and returns it.
+# Input: session, finished_at (when the run ended)
+# Output: the CorpusRun row (flushed, so it has an id)
+def add_run(session: Session, finished_at: datetime = FUTURE) -> CorpusRun:
+    # TODO: build a CorpusRun(corpus_type="case_law", source_name=..., status="succeeded",
+    #       records_added=0, finished_at=finished_at)
+    # TODO: session.add(run), session.flush(), return run
+    ...
+
+
+# Stores one made-up opinion as `chunks` rows written by `run`.
+# Input: session, run, chunks (how many rows), court / court_name, decision_date
+# Output: the opinion's external_id (unique, so tests never collide with real rows)
+def add_opinion(
+    session: Session,
+    run: CorpusRun,
+    chunks: int = 1,
+    court: str = "ind",
+    court_name: str = "Indiana Supreme Court",
+    decision_date: date = FUTURE_DATE,
+) -> str:
+    external_id = f"test-{uuid.uuid4()}"
+    # TODO: for chunk_index in range(chunks), session.add(CaseLawChunk(...)) with:
+    #       jurisdiction="US-IN", external_id, citation, title, chunk_index, text,
+    #       embedding=NO_EMBEDDING, source_url, corpus_run_id=run.id, court, court_name,
+    #       decision_date
+    # TODO: session.flush(), return external_id
+    ...
+
+
+# The response for an admin, as a dict.
+def get_status(client: TestClient) -> dict:
+    response = client.get(PATH)
+    assert response.status_code == 200
+    return response.json()
+
+
+# The entry for one court in a response, or None if that court has no rows.
+def court_entry(status: dict, court: str) -> dict | None:
+    # TODO: look through status["jurisdictions"][*]["courts"] for court["court"] == court
+    ...
+
+
+# ---- Endpoint ----------------------------------------------------------------------------
+
+
+def test_admin_gets_the_status_with_both_notices(admin_client):
+    # TODO: body = get_status(admin_client)
+    # TODO: assert both notices are present (disclaimer + case_treatment_notice)
+    ...
+
+
+# ---- Counts ------------------------------------------------------------------------------
+
+
+def test_db_counts_go_up_by_exactly_what_is_stored(admin_client, session):
+    # TODO: before = get_status(admin_client)
+    # TODO: add_opinion(session, add_run(session), chunks=3)
+    # TODO: after = get_status(admin_client)
+    # TODO: assert opinion_count went up by 1 and chunk_count by 3,
+    #       at the top level AND for court "ind" (careful: court_entry can be None before)
+    ...
+
+
+def test_db_totals_match_a_direct_count_of_the_table(admin_client, session):
+    add_opinion(session, add_run(session), chunks=2)
+    # TODO: opinions = session.scalar(select(func.count(distinct(CaseLawChunk.external_id))))
+    # TODO: chunks = session.scalar(select(func.count()).select_from(CaseLawChunk))
+    # TODO: assert the response's opinion_count and chunk_count equal them
+    ...
+
+
+# ---- Last run ----------------------------------------------------------------------------
+
+
+def test_db_a_run_that_saved_nothing_is_never_the_last_run(admin_client, session):
+    # TODO: before = get_status(admin_client)["last_run_at"]
+    # TODO: add_run(session)  # finished in 2100, but owns no rows
+    # TODO: assert last_run_at is unchanged
+    ...
+
+
+def test_db_last_run_is_the_latest_run_that_still_owns_rows(admin_client, session):
+    # TODO: add_opinion(session, add_run(session))
+    # TODO: assert last_run_at == FUTURE_WRITTEN (this also checks the Z format)
+    #       and court_entry(..., "ind")["last_run_at"] == FUTURE_WRITTEN
+    ...
+
+
+# ---- Samples -----------------------------------------------------------------------------
+
+
+def test_db_samples_are_the_newest_opinions_first_and_at_most_five(admin_client, session):
+    # TODO: external_id = add_opinion(session, add_run(session))  # decided in 2100
+    # TODO: samples = get_status(admin_client)["samples"]
+    # TODO: assert len(samples) <= SAMPLE_COUNT
+    # TODO: assert samples[0]["decision_date"] == "2100-01-01"
+    # TODO: assert samples[0]["source_id"] == str(<id of that opinion's chunk 0>)
+    #       (look it up with a select on CaseLawChunk.id where external_id == ... and chunk_index == 0)
+    ...
+
+
+# ---- No database -------------------------------------------------------------------------
+
+
+def test_empty_corpus_gives_zeros_and_empty_lists(monkeypatch):
+    # TODO: monkeypatch.setattr(service, "court_rows", lambda db: [])
+    # TODO: monkeypatch.setattr(service, "sample_rows", lambda db: [])
+    # TODO: status = service.case_law_status(db=None)
+    # TODO: assert 0 opinions, 0 chunks, last_run_at None, no jurisdictions, no samples
+    ...
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"unexpected": 1},  # unknown field
+        {"last_run_at": datetime(2026, 1, 1)},  # no time zone
+    ],
+)
+def test_schema_rejects_bad_responses(change):
+    valid = {
+        "opinion_count": 0,
+        "chunk_count": 0,
+        "last_run_at": None,
+        "jurisdictions": [],
+        "samples": [],
+    }
+    # TODO: with pytest.raises(ValidationError): CaseLawStatusResponse(**{**valid, **change})
+    ...
+
+PROMPT 25]
+is us 1 d done and all acceptance criteria met
+
+RESPONSE 25]
+I’ll check each acceptance criterion against the code and your database, not just from memory. Criterion 5 (a direct test query) hasn’t been checked by anything yet, so I’ll test it now.
+
+Almost. The code meets all six criteria, but two need more before you show it as done: criterion 5 has no automated test, and criterion 4’s “five sample case titles” needs at least five opinions in the database.
+
+#	Acceptance criterion	Status	Evidence
+1	Ingestion stores real opinions with jurisdiction, court, date, case name, citation, source URL	✅	test_db_each_chunk_is_saved_as_one_row_with_its_metadata. Your database has 2 real Indiana Supreme Court opinions.
+2	A malformed document is logged and skipped, and the run continues	✅	test_malformed_cases_are_skipped_and_counted, test_a_bad_case_does_not_stop_the_run, test_opinion_the_chunker_rejects_is_skipped_as_malformed
+3	Ingesting the same opinions twice leaves no duplicates	✅	…saving_the_same_opinions_twice_updates_rows_in_place, the in-run duplicate test, and the new rename dedupe test
+4	/admin/case-law-status shows document count, jurisdictions, last run time and five sample titles	⚠️	The page works, as you saw in your browser, and shows up to 5 samples. Your database only has 2 opinions, so it shows 2.
+5	A test query run directly against case_law_chunks returns relevant opinions with correct citations	⚠️	Works when run by hand (results below), but no automated test checks it.
+6	A finished run records run time, corpus type and number of documents in corpus_runs	✅	test_db_run_is_recorded_as_succeeded_with_the_opinions_saved
+
+What I just ran for criterion 5:
+
+“state highway department lawsuit against a county circuit court” → State ex rel. Indiana Department of Transportation v. Harrison Circuit Court, No. 26S-OR-265 (0.69 similarity)
+“criminal defendant appeal of conviction” → State v. Gomez, No. 25S-CR-14 (0.67)
+
+Each query returns the right opinion, with the right citation, as its top hits.
+
+To close the gaps
+Criterion 4: ingest more opinions. Run uv run python -m app.ingestion.case_law.ingest --limit 10 from 02_backend. That’s up to 10 cases from each court, about 5 minutes because of CourtListener’s rate limit, and it also gives the Court of Appeals rows; right now you only have Supreme Court opinions. The page will then show 5 sample titles and both courts. It’s worth doing before the sprint demo anyway.
+Criterion 5: add an automated test. A small test_db_a_query_returns_the_relevant_opinion_with_its_citation in test_case_law_ingest.py:
+Ingest the two fixture opinions (real embeddings).
+Search with embed_query("…") ordered by cosine distance, limited to those two opinions.
+Assert the right opinion comes first with its exact citation.
+
+T-22’s vector search will test this more fully later, but a test here keeps US-01-D’s criteria covered by US-01-D’s own tests.
+
+Not done in the process sense
+Nothing is committed or pushed yet. You said to wait until the story was done; it now is, apart from the two items above.
+No PR has been opened or reviewed, and the team’s PRs (#4–#11) all went through review before merging.
+
+Want me to add the criterion 5 test and start the --limit 10 ingest in the background? Then you can commit and open the PR.
+
+PROMPT 26]
+do these 
+Criterion 4: ingest more opinions. Run uv run python -m app.ingestion.case_law.ingest --limit 10 from 02_backend. That’s up to 10 cases from each court, about 5 minutes because of CourtListener’s rate limit, and it also gives the Court of Appeals rows; right now you only have Supreme Court opinions. The page will then show 5 sample titles and both courts. It’s worth doing before the sprint demo anyway.
+
+Criterion 5: add an automated test. A small test_db_a_query_returns_the_relevant_opinion_with_its_citation in test_case_law_ingest.py:
+Ingest the two fixture opinions (real embeddings).
+Search with embed_query("…") ordered by cosine distance, limited to those two opinions.
+Assert the right opinion comes first with its exact citation.
+
+RESPONSE 26]
+I’ll start the ingest in the background first since it takes a few minutes, then write the test while it runs.
+
+Next, the criterion 5 test. It sits with the other database tests in your ingest test file and uses real embeddings, the same way retrieval will.
+
+Both cases pass. A test that passes by luck is worthless, so I’ll check how far apart the right and wrong opinions score for each query.
+
+The test is solid: each query scores about 0.2 higher on the right opinion than the wrong one (0.725 vs 0.498, and 0.661 vs 0.464). A small change in the model wouldn’t flip the result.
+
+The ingest is running (corpus run 330). It’s saved 3 opinions so far, at about 12 seconds per new opinion because of CourtListener’s rate limit, so expect a few more minutes. The first two came from your cache, which is why they were instant. I’ll run the full suite once it finishes, since the status tests mustn’t run while an ingest is writing, and then check the page data.
+
+Both are done, and every US-01-D acceptance criterion is now met and checked.
+
+Criterion 5: added the automated test. test_db_a_query_returns_the_relevant_opinion_with_its_citation is in test_case_law_ingest.py, with two cases:
+
+Query	Top result	Right opinion scores	Wrong opinion scores
+“sentence for methamphetamine dealing reduced on appeal”	Livingston v. State, 113 N.E.3d 611	0.725	0.498
+“insurance broker failed to procure event cancellation coverage”	Aegean v. Taggart, No. 24A-PL-2270 (Ind. Ct. App. …)	0.661	0.464
+
+The test uses real embeddings and only looks at the two fixture opinions, so its result doesn’t depend on what else is in the database.
+
+Criterion 4: ingested more opinions. Corpus run 330 succeeded: 20 opinions saved, 0 skipped, in 239 s. Your page now has:
+
+20 opinions, 343 chunks, US-IN only
+Both courts: Indiana Court of Appeals (10) and Indiana Supreme Court (10)
+5 sample cases, newest first (Oct 8 and Oct 2, 2026)
+
+Reload http://localhost:3000/admin/case-law-status in your browser to see it.
+
+That run also checked idempotency on real data: the 2 opinions you already had were re-saved, and the table holds 20 opinions, not 22.
+
+Full backend suite: 401 passed (the 2 new cases included), run after the ingest finished.
+
+US-01-D acceptance criteria
+#	Criterion	Status
+1	Real opinions stored with all metadata	✅ 20 real opinions
+2	Malformed documents logged and skipped, run continues	✅ tested
+3	No duplicates on re-ingest	✅ tested, and seen live (20, not 22)
+4	Status page: count, jurisdictions, last run, 5 sample titles	✅ shows 5 now
+5	Direct query returns relevant opinions with correct citations	✅ now an automated test
+6	corpus_runs records time, corpus type, document count	✅ tested; run 330 recorded 20
+
+What’s left to finish the story is process: everything is still uncommitted. Tell me when to commit and push. I can also open the PR into main for the team to review, like PRs #4–#11. And the repeated sample line on the page is still unfixed if you want it in this PR.

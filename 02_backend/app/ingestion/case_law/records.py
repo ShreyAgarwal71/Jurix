@@ -12,7 +12,8 @@ DUPLICATE = "duplicate"
 
 
 # A court we pull opinions from.
-# Input: id, name, jurisdiction (same codes as statute_chunks: "IN" Indiana, "US" federal)
+# Input: id, name, jurisdiction (the API contract's codes, same as statute_chunks:
+#        "US-IN" Indiana, "US-FED" federal)
 # Output: a Court, attached to every Opinion from that court
 # Used in: COURTS below, courtlistener.py
 @dataclass(frozen=True)
@@ -24,8 +25,8 @@ class Court:
 
 # The courts we ingest by default, looked up by CourtListener id.
 COURTS = {
-    "ind": Court("ind", "Indiana Supreme Court", "IN"),
-    "indctapp": Court("indctapp", "Indiana Court of Appeals", "IN"),
+    "ind": Court("ind", "Indiana Supreme Court", "US-IN"),
+    "indctapp": Court("indctapp", "Indiana Court of Appeals", "US-IN"),
 }
 
 
