@@ -28,7 +28,8 @@ If you already run Postgres on port 5432, copy `.env.example` to `.env` and chan
   routers/       one file per feature area
   services/      business logic
   ingestion/     case_law/ and statutes/ ingestion scripts
-  ai/            AiClient interface (the only place that talks to the model provider)
+  ai/            AiClient interface (the only place that talks to the model provider),
+                 purdue_genai.py (its Purdue GenAI implementation),
                  and embeddings.py (the shared embedding model, dimension, and chunk limit)
 ```
 
@@ -44,6 +45,16 @@ uv run alembic upgrade head                        # apply migrations
 ```
 
 If Alembic reports "multiple heads" after you pull, two people added migrations in parallel. Run `uv run alembic merge heads -m "merge"` and commit the result; do not edit someone else's migration.
+
+## The model (Purdue GenAI)
+
+Answer generation and fact extraction call Purdue GenAI through `app/ai/purdue_genai.py`. Each teammate needs a personal key: in [GenAI Studio](https://genai.rcac.purdue.edu) open your avatar, then Settings > Account > API keys. Put it into the `.env` at the repository root as `GENAI_API_KEY` (copy `.env.example` to `.env` if you have none), and set `GENAI_MODEL` to the model `.env.example` names, so that everyone's answers come from the same model. Never commit the key, and never paste it into a chat or into `04_ai prompts`.
+
+```bash
+uv run python -m app.ai.purdue_genai "Say hello in one sentence."   # from 02_backend; proves the key and model work
+```
+
+The service allows 20 requests a minute per user, so keep test loops small.
 
 ## Ingest statutes
 
@@ -61,7 +72,7 @@ Then a sample run, which embeds the chunks and writes them (the database must be
 uv run python -m app.ingestion.statutes.ingest --source uscode --titles 1 4
 ```
 
-`--titles` is the sample mode: use it if you don't want the whole corpus. The full runs take about an hour for the U.S. Code and about 25 minutes for Indiana:
+`--titles` is the sample mode: give it title numbers separated by spaces if you don't want the whole corpus. The full runs take about an hour for the U.S. Code and about 50 minutes for Indiana:
 
 ```bash
 uv run python -m app.ingestion.statutes.ingest --source uscode
@@ -75,9 +86,29 @@ Both are safe to re-run: rows that already exist are updated in place, never dup
 - `--as-of YYYY-MM-DD` picks which dated versions of Indiana sections count as current law (default: today's date in Indiana).
 - `effective_date` is NULL when the source states no date. Never read a NULL as "in force today".
 
+### Load the statute corpus from a snapshot
+
+Instead of running the full ingestion (about two hours of embedding), you can load a snapshot of the finished corpus. Ask Noah for `jurix-statutes-2026-10-04.sql.gz` (416 MB; too large for git). It holds the full U.S. Code (release point 119-102not101) and the 2026 Indiana Code as ingested on 2026-10-02.
+
+Start the database and apply the migrations first (`docker compose up -d`, then `uv run alembic upgrade head` in `02_backend`). Then, from the repo root:
+
+```bash
+docker compose cp path/to/jurix-statutes-2026-10-04.sql.gz db:/tmp/statutes.sql.gz
+docker compose exec db sh -c "gunzip -c /tmp/statutes.sql.gz | psql -U jurix -d jurix -v ON_ERROR_STOP=1 -q"
+```
+
+The second command takes a minute or two and ends by printing the row counts: 102,396 chunks for `US-FED` and 85,432 for `US-IN`. Run it once; afterwards you can delete the copy with `docker compose exec db rm /tmp/statutes.sql.gz`.
+
+- It only adds or updates rows in `law.statute_chunks` and `law.corpus_runs`. Nothing is deleted and no other table is touched.
+- Chunk ids and run ids are assigned by your own database, so they cannot collide with rows you already have, such as case-law chunks.
+- It runs in one transaction: if it fails, nothing changes.
+- The snapshot was made at migration `statute_jurisdiction_codes`. It also loads at later migrations that leave the columns of `law.statute_chunks` and `law.corpus_runs` unchanged (checked at `statute_chunks_text_search`). After a change to those columns, ask for a new snapshot.
+
 ## Onboarding and frontend
 
 The landing page is `/`, current research terms are `/terms`, and intake is `/research`.
 See [Onboarding setup and verification](03_documents/06%20Onboarding%20Setup%20and%20Verification.md)
 for Clerk configuration, environment variables, tests, and the manual walkthrough.
 Use Node 22.12 or newer for the frontend and test tools.
+
+Administrators can open `/admin/statute-status` to see what the statute corpus holds: the section and chunk counts of each jurisdiction and source (the U.S. Code release point, the Indiana Code edition), when the last run that wrote chunks finished, and five sample sections. The API behind it is `GET /admin/statute-status`, which answers 403 to anyone whose `role` is not `admin`. Until the app has a way to grant the role, set it on your own local Docker database (never a shared one), from the repo root, after your first sign-in and terms acceptance: `docker compose exec db psql -U jurix -d jurix -c "UPDATE app.users SET role = 'admin' WHERE email = 'you@example.com'"`. Expect `UPDATE 1`; `UPDATE 0` means the row does not exist yet (accept the terms first) or the address is spelled differently. It takes effect on the next request, and `role = 'user'` undoes it.

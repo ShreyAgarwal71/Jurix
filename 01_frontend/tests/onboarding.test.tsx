@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ResearchPage from "../src/app/research/page";
 import TermsPage from "../src/app/terms/page";
@@ -11,19 +17,34 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   password: vi.fn(async () => ({ error: null })),
-  sendEmailCode: vi.fn(),
+  sendEmailCode: vi.fn(async () => ({ error: null })),
   signedIn: true,
 }));
 
 vi.mock("@clerk/nextjs", () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: mocks.signedIn, getToken: mocks.getToken }),
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: mocks.signedIn,
+    getToken: mocks.getToken,
+  }),
   useSignUp: () => ({
-    signUp: { status: null, password: mocks.password, verifications: { sendEmailCode: mocks.sendEmailCode } },
-    errors: { fields: {} }, fetchStatus: "idle",
+    signUp: {
+      status: null,
+      password: mocks.password,
+      verifications: { sendEmailCode: mocks.sendEmailCode },
+    },
+    errors: { fields: {} },
+    fetchStatus: "idle",
   }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
-vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
+}));
+vi.mock("next/link", () => ({
+  default: ({ children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props}>{children}</a>
+  ),
+}));
 vi.mock("../src/lib/api", () => ({ apiRequest: mocks.apiRequest }));
 
 afterEach(cleanup);
@@ -31,9 +52,17 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.signedIn = true;
   mocks.apiRequest.mockImplementation(async (path: string) => {
-    if (path === "/terms/current") return { version: "2026-10-04", content: "Research terms example." };
-    if (path === "/terms/status") return { accepted: true, version: "2026-10-04" };
-    if (path === "/intake") return { query_id: "query-test", jurisdiction: "US-IN", issue_category: "housing", description: "My landlord kept my deposit after I moved out." };
+    if (path === "/terms/current")
+      return { version: "2026-10-04", content: "Research terms example." };
+    if (path === "/terms/status")
+      return { accepted: true, version: "2026-10-04" };
+    if (path === "/intake")
+      return {
+        query_id: "query-test",
+        jurisdiction: "US-IN",
+        issue_category: "housing",
+        description: "My landlord kept my deposit after I moved out.",
+      };
     return { accepted: true };
   });
 });
@@ -41,21 +70,33 @@ beforeEach(() => {
 async function openResearch() {
   render(<ResearchPage />);
   await screen.findByLabelText("Jurisdiction");
-  return screen.getByRole("button", { name: "Save research request" }) as HTMLButtonElement;
+  return screen.getByRole("button", {
+    name: "Save research request",
+  }) as HTMLButtonElement;
 }
 function fillScope() {
-  fireEvent.change(screen.getByLabelText("Jurisdiction"), { target: { value: "US-IN" } });
-  fireEvent.change(screen.getByLabelText("Issue category"), { target: { value: "housing" } });
+  fireEvent.change(screen.getByLabelText("Jurisdiction"), {
+    target: { value: "US-IN" },
+  });
+  fireEvent.change(screen.getByLabelText("Issue category"), {
+    target: { value: "housing" },
+  });
 }
 
 describe("intake form", () => {
   it("requires both scope fields even with a valid description", async () => {
     const button = await openResearch();
-    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: "My landlord kept my deposit after I moved out." } });
+    fireEvent.change(screen.getByLabelText("Describe your situation"), {
+      target: { value: "My landlord kept my deposit after I moved out." },
+    });
     expect(button.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Jurisdiction"), { target: { value: "US-IN" } });
+    fireEvent.change(screen.getByLabelText("Jurisdiction"), {
+      target: { value: "US-IN" },
+    });
     expect(button.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Issue category"), { target: { value: "housing" } });
+    fireEvent.change(screen.getByLabelText("Issue category"), {
+      target: { value: "housing" },
+    });
     expect(button.disabled).toBe(false);
   });
 
@@ -63,7 +104,13 @@ describe("intake form", () => {
     const button = await openResearch();
     fillScope();
     const input = screen.getByLabelText("Describe your situation");
-    for (const [value, disabled] of [["a".repeat(19), true], ["  " + "a".repeat(20) + "  ", false], ["a".repeat(2000), false], ["a".repeat(2001), true], [" ".repeat(20), true]] as const) {
+    for (const [value, disabled] of [
+      ["a".repeat(19), true],
+      ["  " + "a".repeat(20) + "  ", false],
+      ["a".repeat(2000), false],
+      ["a".repeat(2001), true],
+      [" ".repeat(20), true],
+    ] as const) {
       fireEvent.change(input, { target: { value } });
       expect(button.disabled).toBe(disabled);
     }
@@ -72,7 +119,9 @@ describe("intake form", () => {
   it("counts Unicode characters consistently with the backend", async () => {
     const button = await openResearch();
     fillScope();
-    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: "🙂".repeat(19) } });
+    fireEvent.change(screen.getByLabelText("Describe your situation"), {
+      target: { value: "🙂".repeat(19) },
+    });
     expect(button.disabled).toBe(true);
   });
 
@@ -80,11 +129,18 @@ describe("intake form", () => {
     const button = await openResearch();
     fillScope();
     const description = "My landlord kept my deposit after I moved out.";
-    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: description } });
+    fireEvent.change(screen.getByLabelText("Describe your situation"), {
+      target: { value: description },
+    });
     fireEvent.click(button);
     await screen.findByText("Research request saved");
     expect(mocks.apiRequest).toHaveBeenCalledWith("/intake", "test-token", {
-      method: "POST", body: JSON.stringify({ jurisdiction: "US-IN", issue_category: "housing", description }),
+      method: "POST",
+      body: JSON.stringify({
+        jurisdiction: "US-IN",
+        issue_category: "housing",
+        description,
+      }),
     });
   });
 
@@ -100,32 +156,53 @@ describe("terms and signup", () => {
   it("keeps signup disabled until consent and passes consent to Clerk", async () => {
     mocks.signedIn = false;
     render(<SignUpPage />);
-    const button = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+    const button = screen.getByRole("button", {
+      name: "Create account",
+    }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Enter email address"), { target: { value: "test@example.com" } });
-    fireEvent.change(screen.getByLabelText("Enter password"), { target: { value: "some-password" } });
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "test@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "some-password" },
+    });
     fireEvent.click(screen.getByRole("checkbox"));
     expect(button.disabled).toBe(false);
     fireEvent.submit(button.closest("form")!);
-    await waitFor(() => expect(mocks.password).toHaveBeenCalledWith({
-      emailAddress: "test@example.com", password: "some-password", legalAccepted: true,
-    }));
+    await waitFor(() =>
+      expect(mocks.password).toHaveBeenCalledWith({
+        emailAddress: "test@example.com",
+        password: "some-password",
+        legalAccepted: true,
+      }),
+    );
   });
 
   it("requires explicit acceptance and posts the displayed version", async () => {
     mocks.apiRequest.mockImplementation(async (path: string) => {
-      if (path === "/terms/current") return { version: "next-version", content: "Updated research terms." };
-      if (path === "/terms/status") return { accepted: false, version: "next-version" };
+      if (path === "/terms/current")
+        return { version: "next-version", content: "Updated research terms." };
+      if (path === "/terms/status")
+        return { accepted: false, version: "next-version" };
       return { accepted: true };
     });
     render(<TermsPage />);
-    const button = await screen.findByRole("button", { name: "Accept and continue" }) as HTMLButtonElement;
+    const button = (await screen.findByRole("button", {
+      name: "Accept and continue",
+    })) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(button);
-    await waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledWith("/terms/accept", "test-token", {
-      method: "POST", body: JSON.stringify({ version: "next-version", accepted: true }),
-    }));
+    await waitFor(() =>
+      expect(mocks.apiRequest).toHaveBeenCalledWith(
+        "/terms/accept",
+        "test-token",
+        {
+          method: "POST",
+          body: JSON.stringify({ version: "next-version", accepted: true }),
+        },
+      ),
+    );
     expect(mocks.push).toHaveBeenCalledWith("/research");
   });
 
@@ -137,6 +214,8 @@ describe("terms and signup", () => {
 
   it("renders the reusable disclaimer", () => {
     render(<DisclaimerBanner />);
-    expect(screen.getByLabelText("Research disclaimer").textContent).toContain("Research, not legal advice.");
+    expect(screen.getByLabelText("Research disclaimer").textContent).toContain(
+      "Research, not legal advice.",
+    );
   });
 });

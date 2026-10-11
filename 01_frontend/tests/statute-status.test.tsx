@@ -1,0 +1,155 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import StatuteStatusPage from "../src/app/admin/statute-status/page";
+
+const mocks = vi.hoisted(() => ({
+  getToken: vi.fn(async () => "test-token"),
+  apiRequest: vi.fn(),
+  signedIn: true,
+}));
+
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ isLoaded: true, isSignedIn: mocks.signedIn, getToken: mocks.getToken }),
+}));
+vi.mock("next/link", () => ({
+  default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
+}));
+vi.mock("../src/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+
+// What GET /admin/statute-status answered on the full statute corpus, cut to two samples.
+const STATUS = {
+  section_count: 126863,
+  chunk_count: 187828,
+  last_run_at: "2026-10-03T03:25:01Z",
+  jurisdictions: [
+    {
+      jurisdiction: "US-FED",
+      section_count: 50982,
+      chunk_count: 102396,
+      sources: [
+        {
+          source_name: "uscode.house.gov 119-102not101",
+          chunk_count: 99205,
+          last_run_at: "2026-10-03T03:25:01Z",
+        },
+        {
+          source_name: "uscode.house.gov 119-36",
+          chunk_count: 1217,
+          last_run_at: "2026-10-03T02:50:17Z",
+        },
+        {
+          source_name: "uscode.house.gov 119-59",
+          chunk_count: 1974,
+          last_run_at: "2026-10-03T02:51:29Z",
+        },
+      ],
+    },
+    {
+      jurisdiction: "US-IN",
+      section_count: 75881,
+      chunk_count: 85432,
+      sources: [
+        {
+          source_name: "iga.in.gov 2026",
+          chunk_count: 85432,
+          last_run_at: "2026-10-03T01:51:00Z",
+        },
+      ],
+    },
+  ],
+  samples: [
+    {
+      source_id: "190039",
+      jurisdiction: "US-FED",
+      citation: "50 U.S.C. § 4852",
+      title: "Assistant Secretaries of Commerce",
+    },
+    {
+      source_id: "190038",
+      jurisdiction: "US-FED",
+      citation: "50 U.S.C. § 4851",
+      title: "Under Secretary of Commerce for Industry and Security",
+    },
+  ],
+  disclaimer: "Research, not legal advice.",
+};
+
+// What GET /auth/me answers for an administrator (test data, not a real account).
+const ADMIN = {
+  id: 1,
+  clerk_user_id: "user_test_admin",
+  email: "admin@example.com",
+  role: "admin",
+};
+
+afterEach(cleanup);
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.signedIn = true;
+  mocks.apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/auth/me") return ADMIN;
+    if (path === "/admin/statute-status") return STATUS;
+    throw new Error(`Unexpected request: ${path}`);
+  });
+});
+
+describe("statute status page", () => {
+  it("shows an admin the counts, the jurisdictions, the last run and the samples", async () => {
+    render(<StatuteStatusPage />);
+    await screen.findByRole("heading", { name: "Totals" });
+    // getByText throws, and so fails the test, when no element on the page has the text.
+    screen.getByText("126,863");
+    screen.getByText("187,828");
+    screen.getByText("US-FED, US-IN");
+    // The totals and the newest federal source both show the last run, 03:25:01 UTC.
+    const lastRuns = document.querySelectorAll('time[datetime="2026-10-03T03:25:01Z"]');
+    expect(lastRuns.length).toBe(2);
+    screen.getByText(/uscode\.house\.gov 119-102not101: 99,205 chunks/);
+    screen.getByText(/iga\.in\.gov 2026: 85,432 chunks/);
+    screen.getByText(/50 U\.S\.C\. § 4852/);
+    expect(mocks.apiRequest).toHaveBeenCalledWith("/auth/me", "test-token");
+    expect(mocks.apiRequest).toHaveBeenCalledWith("/admin/statute-status", "test-token");
+  });
+
+  it("tells a signed-in user without the admin role, and never asks for the status", async () => {
+    // Any other request would get the report, so a second call would show up below.
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return { ...ADMIN, role: "user" };
+      return STATUS;
+    });
+    render(<StatuteStatusPage />);
+    await screen.findByText("This page is for Jurix administrators.");
+    expect(mocks.apiRequest).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("heading", { name: "Totals" })).toBeNull();
+  });
+
+  it("asks a signed-out visitor to sign in and calls nothing", () => {
+    mocks.signedIn = false;
+    render(<StatuteStatusPage />);
+    const link = screen.getByRole("link", { name: "Sign in" });
+    expect(link.getAttribute("href")).toBe("/authentication/sign-in");
+    expect(mocks.apiRequest).not.toHaveBeenCalled();
+  });
+
+  it("shows the API's message when the account check fails", async () => {
+    const message = "Accept the current research terms to continue.";
+    mocks.apiRequest.mockRejectedValue(new Error(message));
+    render(<StatuteStatusPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(message);
+    expect(screen.queryByRole("heading", { name: "Totals" })).toBeNull();
+  });
+
+  it("shows the API's message when the status request fails", async () => {
+    const message = "The request could not be completed.";
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return ADMIN;
+      throw new Error(message);
+    });
+    render(<StatuteStatusPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(message);
+    expect(screen.queryByText("Loading the statute status…")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Totals" })).toBeNull();
+  });
+});

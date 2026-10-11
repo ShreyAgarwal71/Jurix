@@ -20,6 +20,7 @@ What a reader must know:
 import argparse
 import itertools
 import logging
+import sys
 import time
 from collections import Counter
 from collections.abc import Iterable, Iterator
@@ -34,7 +35,7 @@ from sqlalchemy.orm import Session
 from app.ai.embeddings import MAX_CHUNK_TOKENS, count_tokens, embed_passages
 from app.core.db import SessionLocal
 from app.ingestion.statutes.chunker import chunk_section, embedding_text
-from app.ingestion.statutes.indiana import download_code, parse_code_zip
+from app.ingestion.statutes.indiana import code_titles, download_code, parse_code_zip
 from app.ingestion.statutes.records import DUPLICATE, MALFORMED, StatuteChunk, StatuteSection
 from app.ingestion.statutes.uscode import (
     USCODE_BASE_URL,
@@ -94,12 +95,17 @@ class Stats:
 def main(argv: list[str] | None = None) -> None:
     """Parse the command line, then dry-run or ingest the chosen source and print a summary."""
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
     skipped: Counter[str] = Counter()
-    if args.source == USCODE:
-        source_name, sections = uscode_source(args, skipped)
-    else:
-        source_name, sections = indiana_source(args, skipped)
+    try:
+        if args.source == USCODE:
+            source_name, sections = uscode_source(args, skipped)
+        else:
+            source_name, sections = indiana_source(args, skipped)
+    except UnknownTitleError as error:
+        # Reported like any other bad argument: the usage line, the message, exit status 2.
+        parser.error(str(error))
     section_chunks = chunk_sections(limited(sections, args.limit), skipped)
     if args.dry_run:
         print_dry_run_summary(dry_run(section_chunks, skipped), skipped)
@@ -120,9 +126,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--titles",
         nargs="+",
         metavar="T",
-        help="only these titles, e.g. 1 4 (uscode) or 32 7.1 (indiana); default: all",
+        help="only these titles, separated by spaces, e.g. 1 4 (uscode) or 32 7.1 (indiana); "
+        "default: all",
     )
-    parser.add_argument("--limit", type=int, metavar="N", help="stop after N sections")
+    parser.add_argument("--limit", type=positive_int, metavar="N", help="stop after N sections")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -137,6 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--release-point",
+        type=release_point_argument,
         metavar="NAME",
         help="uscode: e.g. 119-102not101 (default: the one the download page links to)",
     )
@@ -154,18 +162,65 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def positive_int(text: str) -> int:
+    """A --limit value: a whole number from 1 to sys.maxsize; anything else is a usage error.
+
+    0 is refused because it would record a succeeded run that stored nothing. sys.maxsize is
+    the largest stop that itertools.islice accepts, so a larger number is refused too.
+    """
+    number = int(text)  # argparse turns a ValueError here into "invalid positive_int value"
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, not {number}")
+    if number > sys.maxsize:
+        raise argparse.ArgumentTypeError(f"must be at most {sys.maxsize}, not {number}")
+    return number
+
+
+def release_point_argument(text: str) -> ReleasePoint:
+    """A --release-point value, parsed; a name of the wrong form is a usage error."""
+    try:
+        return parse_release_point(text)
+    except ValueError as error:
+        # argparse shows an ArgumentTypeError's own message, which names the expected form.
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
 # --- Sources -------------------------------------------------------------------------------------
+
+
+class UnknownTitleError(ValueError):
+    """--titles named something that is not a title of the chosen code."""
+
+
+def check_titles(asked: list[str], known: list[str], code: str) -> None:
+    """Raise UnknownTitleError unless every --titles value is the number of a title of `code`.
+
+    Values are compared as text with the code's own title numbers, so titles joined by a comma
+    ("36,50") are rejected along with numbers the code does not have ("99"). Call it before any
+    section is read: sections are read lazily, after the run is recorded.
+    """
+    unknown = [title for title in asked if title not in known]
+    if unknown:
+        raise UnknownTitleError(
+            f"argument --titles: not a title of {code}: {', '.join(map(repr, unknown))}. "
+            f"Give one or more of these, separated by spaces: {' '.join(known)}"
+        )
 
 
 def uscode_source(
     args: argparse.Namespace, skipped: Counter[str]
 ) -> tuple[str, Iterator[StatuteSection]]:
-    """The source name and the sections of the U.S. Code titles asked for, title by title."""
-    if args.release_point is not None:
-        release_point = parse_release_point(args.release_point)
-    else:
+    """The source name and the sections of the U.S. Code titles asked for, title by title.
+
+    --titles is checked before the release point is looked up, which can use the network.
+    """
+    titles = USCODE_TITLES
+    if args.titles is not None:
+        check_titles(args.titles, [str(title) for title in USCODE_TITLES], "the U.S. Code")
+        titles = [int(title) for title in args.titles]
+    release_point = args.release_point  # a ReleasePoint from release_point_argument, or None
+    if release_point is None:
         release_point = discover_release_point(args.base_url)
-    titles = USCODE_TITLES if args.titles is None else [int(title) for title in args.titles]
     source_name = USCODE_SOURCE_NAME.format(release_point=release_point.name)
     return source_name, uscode_sections(titles, release_point, args.base_url, skipped)
 
@@ -185,6 +240,8 @@ def indiana_source(
 ) -> tuple[str, Iterator[StatuteSection]]:
     """The source name and the sections of the Indiana Code titles asked for, as law on as_of."""
     zip_path = download_code(args.year)
+    if args.titles is not None:
+        check_titles(args.titles, code_titles(zip_path), f"the {args.year} Indiana Code")
     sections = parse_code_zip(zip_path, args.year, args.as_of, skipped, args.titles)
     return INDIANA_SOURCE_NAME.format(year=args.year), sections
 

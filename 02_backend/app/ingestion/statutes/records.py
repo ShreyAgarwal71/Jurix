@@ -49,7 +49,7 @@ class Unit:
 class StatuteSection:
     """One section of a code, as published by its official source."""
 
-    jurisdiction: str  # "US" for the U.S. Code
+    jurisdiction: str  # "US-FED" for the U.S. Code, "US-IN" for the Indiana Code
     external_id: str  # the source's identifier, verbatim, e.g. "/us/usc/t4/s113"
     code_title: str  # "4"
     title_name: str  # "FLAG AND SEAL, SEAT OF GOVERNMENT, AND THE STATES"

@@ -147,7 +147,7 @@ def test_section_metadata_is_read_exactly(sections):
     section = sections["113"]
 
     assert section.external_id == "/us/usc/t4/s113"
-    assert section.jurisdiction == "US"
+    assert section.jurisdiction == "US-FED"
     assert section.code_title == "4"
     assert section.title_name == "FLAG AND SEAL, SEAT OF GOVERNMENT, AND THE STATES"
     assert section.section == "113"

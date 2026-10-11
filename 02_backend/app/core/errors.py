@@ -62,6 +62,7 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
         "terms_unavailable": "Terms are temporarily unavailable. Try again later.",
         "authentication_unavailable": "Sign-in verification is temporarily unavailable.",
         "email_claim_required": "Your session is missing an email address. Contact the team.",
+        "admin_required": "You don't have permission to do that."
     }
     if isinstance(exc.detail, str) and exc.detail in messages:
         response = error_response(

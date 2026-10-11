@@ -18,10 +18,10 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.ai.embeddings import EMBEDDING_DIM
+from app.ai.embeddings import EMBEDDING_DIM, embed_query
 from app.core.db import engine
 from app.ingestion.case_law import courtlistener, ingest
 from app.ingestion.case_law.chunker import chunk_opinion
@@ -122,6 +122,27 @@ def test_parser_rejects_an_unknown_court():
         build_parser().parse_args(["--courts", "scotus"])
 
 
+def test_parser_accepts_a_limit_of_one():
+    assert build_parser().parse_args(["--limit", "1"]).limit == 1
+
+
+# 0 or less would record a succeeded run that fetched nothing.
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("0", "must be at least 1, not 0"),
+        ("-1", "must be at least 1, not -1"),
+        ("abc", "invalid positive_int value: 'abc'"),
+    ],
+)
+def test_parser_rejects_a_limit_below_one_or_not_a_number(capsys, value, message):
+    with pytest.raises(SystemExit) as exit_info:
+        build_parser().parse_args(["--limit", value])
+
+    assert exit_info.value.code == 2  # argparse's usage error
+    assert message in capsys.readouterr().err
+
+
 # ---- Chunking and dry runs (no database) -------------------------------------------------
 
 
@@ -164,7 +185,7 @@ def test_chunk_row_has_the_opinion_metadata():
     row = chunk_row(chunk, [0.5] * EMBEDDING_DIM, run_id=7)
 
     assert row == {
-        "jurisdiction": "IN",
+        "jurisdiction": AEGEAN.court.jurisdiction,
         "source_type": "case_law",
         "external_id": "11062224",
         "citation": AEGEAN.citation,
@@ -201,7 +222,7 @@ def test_db_each_chunk_is_saved_as_one_row_with_its_metadata(session):
     assert [row.chunk_index for row in rows] == list(range(len(chunks)))
     assert [row.text for row in rows] == [chunk.text for chunk in chunks]
     for row in rows:
-        assert row.jurisdiction == "IN"
+        assert row.jurisdiction == LIVINGSTON.court.jurisdiction
         assert row.source_type == "case_law"
         assert row.citation == "113 N.E.3d 611"
         assert row.title == "Lisa Livingston v. State of Indiana"
@@ -246,6 +267,49 @@ def test_db_leftover_chunks_are_deleted_when_an_opinion_shrinks(session):
     rows = rows_for(session, opinion)
     assert [row.chunk_index for row in rows] == [0]
     assert rows[0].text == "Now it is short."
+
+
+# Rows stored before the switch to the contract's codes said "IN". Migration 0007 renames them,
+# and since jurisdiction is part of the upsert key, re-ingesting afterwards has to update those
+# rows instead of adding the opinion a second time.
+def test_db_reingesting_after_the_jurisdiction_rename_updates_rows_in_place(session):
+    ingest_opinions(session, [LIVINGSTON])
+    rename = text("UPDATE law.case_law_chunks SET jurisdiction = :new WHERE external_id = :id")
+    session.execute(rename, {"new": "IN", "id": LIVINGSTON.external_id})  # as stored before 0007
+    ids_before = [row.id for row in rows_for(session, LIVINGSTON)]
+
+    # the same statement migration 0007 runs, limited to this opinion
+    session.execute(rename, {"new": "US-IN", "id": LIVINGSTON.external_id})
+    ingest_opinions(session, [LIVINGSTON])
+
+    rows = rows_for(session, LIVINGSTON)
+    assert [row.id for row in rows] == ids_before
+    assert {row.jurisdiction for row in rows} == {"US-IN"}
+
+
+# Acceptance criterion 5 of US-01-D: a query run straight against law.case_law_chunks finds the
+# relevant opinion, with its correct citation. The search is limited to the fixture opinions so
+# the answer doesn't depend on what else the dev database holds.
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("sentence for methamphetamine dealing reduced on appeal", LIVINGSTON),
+        ("insurance broker failed to procure event cancellation coverage", AEGEAN),
+    ],
+)
+def test_db_a_query_returns_the_relevant_opinion_with_its_citation(session, query, expected):
+    ingest_opinions(session, [LIVINGSTON, AEGEAN])
+    distance = CaseLawChunkRow.embedding.cosine_distance(embed_query(query))
+
+    best = session.execute(
+        select(CaseLawChunkRow.external_id, CaseLawChunkRow.citation)
+        .where(CaseLawChunkRow.external_id.in_([LIVINGSTON.external_id, AEGEAN.external_id]))
+        .order_by(distance, CaseLawChunkRow.id)
+        .limit(1)
+    ).one()
+
+    assert best.external_id == expected.external_id
+    assert best.citation == expected.citation
 
 
 def test_db_ids_come_from_the_sequence_shared_with_statutes(session):

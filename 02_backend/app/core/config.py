@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -13,6 +14,14 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://jurix:jurix@localhost:5432/jurix"
     # Only needed for case-law ingestion (app/ingestion/case_law).
     courtlistener_api_token: str = ""
+
+    # Purdue GenAI, the model behind app/ai/purdue_genai.py. The key is personal: create it in
+    # GenAI Studio (avatar > Settings > Account > API keys) and keep it in .env only; SecretStr
+    # keeps it out of repr(settings). The model is the id of one the key may use (GET
+    # {genai_base_url}/models lists them); no default, so every laptop sets it on purpose.
+    genai_api_key: SecretStr = SecretStr("")
+    genai_model: str = ""
+    genai_base_url: str = "https://genai.rcac.purdue.edu/api"
 
 
 settings = Settings()

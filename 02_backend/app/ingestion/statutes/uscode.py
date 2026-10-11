@@ -60,7 +60,8 @@ SOURCE_URL_TEMPLATE = (
     "https://uscode.house.gov/view.xhtml"
     "?req=granuleid:USC-prelim-title{title}-section{section}&num=0&edition=prelim"
 )
-JURISDICTION = "US"
+# The API contract's code for federal sources; stored as written in statute_chunks.jurisdiction.
+JURISDICTION = "US-FED"
 
 # --- USLM format facts ---------------------------------------------------------------------------
 
