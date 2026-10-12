@@ -1,4 +1,12 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
 
 export async function apiRequest(path: string, token?: string | null, options: RequestInit = {}) {
   const response = await fetch(`${API_URL}${path}`, {
@@ -11,7 +19,7 @@ export async function apiRequest(path: string, token?: string | null, options: R
   });
   const body = await response.json();
   if (!response.ok) {
-    throw new Error(body.error?.message || "The request failed. Please try again.");
+    throw new ApiError(body.error?.message || "The request failed. Please try again.", response.status);
   }
   return body;
 }
