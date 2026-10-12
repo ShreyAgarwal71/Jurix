@@ -71,6 +71,7 @@ def test_protected_routes_return_401_when_logged_out(client, method, path):
     assert response.json()["error"]["code"] == "authentication_required"
     assert response.headers["WWW-Authenticate"] == "Bearer"
 
+
 def test_current_terms_are_public(client):
     assert client.get("/terms/current").status_code == 200
 

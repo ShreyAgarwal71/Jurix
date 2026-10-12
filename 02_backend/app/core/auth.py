@@ -28,7 +28,7 @@ def get_verified_identity(token: Annotated[str, Depends(oauth2_scheme)]) -> dict
         )
         if not isinstance(identity.get("sub"), str) or not identity["sub"]:
             raise HTTPException(401, detail="authentication_required")
-    except InvalidTokenError as e:
+    except InvalidTokenError:
         raise HTTPException(401, detail="authentication_required") from None
     return identity
 
