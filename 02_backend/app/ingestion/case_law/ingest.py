@@ -79,7 +79,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=list(COURTS),
         help="CourtListener court ids (default: all of %(default)s)",
     )
-    parser.add_argument("--limit", type=int, help="max cases per court (default: no limit)")
+    parser.add_argument(
+        "--limit", type=positive_int, help="max cases per court (default: no limit)"
+    )
     parser.add_argument(
         "--filed-after",
         type=date.fromisoformat,
@@ -92,6 +94,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="fetch, parse, and chunk only; no embedding and no database",
     )
     return parser
+
+
+# Reads a --limit value: a whole number, at least 1.
+# 0 or less is refused because the run would fetch nothing but still be recorded as succeeded.
+# This only blocks a typo: a run can still end up empty (say --filed-after a future date), so
+# anything showing a "last refreshed" date must count only runs that still have rows stored.
+# Input: text (what was typed after --limit)
+# Output: the number
+# Used in: build_parser
+def positive_int(text: str) -> int:
+    number = int(text)  # argparse turns a ValueError into "invalid positive_int value: 'abc'"
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, not {number}")
+    return number
 
 
 # Chunks each opinion, skipping (and counting as malformed) any the chunker can't handle.

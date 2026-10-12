@@ -99,7 +99,7 @@ def test_html_opinion_metadata():
     assert opinion.docket_number == "18S-CR-623"
     assert opinion.decision_date == date(2018, 12, 28)
     assert opinion.court.name == "Indiana Supreme Court"
-    assert opinion.court.jurisdiction == "IN"
+    assert opinion.court.jurisdiction == "US-IN"  # the API contract's code
     assert opinion.source_url == (
         "https://www.courtlistener.com/opinion/4577879/lisa-livingston-v-state-of-indiana/"
     )

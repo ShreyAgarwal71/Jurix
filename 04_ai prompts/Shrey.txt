@@ -1,0 +1,817 @@
+PROMPT]
+Read the project documentation and help me understand what I need to do.
+
+RESPONSE] 
+I read your charter, backlog, design document, Sprint 1 plan, and setup README, and checked the existing code.
+
+**Your immediate goal is to deliver one complete research flow by October 19, 2026:**
+
+Sign up and accept terms → select jurisdiction/category → describe a situation → review/edit extracted facts → retrieve real law → generate an answer → validate citations → open the cited source.
+
+**********************************************************************************************************
+
+PROMPT]
+How do I complete T-41, the shared API contract task?
+
+RESPONSE]
+**T-41 means writing a shared API contract that all four teammates can build against.** Your deliverable is a document defining the exact requests and responses for intake, fact extraction, retrieval, and answer generation.
+
+**T-41 is done when each teammate can build their part using the document and mock examples without guessing field names or response shapes.** Keep it focused on Sprint 1; authentication implementation, contract uploads, and matter management don’t need full contracts here.
+
+**********************************************************************************************************
+
+PROMPT]
+How should I draft the contract and walk me through the design choices I can make.
+
+RESPONSE]
+The first choice is to save each research request under a `query_id`. Later steps use that ID to load the saved jurisdiction and the user’s corrected facts.
+
+We’ll also distinguish a whole legal source from a specific passage. A citation needs to identify the exact text that supported a sentence, so the source viewer can show what was actually checked.
+
+**********************************************************************************************************
+
+PROMPT]
+Should our next step be defining the data models?
+
+RESPONSE] 
+**Yes—DTOs are the right next step.** More precisely, we should write the request and response models for **your intake work first**. Those are different from database models, even though both describe data.
+
+They are separate because **accepting data, storing data, and returning data have different needs**.
+
+In our Python backend, we’ll use **Pydantic for DTOs** and **SQLAlchemy for database models**. Pydantic handles the shape and validation of data crossing the API boundary. SQLAlchemy handles records stored in PostgreSQL.
+
+**********************************************************************************************************
+
+PROMPT]
+Please help fix my implementation of the intake DTOs and write full tests for them. Why do we need a database model if the server simply receives information and saves it?
+
+RESPONSE] 
+The DTOs enforce supported jurisdictions/categories, the trimmed 20–2,000 character description, required fields, and rejection of unexpected fields. The response includes the query ID, initial facts status, UTC timestamp, and disclaimer. These define the data boundary; the endpoint and database storage come next.
+
+Your database question is exactly the right one. **Yes: the server receives information from the frontend and saves it.** The database model helps describe *how that information becomes a stored record*.
+
+```python
+class Jurisdiction(StrEnum):
+    INDIANA = "US-IN"
+    FEDERAL = "US-FED"
+
+
+class IssueCategory(StrEnum):
+    HOUSING = "housing"
+    EMPLOYMENT = "employment"
+    CONTRACTS = "contracts"
+    OTHER = "other"
+
+
+Description = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=20, max_length=2000, strict=True)
+]
+
+
+class IntakeRequest(BaseModel):
+    """Only the fields a user may supply when creating a research request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    jurisdiction: Jurisdiction
+    issue_category: IssueCategory
+    description: Description
+```
+
+```python
+from datetime import UTC, datetime, timedelta, timezone
+
+import pytest
+from pydantic import ValidationError
+
+from app.schemas.intake import IntakeRequest, IntakeResponse, IssueCategory, Jurisdiction
+
+
+def valid_request(**changes):
+    return {
+        "jurisdiction": "US-IN",
+        "issue_category": "housing",
+        "description": "My landlord kept my security deposit after I moved out.",
+        **changes,
+    }
+
+
+def test_valid_request_trims_description_and_parses_choices():
+    request = IntakeRequest.model_validate(valid_request(description="  " + "a" * 20 + "  "))
+
+    assert request.description == "a" * 20
+    assert request.jurisdiction is Jurisdiction.INDIANA
+    assert request.issue_category is IssueCategory.HOUSING
+
+
+@pytest.mark.parametrize("length", [20, 2000])
+def test_description_accepts_inclusive_boundaries(length):
+    assert len(IntakeRequest(**valid_request(description="a" * length)).description) == length
+
+
+@pytest.mark.parametrize("description", ["a" * 19, "a" * 2001, " " * 20, 123, None])
+def test_invalid_description_is_rejected(description):
+    with pytest.raises(ValidationError):
+        IntakeRequest(**valid_request(description=description))
+
+
+def test_unicode_length_counts_code_points_not_encoded_bytes():
+    request = IntakeRequest(**valid_request(description="🙂" * 20))
+    assert len(request.description) == 20
+
+
+@pytest.mark.parametrize("field", ["jurisdiction", "issue_category", "description"])
+def test_required_fields_cannot_be_omitted(field):
+    payload = valid_request()
+    del payload[field]
+    with pytest.raises(ValidationError):
+        IntakeRequest(**payload)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"jurisdiction": "US-CA"},
+        {"issue_category": "criminal"},
+        {"user_id": "another-user"},
+        {"facts_status": "confirmed"},
+    ],
+)
+def test_unsupported_choices_and_server_managed_fields_are_rejected(changes):
+    with pytest.raises(ValidationError):
+        IntakeRequest(**valid_request(**changes))
+
+
+@pytest.mark.parametrize("jurisdiction", list(Jurisdiction))
+@pytest.mark.parametrize("category", list(IssueCategory))
+def test_all_supported_scope_choices(jurisdiction, category):
+    IntakeRequest(**valid_request(jurisdiction=jurisdiction, issue_category=category))
+
+
+def test_response_serializes_public_fields_and_utc_timestamp():
+    response = IntakeResponse(
+        **valid_request(),
+        query_id="qry_demo_01",
+        created_at=datetime(2026, 10, 3, 14, tzinfo=timezone(timedelta(hours=-4))),
+    )
+
+    assert response.model_dump(mode="json") == {
+        **valid_request(),
+        "query_id": "qry_demo_01",
+        "facts_status": "not_extracted",
+        "created_at": "2026-10-03T18:00:00Z",
+        "disclaimer": "Research, not legal advice.",
+    }
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"created_at": "2026-10-03T00:00:00"},
+        {"query_id": ""},
+        {"facts_status": "confirmed"},
+        {"disclaimer": "No disclaimer"},
+    ],
+)
+def test_response_rejects_invalid_server_output(changes):
+    with pytest.raises(ValidationError):
+        IntakeResponse(
+            **{
+                **valid_request(),
+                "query_id": "qry_demo_01",
+                "created_at": datetime(2026, 10, 3, tzinfo=UTC),
+                **changes,
+            }
+        )
+
+```
+
+**********************************************************************************************************
+
+PROMPT]
+Give me a quick overview of the tests. Should I move this work to a separate branch? How the hell do I get sessions to work
+
+RESPONSE]
+The tests cover valid input, exact length limits, whitespace and Unicode handling, missing fields, unsupported choices, attempts to supply server-controlled fields, and response formatting. `parametrize` runs the same test with several inputs—that’s why a small number of test functions produces 29 cases.
+
+Authentication isn’t implemented yet. Build the intake endpoint with an authentication dependency that denies access until Khue connects token verification; tests can supply a trusted identity to exercise storage. Here's how they should be.
+
+```python
+from sqlalchemy.orm import Session
+
+from app.models.research_query import ResearchQuery
+from app.schemas.intake import IntakeRequest
+
+
+def create_intake(db: Session, user_id: str, request: IntakeRequest) -> ResearchQuery:
+    query = ResearchQuery(
+        user_id=user_id,
+        jurisdiction=request.jurisdiction.value,
+        issue_category=request.issue_category.value,
+        description=request.description,
+    )
+    db.add(query)
+    try:
+        db.commit()
+        db.refresh(query)
+    except Exception:
+        db.rollback()
+        raise
+    return query
+```
+
+```python
+from fastapi import APIRouter
+
+from app.core.auth import ResearchUser
+from app.core.db import DbSession
+from app.schemas.intake import IntakeRequest, IntakeResponse
+from app.services.intake import create_intake
+
+router = APIRouter(tags=["intake"])
+
+
+@router.post("/intake", response_model=IntakeResponse, status_code=201)
+def post_intake(request: IntakeRequest, user_id: ResearchUser, db: DbSession) -> IntakeResponse:
+    query = create_intake(db, user_id, request)
+    return IntakeResponse(
+        query_id=query.id,
+        jurisdiction=query.jurisdiction,
+        issue_category=query.issue_category,
+        description=query.description,
+        facts_status=query.facts_status,
+        created_at=query.created_at,
+    )
+```
+
+**********************************************************************************************************
+
+PROMPT]
+Please explain everything you wrote and every command you ran in detail.
+
+RESPONSE]
+I’ll make the next changes in smaller pieces and explain each before adding more.
+
+**What we have now is the backend portion of “save a new research request.”** There is no intake screen or AI extraction yet. Authentication is a placeholder that rejects requests until it’s connected. The tests temporarily supply a trusted user so we can verify storage.
+
+A database session manages database operations and their transaction. Think of it as the working context for reading and writing records.
+
+Keeping the route small makes its job easy to follow: receive validated input, call the service, return the declared output.
+
+**********************************************************************************************************
+
+PROMPT]
+I don’t understand the difference between main and origin. I want to make sure my teammates can retrieve these changes.
+
+RESPONSE]
+**`main` is a branch. `origin` is the name of the remote repository—usually your team’s GitHub repository.** They describe different things.
+
+Your changes are on `shrey-intake`. Running:
+
+```bash
+git push -u origin shrey-intake
+```
+
+means: **“Upload my `shrey-intake` branch to the repository named `origin`.”**
+
+**********************************************************************************************************
+
+PROMPT]
+I have merge conflicts. Please help me resolve them.
+
+RESPONSE] 
+The conflicts overlap in three places: model registration, route registration, and authentication. I’ll preserve both tracks of work and keep intake’s terms-acceptance gate closed until that check exists.
+
+I also found a migration collision: both the intake and statute migrations use revision `0002`. I’ll give the intake migration a unique revision and add a merge migration. Your local database will need a careful revision correction afterward because it already recorded the old intake revision as `0002`.
+
+**********************************************************************************************************
+
+PROMPT]
+The database inspection shows revision 0002, an existing research_queries table, and no users or statute_chunks tables. What should I do?
+
+RESPONSE] 
+That confirms your database has **our intake table**, while its recorded revision still uses the old name `0002`. The users and statute tables haven’t been created yet.
+
+From `02_backend`, run:
+
+```bash
+uv run alembic stamp --purge intake_0002
+uv run alembic upgrade head
+uv run alembic current
+uv run pytest
+```
+
+The revision collision came from my choosing `0002` while your teammate independently used the same ID. The intake migration now has a distinct ID.
+
+**********************************************************************************************************
+
+PROMPT]
+Let’s work on another branch and complete more tasks.
+
+RESPONSE] 
+Our next tasks will be:
+
+1. **T-44 — Reusable disclaimer banner:** a small component to start with.
+2. **T-42/T-43 — Landing page and terms acceptance:** explain the product, record versioned acceptance, and test enforcement.
+3. **Finish T-45 — Intake selectors:** connect the frontend to the backend we built.
+
+I checked the current code: the team has added Clerk authentication pages, so we’ll build around those. Terms acceptance needs particular care because disabling a signup button alone doesn’t enforce the requirement on the server.
+
+**********************************************************************************************************
+
+PROMPT]
+Recheck the pulled changes and lets complete the remaining Week 1 work efficiently. I can implememnt the pages myself it is jyst the auxialry files I need help with.
+
+RESPONSE]
+The branch is ready, and the pulled code includes the team’s custom Clerk signup flow. Clerk supports a `legalAccepted` field, so we can add the checkbox to that flow and store versioned acceptance in our database.
+
+There are two accounts involved: the Clerk identity and the local Jurix profile. I’ll block creation of the Jurix profile without acceptance and block research when the terms version changes. Enforcing acceptance before Clerk creates its identity also requires Clerk’s legal-acceptance setting to be enabled; I’ll document that setup requirement.
+
+```python
+class AcceptTermsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: str
+    accepted: StrictBool
+
+    @field_validator("accepted")
+    @classmethod
+    def require_acceptance(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("You must accept the research terms to continue.")
+        return value
+```
+
+```python
+def current_terms(db: Session) -> TermsVersion:
+    terms = db.scalar(select(TermsVersion).where(TermsVersion.is_current.is_(True)))
+    if terms is None:
+        raise HTTPException(503, detail="terms_unavailable")
+    return terms
+```
+
+```typescript
+```tsx
+export function DisclaimerBanner() {
+  return (
+    <aside className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" aria-label="Research disclaimer">
+      <strong>Research, not legal advice.</strong> Jurix explains legal sources and does not recommend a legal course of action.
+    </aside>
+  );
+}
+```
+
+```
+export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+export async function apiRequest(path: string, token?: string | null, options: RequestInit = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+  const body = await response.json();
+  if (!response.ok) {
+    throw new Error(body.error?.message || "The request failed. Please try again.");
+  }
+  return body;
+}
+```
+
+**********************************************************************************************************
+
+PROMPT]
+Wait how do I get the backend routers to work, I just need a few examples to go off. Also I have a model and schema for terms but I can't get it the errors to stop in models for some reason
+
+RESPONSE]
+You will need more routers, but this should be a good example.
+
+```
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+
+from app.core.auth import get_verified_identity
+from app.core.db import DbSession
+from app.models.terms import TermsAcceptance
+from app.models.user import User
+from app.schemas.terms import AcceptTermsRequest
+from app.services.terms import current_terms, has_current_acceptance
+
+router = APIRouter(prefix="/terms", tags=["terms"])
+Identity = Annotated[dict, Depends(get_verified_identity)]
+
+
+@router.get("/current")
+def get_terms(db: DbSession):
+    terms = current_terms(db)
+    return {
+        "version": terms.version,
+        "content": terms.content,
+        "disclaimer": "Research, not legal advice.",
+    }
+
+
+@router.get("/status")
+def get_status(identity: Identity, db: DbSession):
+    terms = current_terms(db)
+    user = db.scalar(select(User).where(User.clerk_user_id == identity["sub"]))
+    accepted = user is not None and has_current_acceptance(db, user.id, terms.version)
+    return {
+        "version": terms.version,
+        "accepted": accepted,
+        "disclaimer": "Research, not legal advice.",
+    }
+```
+
+You need to edit your init.py file
+```
+from app.models.terms import TermsAcceptance, TermsVersion
+ from app.models.user import User
+ 
+__all__ = ["CorpusRun", "ResearchQuery", "StatuteChunk", "TermsAcceptance", "TermsVersion", "User"]
+```
+
+You will also need a services/terms.py file to implement your schema
+```
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.terms import TermsAcceptance, TermsVersion
+
+
+def current_terms(db: Session) -> TermsVersion:
+    terms = db.scalar(select(TermsVersion).where(TermsVersion.is_current.is_(True)))
+    if terms is None:
+        raise HTTPException(503, detail="terms_unavailable")
+    return terms
+
+
+def has_current_acceptance(db: Session, user_id: int, version: str) -> bool:
+    return (
+        db.scalar(
+            select(TermsAcceptance.id).where(
+                TermsAcceptance.user_id == user_id,
+                TermsAcceptance.terms_version == version,
+            )
+        )
+        is not None
+    )
+```
+
+**********************************************************************************************************
+
+PROMPT]
+I have made two pages in the frontend, please write tests for them and test for our backedn work
+
+RESPONSE]
+```
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ResearchPage from "../src/app/research/page";
+import TermsPage from "../src/app/terms/page";
+import SignUpPage from "../src/app/authentication/sign-up/page";
+import { DisclaimerBanner } from "../src/app/components/disclaimer-banner";
+
+const mocks = vi.hoisted(() => ({
+  getToken: vi.fn(async () => "test-token"),
+  apiRequest: vi.fn(),
+  push: vi.fn(),
+  replace: vi.fn(),
+  password: vi.fn(async () => ({ error: null })),
+  sendEmailCode: vi.fn(),
+  signedIn: true,
+}));
+
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ isLoaded: true, isSignedIn: mocks.signedIn, getToken: mocks.getToken }),
+  useSignUp: () => ({
+    signUp: { status: null, password: mocks.password, verifications: { sendEmailCode: mocks.sendEmailCode } },
+    errors: { fields: {} }, fetchStatus: "idle",
+  }),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
+vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
+vi.mock("../src/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+
+afterEach(cleanup);
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.signedIn = true;
+  mocks.apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/terms/current") return { version: "2026-10-04", content: "Research terms example." };
+    if (path === "/terms/status") return { accepted: true, version: "2026-10-04" };
+    if (path === "/intake") return { query_id: "query-test", jurisdiction: "US-IN", issue_category: "housing", description: "My landlord kept my deposit after I moved out." };
+    return { accepted: true };
+  });
+});
+
+async function openResearch() {
+  render(<ResearchPage />);
+  await screen.findByLabelText("Jurisdiction");
+  return screen.getByRole("button", { name: "Save research request" }) as HTMLButtonElement;
+}
+function fillScope() {
+  fireEvent.change(screen.getByLabelText("Jurisdiction"), { target: { value: "US-IN" } });
+  fireEvent.change(screen.getByLabelText("Issue category"), { target: { value: "housing" } });
+}
+
+describe("intake form", () => {
+  it("requires both scope fields even with a valid description", async () => {
+    const button = await openResearch();
+    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: "My landlord kept my deposit after I moved out." } });
+    expect(button.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Jurisdiction"), { target: { value: "US-IN" } });
+    expect(button.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Issue category"), { target: { value: "housing" } });
+    expect(button.disabled).toBe(false);
+  });
+
+  it("enforces trimmed description boundaries", async () => {
+    const button = await openResearch();
+    fillScope();
+    const input = screen.getByLabelText("Describe your situation");
+    for (const [value, disabled] of [["a".repeat(19), true], ["  " + "a".repeat(20) + "  ", false], ["a".repeat(2000), false], ["a".repeat(2001), true], [" ".repeat(20), true]] as const) {
+      fireEvent.change(input, { target: { value } });
+      expect(button.disabled).toBe(disabled);
+    }
+  });
+
+  it("counts Unicode characters consistently with the backend", async () => {
+    const button = await openResearch();
+    fillScope();
+    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: "🙂".repeat(19) } });
+    expect(button.disabled).toBe(true);
+  });
+
+  it("submits selected scope with the authenticated token", async () => {
+    const button = await openResearch();
+    fillScope();
+    const description = "My landlord kept my deposit after I moved out.";
+    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: description } });
+    fireEvent.click(button);
+    await screen.findByText("Research request saved");
+    expect(mocks.apiRequest).toHaveBeenCalledWith("/intake", "test-token", {
+      method: "POST", body: JSON.stringify({ jurisdiction: "US-IN", issue_category: "housing", description }),
+    });
+  });
+
+  it("redirects users who need current terms", async () => {
+    mocks.apiRequest.mockResolvedValue({ accepted: false });
+    render(<ResearchPage />);
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/terms"));
+    expect(screen.queryByLabelText("Jurisdiction")).toBeNull();
+  });
+});
+
+describe("terms and signup", () => {
+  it("keeps signup disabled until consent and passes consent to Clerk", async () => {
+    mocks.signedIn = false;
+    render(<SignUpPage />);
+    const button = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Enter email address"), { target: { value: "test@example.com" } });
+    fireEvent.change(screen.getByLabelText("Enter password"), { target: { value: "some-password" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(button.disabled).toBe(false);
+    fireEvent.submit(button.closest("form")!);
+    await waitFor(() => expect(mocks.password).toHaveBeenCalledWith({
+      emailAddress: "test@example.com", password: "some-password", legalAccepted: true,
+    }));
+  });
+
+  it("requires explicit acceptance and posts the displayed version", async () => {
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/terms/current") return { version: "next-version", content: "Updated research terms." };
+      if (path === "/terms/status") return { accepted: false, version: "next-version" };
+      return { accepted: true };
+    });
+    render(<TermsPage />);
+    const button = await screen.findByRole("button", { name: "Accept and continue" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledWith("/terms/accept", "test-token", {
+      method: "POST", body: JSON.stringify({ version: "next-version", accepted: true }),
+    }));
+    expect(mocks.push).toHaveBeenCalledWith("/research");
+  });
+
+  it("does not prompt again for already accepted current terms", async () => {
+    render(<TermsPage />);
+    await screen.findByText("Current terms accepted. Continue to research.");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("renders the reusable disclaimer", () => {
+    render(<DisclaimerBanner />);
+    expect(screen.getByLabelText("Research disclaimer").textContent).toContain("Research, not legal advice.");
+  });
+});
+```
+
+```
+
+from datetime import UTC, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.core.auth import get_verified_identity
+from app.core.db import engine, get_db
+from app.main import app
+from app.models.terms import TermsAcceptance, TermsVersion
+from app.models.user import User
+
+
+@pytest.fixture
+def session():
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        with Session(bind=connection, join_transaction_mode="create_savepoint") as db:
+            yield db
+        transaction.rollback()
+
+
+@pytest.fixture
+def client(session):
+    def test_db():
+        yield session
+
+    app.dependency_overrides[get_db] = test_db
+    app.dependency_overrides[get_verified_identity] = lambda: {
+        "sub": "test-terms-owner",
+        "email": "terms-test@example.com",
+    }
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_verified_identity, None)
+
+
+def accept_current(client):
+    version = client.get("/terms/current").json()["version"]
+    return client.post("/terms/accept", json={"version": version, "accepted": True})
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"version": "2026-10-04"},
+        {"version": "2026-10-04", "accepted": False},
+        {"version": "2026-10-04", "accepted": 1},
+    ],
+)
+def test_account_not_created_without_explicit_acceptance(client, session, body):
+    assert client.post("/terms/accept", json=body).status_code == 422
+    assert session.scalar(select(User).where(User.clerk_user_id == "test-terms-owner")) is None
+
+
+def test_acceptance_saves_owner_version_and_timestamp(client, session):
+    response = accept_current(client)
+    assert response.status_code == 200
+    user = session.scalar(select(User).where(User.clerk_user_id == "test-terms-owner"))
+    record = session.scalar(select(TermsAcceptance).where(TermsAcceptance.user_id == user.id))
+    assert record.terms_version == response.json()["version"]
+    assert record.accepted_at is not None
+    assert record.accepted_at.tzinfo is not None
+    assert client.get("/terms/status").json()["accepted"] is True
+    assert client.get("/auth/me").status_code == 200
+
+
+def test_repeated_acceptance_preserves_original_timestamp(client):
+    first = accept_current(client).json()
+    assert accept_current(client).json() == first
+
+
+def test_stale_version_rejected_without_creating_profile(client, session):
+    response = client.post("/terms/accept", json={"version": "old-version", "accepted": True})
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "terms_version_changed"
+    assert session.scalar(select(User).where(User.clerk_user_id == "test-terms-owner")) is None
+
+
+def test_research_denied_until_terms_accepted(client):
+    response = client.post(
+        "/intake",
+        json={
+            "jurisdiction": "US-IN",
+            "issue_category": "housing",
+            "description": "My landlord kept my deposit after I moved out.",
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "terms_acceptance_required"
+    accept_current(client)
+    assert (
+        client.post(
+            "/intake",
+            json={
+                "jurisdiction": "US-IN",
+                "issue_category": "housing",
+                "description": "My landlord kept my deposit after I moved out.",
+            },
+        ).status_code
+        == 201
+    )
+
+
+def test_new_terms_version_requires_new_acceptance(client, session):
+    accept_current(client)
+    session.execute(update(TermsVersion).values(is_current=False))
+    session.add(
+        TermsVersion(
+            version="test-next-version",
+            content="Updated research terms.",
+            is_current=True,
+            published_at=datetime.now(UTC),
+        )
+    )
+    session.flush()
+    assert client.get("/terms/status").json() == {
+        "version": "test-next-version",
+        "accepted": False,
+        "disclaimer": "Research, not legal advice.",
+    }
+    assert client.get("/auth/me").status_code == 403
+    assert accept_current(client).status_code == 200
+    assert client.get("/auth/me").status_code == 200
+
+
+def test_other_user_cannot_reuse_acceptance(client):
+    accept_current(client)
+    app.dependency_overrides[get_verified_identity] = lambda: {"sub": "another-identity"}
+    assert client.get("/terms/status").json()["accepted"] is False
+    assert client.get("/auth/me").status_code == 403
+
+
+def test_unauthenticated_acceptance_rejected():
+    with TestClient(app) as client:
+        assert (
+            client.post(
+                "/terms/accept", json={"version": "2026-10-04", "accepted": True}
+            ).status_code
+            == 401
+        )
+```
+
+**********************************************************************************************************
+
+PROMPT]
+Explain what remains to be configured before the signup story is complete.
+
+RESPONSE]
+**the code is written and its automated tests pass, but we still need to connect it to your team’s actual Clerk application and try it with a real account.** Clerk is the service Khue chose to handle signup, passwords, and login.
+
+We added a checkbox and disabled the signup button until it’s checked. That controls our webpage.
+
+However, someone can send a request directly to Clerk without using our webpage. **Clerk’s legal-acceptance setting tells Clerk itself to reject signup without consent.**
+
+Our tests substitute a pretend authenticated user or mocked Clerk functions. They verify our code’s behavior, but can’t prove that the actual Clerk keys, dashboard settings, email verification, frontend, and backend all connect correctly.
+
+**********************************************************************************************************
+
+PROMPT]
+I merged the pull request on GitHub. Do my teammates now have the changes, and do I have theirs?
+
+RESPONSE]
+Yes—because you merged the pull request on GitHub:
+
+- **GitHub’s `main` contains your changes.**
+- Your feature branch contains your work plus the teammates’ changes you merged from `origin/main`.
+- Teammates can now pull `main` to receive the combined work.
+
+Your **local `main`** still needs updating.
+
+**********************************************************************************************************
+
+PROMPT]
+Why do we have issue categories?
+
+RESPONSE]
+**Issue categories tell Jurix what area of law the user’s situation concerns.** Jurisdiction answers *“Which place’s law applies?”* Category answers *“What kind of legal issue are we researching?”*
+
+Suppose a user selects Indiana and writes:
+
+> “They kept my money after I left.”
+
+That description could concern:
+
+- **Housing:** a landlord retained a security deposit.
+- **Employment:** an employer withheld final wages.
+- **Contracts:** a service provider refused a refund.
+
+All three could involve Indiana law, but they need different sources. Choosing a category gives the search another piece of information instead of making the AI guess everything.
+
+In our implementation, the user chooses `housing`, `employment`, `contracts`, or `other`. We validate that choice and save it with the research request.
+
+**Right now, that’s all the category does.** We haven’t implemented retrieval filtering. When Rachel connects retrieval, the saved category can help narrow which legal sources are searched, while the description and confirmed facts identify the specific issue.

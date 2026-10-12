@@ -1,4 +1,5 @@
 from uuid import uuid4
+from collections.abc import Mapping
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
@@ -7,7 +8,11 @@ from starlette.exceptions import HTTPException
 
 
 def error_response(
-    status: int, code: str, message: str, details: list | None = None, headers: dict | None = None
+    status: int,
+    code: str,
+    message: str,
+    details: list | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     return JSONResponse(
         status_code=status,
@@ -52,6 +57,11 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             headers={"WWW-Authenticate": "Bearer"},
         )
     messages = {
+        "model_unavailable": "Fact extraction is temporarily unavailable. Try again later.",
+        "extraction_timeout": "Fact extraction timed out. Try again.",
+        "extraction_invalid_output": "Fact extraction returned an invalid response. Try again.",
+        "description_needs_detail": "Add concrete details about what happened, then submit a new request.",
+        "intake_not_found": "Research request not found.",
         "terms_acceptance_required": "Accept the current research terms to continue.",
         "terms_version_changed": "The terms changed. Reload and review the current version.",
         "terms_unavailable": "Terms are temporarily unavailable. Try again later.",
