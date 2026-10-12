@@ -2545,3 +2545,277 @@ US-01-D acceptance criteria
 6	corpus_runs records time, corpus type, document count	✅ tested; run 330 recorded 20
 
 What’s left to finish the story is process: everything is still uncommitted. Tell me when to commit and push. I can also open the PR into main for the team to review, like PRs #4–#11. And the repeated sample line on the page is still unfixed if you want it in this PR.
+
+PPROMPT 27]
+what else do we have left?
+
+Of US-04-D’s 15 steps (0–14), Step 0 is mostly done and Step 1 is done. That leaves 13 steps:
+
+#	Step	Task	Status
+0	Load statutes locally	setup	🟡 Indiana ✓, U.S. Code 15 and 29 ✓, title 42 missing (ask Noah for his snapshot)
+1	scope.py → jurisdictions_for	T-22	✅ done, 7 tests
+2	records.py → Candidate	T-22	⏳ next, planned
+3	vector.py → vector_search + tests	T-22	
+4	keyword.py → keyword_search + tests	T-23	
+5	fusion.py → fuse (rank fusion) + tests	T-24	
+6	schemas/research.py → request/response, checked against Noah’s fixture	T-24	
+7	the relevance gate MIN_SIMILARITY + tests	T-25	
+8	services/retrieval.py → retrieve_for_text	T-24	
+9	snapshot tables + migration 0008	T-24	
+10	retrieve + search_text_for (description-only stand-in)	T-24	
+11	router: POST /research/retrieve, GET /research/retrievals/{id} + tests	T-24	
+12	/research/results page + frontend tests	T-26	
+13	10-question benchmark + tuning MIN_SIMILARITY	T-27	
+14	full test runs, criteria check, browser walkthrough, commit, PR, AI prompt log	wrap-up	
+
+By task: T-22 is ⅓ done; T-23, T-24, T-25, T-26 and T-27 haven’t started.
+
+Outside the code, still open:
+
+Standup items:
+Shrey: fact-confirmation timing, error codes, contract v0.3, the button on /research
+Noah: statute snapshot, snapshot table shape, category tagging
+Khue: ?retrieval_id= support on the sources view, the refresh-date rule
+and that T-22/T-23 slipped
+Week 2 AI prompt log: your Week 2 entries are in Rachel.txt from your commit, but check they cover this week before the review.
+
+Timing: US-04-D was planned at 16 hours across 10/07–10/19. With T-22 and T-23 slipping, all of it now falls in Week 3, which ends 10/19.
+
+Ready to write Step 2 (Candidate) whenever you are.
+
+PROMPT 28]
+finish t22 then report back to me
+
+REPONSE 28]
+I’ll finish T-22: Step 2 (Candidate) and Step 3 (vector_search with its tests), then report. First, the column lists for both models, since the test helpers must build valid rows for both tables.
+
+Step 2: the Candidate record.
+
+Step 3: vector_search.
+
+Two fixes to my first draft: use SQLAlchemy’s select() (as the rest of the codebase does) instead of the awkward db.query(...).statement, and cap ef_search at pgvector’s maximum of 1000.
+
+The real-data test confirms it works: an Indiana deposit query correctly surfaces Ind. Code § 32-31-3-12 as the top result among 60 mixed statute/case hits from 13,000+ chunks. Before writing formal tests, I’ll verify three things: whether federal law can appear in Indiana searches, whether the ef_search fix actually matters, and whether the HNSW index is really being used.
+
+Testing confirms the real bug: without the two settings, a federal-only search returns 0 results because the top 40 candidates are all Indiana rows, whereas enabling them yields 60 correct results. I’ll make this the main regression test, then build out the test helpers.
+
+I’ll remove the last assertion in the filter test since it can never fail and proves nothing, and move the test helper into a helpers.py file (e.g. tests/ingestion/helpers.py) to match the repo’s existing convention instead of importing from conftest.py.
+
+The header comment on line 4 exceeds the 100-character line width, so I’ll rewrap it and run the tests. Then I’ll temporarily revert the fix to confirm the main test catches the bug.
+
+All 12 pass, and removing the fix makes the filter test fail as intended. Last, the full backend suite, now that your database holds 13,000+ real chunks:
+
+T-22 (vector search) is done
+
+Files (all new, all yours, not committed):
+
+File	What it is
+app/retrieval/scope.py	jurisdictions_for: Indiana → Indiana + federal; federal → federal only; anything else is an error
+app/retrieval/records.py	Candidate (a chunk plus its similarity, frozen) and CHUNK_TABLES
+app/retrieval/vector.py	vector_search(db, query, jurisdiction, limit=50) over both tables, plus use_enough_of_the_index
+tests/retrieval/	test_scope.py (7 tests), test_vector.py (5 tests), shared conftest.py and helpers.py (made-up rows with real embeddings)
+
+No teammate files were touched. Shrey’s Jurisdiction enum is only imported.
+
+On your real corpus (13,121 chunks), vector_search returns:
+
+“landlord kept my security deposit” (Indiana) → Ind. Code § 32-31-3-12 first, the actual deposit-return statute
+“employer won’t pay overtime” (Indiana) → Indiana wage statutes, then 29 U.S.C. § 207 (federal overtime), so federal law does appear in Indiana searches
+
+A bug we would otherwise have shipped: with pgvector’s default settings, a federal-only search returned 0 results on your corpus. The index only hands back its 40 nearest rows, all of them Indiana, and the jurisdiction filter then removed every one. use_enough_of_the_index fixes it (60 of 60 returned). A test reproduces the situation, and fails when I remove the fix, so it can’t come back unnoticed.
+
+Two smaller fixes made along the way:
+
+jurisdictions_for returned enum members instead of plain strings, which risked SQL matching nothing.
+The query sorts by distance only (so the index is used), with ties broken by id in Python.
+
+Checked: retrieval tests 12/12, full backend 413 passed, ruff clean.
+
+Acceptance criteria covered so far:
+
+#2 (only the chosen state or federal law): ✅ tested
+#4 (same order every time): ✅ tested for vector search; checked again after fusion
+#1 (both case law and statutes): ✅ vector half; T-23 adds keyword search
+Next: T-23, keyword_search in app/retrieval/keyword.py
+
+It has the same shape as vector_search and returns Candidates, so fusion treats both alike. Three things make it work on real descriptions:
+
+Match any of the words, not all. plainto_tsquery requires every word, so a 20-word description would match almost nothing. It gets rewritten into an OR query; ts_rank_cd still ranks chunks that match more words higher.
+Use the exact index expression to_tsvector('english', text) with the literal 'english', so the existing full-text indexes are used (your 0004, Noah’s 0006).
+Also compute the cosine similarity of each keyword hit, so the relevance gate can drop weak word-only matches.
+
+The tests mirror the vector ones, plus “a description matches a chunk that has only some of its words” and “a query of only stop words (like ‘the and of’) returns nothing instead of erroring.”
+
+Want me to do T-23 the same way, finish it and report back?
+
+PROMPT 29]
+check current main data and see if theres anything relevant to me
+
+RESPONSE 29]
+Shrey merged fact extraction and saving user-reviewed facts (PR #13, about an hour ago). That’s the blocker for your T-24, so I’ll look at exactly what he built.
+
+Yes, one change matters a lot. Shrey merged fact extraction and confirmation into main (PR #13, 13:52 today), which removes your biggest T-24 blocker. Nothing else on main or other branches has changed since your merge; Noah’s and Khue’s branches are unchanged since Oct 8–9.
+
+What Shrey built
+POST /intake/{query_id}/extract: the AI extracts up to 12 facts from the description.
+PUT /intake/{query_id}/facts: the user edits or deletes facts and confirms. These are stored on the query:
+ResearchQuery.confirmed_facts: a list of {"id": "fact-1", "text": "…"} (new JSONB column)
+ResearchQuery.facts_status = "confirmed"
+/research page: after confirming, it says “Reviewed facts saved. Search integration is the next step; no search has run.” That message is where your feature plugs in.
+Migration 0008_confirmed_intake_facts, built on top of your case_law_jurisdiction_codes.
+What this changes in your US-04-D plan
+
+1. Drop the description-only stand-in and follow the contract. search_text_for(query) (Step 10) can now be the real thing:
+
+facts_status != "confirmed" → 409 facts_not_confirmed, as the contract requires
+otherwise, search on the confirmed facts
+
+2. ⚠️ There’s no facts_revision. The contract says confirming increments a revision and retrieval records it, so Noah can reject a stale retrieval with 409 stale_retrieval. Shrey’s code has no revision column, and re-confirming just overwrites the facts. Options:
+
+ask Shrey to add a facts_revision integer (incremented in confirm_facts), recommended, since the contract asks for it, or
+record 1 for now and leave stale detection to Sprint 2.
+
+Either way it’s a standup item.
+
+3. ⚠️ Embedding length limit. The embedding model reads at most 512 tokens. A description (up to 2,000 characters) plus up to 12 facts (up to 500 characters each) can be much longer, and the extra is silently cut off. Facts placed after the description would be the part that gets lost. So the search text should put the user-confirmed facts first (they’re the corrected version), then the description. Keyword search has no such limit.
+
+4. Your snapshot migration moves up a number. The new head is confirmed_intake_facts, so your snapshot-tables migration becomes 0009 with down_revision = "confirmed_intake_facts". 0008 is now Shrey’s.
+
+5. Error codes: Shrey used intake_not_found for missing or other users’ queries (the contract’s table says query_not_found). It’s already in core/errors.py. Reusing intake_not_found keeps the app consistent and avoids one edit to his file. You’d still need to add facts_not_confirmed and retrieval_not_found.
+
+6. The results page entry point is now obvious: a “Find relevant law” button next to “Reviewed facts saved” on Shrey’s /research page. It’s his file, so ask him, or he can add the button that routes to your page.
+
+What I’d do now
+
+Your US-04-D branch doesn’t have Shrey’s changes yet. I’d merge main into feature/US-04-D-retrieval; your uncommitted T-22 files are separate from what he changed, so they’re unaffected. Then run alembic upgrade head for his column, and update the plan’s Steps 9–12 with points 1–6.
+
+Want me to do that merge and migration now? And for point 2: should I raise facts_revision with Shrey (I can draft the message), or go with 1 for now?
+
+PROMPT 30]
+do that merge and migration then plan out the next task
+
+RESPONSE 30]
+The merge was a clean fast-forward, and your uncommitted T-22 files are untouched. Next, the migration and a full test run:
+
+Migration confirmed, backend (432) and frontend (43) tests all passing, and branches are synced at 9d49fbe. Now updating the saved plan to reflect Shrey’s changes.
+
+Before planning T-23, I’ll test its key SQL on your real corpus (read-only queries): the OR rewrite, the stop-word case, and whether the full-text index is used.
+
+The SQL checks confirm the OR-rewrite fixes the zero-match issue, but surfaced a ranking problem: because “security” stems to “secur” and matches “securities,” top results pull in irrelevant securities-law chunks instead of the deposit statute. I’ll compare ranking methods to fix this before finalizing the plan.
+
+Ranking by number of distinct query words matched fixes the quality issue, surfacing Indiana landlord-tenant statutes with §32-31-3-12 first, but it took 837ms on 13,000 chunks since it rereads all 3,502 matches—too slow for the full ~190,000-chunk corpus. I’ll now test a faster way to compute the same ranking using the index for each word.
+
+The faster version gives the same ranking in 10.8 ms instead of 837 ms, about 80× faster, because each word becomes its own indexed lookup. That’s the approach for T-23.
+
+Merge and migration: done
+feature/US-04-D-retrieval	fast-forwarded to main 9d49fbe (Shrey’s PR #13), pushed; your T-22 files untouched
+Database	at confirmed_intake_facts (head); research_queries.confirmed_facts exists
+Tests	backend 432 passed, frontend 43 passed
+Saved plan	updated: the snapshot migration is 0009 on top of Shrey’s 0008; retrieval uses confirmed facts (facts first, because of the 512-token limit) and 409s if they’re unconfirmed; intake_not_found is reused; the “Find relevant law” button sits after Shrey’s “Reviewed facts saved”; facts_revision is a standup item
+Next task: T-23, keyword search (app/retrieval/keyword.py)
+
+What it does: finds chunks that share words with the user’s facts, as a counterweight to vector search, which finds chunks that mean the same. Keyword search catches exact terms like “security deposit” or “§ 207” that embeddings can blur.
+
+Measured on your corpus before planning:
+
+Approach	Deposit question → top results	Time
+All words required (plainto_tsquery)	nothing (0 matches)	
+Any word, ranked by ts_rank_cd	❌ securities law (the stemmer makes “security” → secur)	
+Any word, ranked by number of distinct query words matched, then ts_rank_cd	✅ § 32-31-3-12, 32-31-1-23, 32-31-3-13, 32-31-3-19	837 ms
+Same ranking, one index lookup per word	✅ same	10.8 ms
+The function
+
+keyword_search(db, query, jurisdiction, limit=50) -> list[Candidate], the same signature as vector_search:
+
+jurisdictions_for(jurisdiction) first, so an unsupported code fails before any work.
+Split the query into search words: to_tsvector('english', query) gives stemmed, de-duplicated words, with stop words and punctuation removed. If there are none (“the and of it”), return [].
+Per table, count how many query words each chunk matches: one indexed condition per word, using the literal 'english' form, the exact expression both full-text indexes are built on. Keep chunks matching ≥ 1 word, filtered by jurisdiction, and keep a pool of the best 500 by words matched.
+Within that pool, rank by words_matched desc, then ts_rank_cd against the OR query (so a chunk that uses the words more densely comes first), then id.
+Also select the cosine similarity to embed_query(query) for each result, so the relevance gate (T-25) can drop keyword hits that share words but not meaning. That’s exactly the securities-law case.
+Return Candidate(row, similarity, keyword_rank=words_matched + rank_cd/…). Simpler: store keyword_rank as the position-defining tuple’s first value, words_matched; fusion only needs the order.
+Merge both tables’ results, sort with the same key, and return the top limit.
+
+Decisions and why:
+
+Words matched before ts_rank_cd: measured above. It’s the difference between securities law and the deposit statute.
+One indexed lookup per word, not re-reading every matching chunk: 80× faster, and it scales to Noah’s full corpus.
+A pool of 500 before the final ranking, so ts_rank_cd (which does re-read text) runs on at most 500 rows.
+No embedding needed for matching, only one embed_query for the gate’s similarity. Vector search embeds the same text, and that’s cheap (~10 ms).
+The search words come from the query text itself. User text never becomes SQL syntax, because to_tsvector returns plain words that are passed as bound values.
+
+Tests (tests/retrieval/test_keyword.py, the same style as the vector tests):
+
+A description matches a chunk containing only some of its words (the bug the OR rewrite fixes).
+A chunk matching more distinct words ranks above one repeating a single word many times (the securities case, recreated with made-up rows).
+Jurisdiction filter: federal-only never returns Indiana rows.
+The same query twice → the same order.
+A stop-word-only query → [], no error.
+Quotes, &, |, % in the query don’t break it.
+An unsupported jurisdiction is rejected before any query.
+Keyword hits carry a real similarity (between -1 and 1, not 0 or None).
+
+Things to think about:
+
+Long descriptions: 2,000 characters might give ~150 distinct words, so ~150 index lookups per table. That should still take tens of milliseconds, but I’ll time a maximum-length description during implementation. If it’s slow, cap the words used (for example, the 40 rarest), which also improves ranking.
+Keyword search alone is still rough. Fusion and the gate (T-24/T-25) are what combine it with vector search into good results. The benchmark in T-27 measures the combination.
+
+Ready for me to build T-23 when you say go. I’ll finish it, then report back as with T-22.
+
+PROMPT 32]
+test out my t-23 code
+
+RESPONSE 32]
+Testing confirms correct behavior across real data: deposit statutes rank first, stop words resolve to [], symbols are handled, federal-only searches stay federal, and long descriptions still surface § 32-31-3-12 as top hit. Since the 232 ms timing may reflect cold-start embedding model warm-up, I’ll rerun it warm and verify the SQLAlchemy-generated SQL still uses the index.
+
+The index is being used and embedding only takes 3ms, but most of the ~127ms overhead comes from pulling all 500 pool rows per table into Python when only the top 50 are needed. I’ll move the sorting and limiting into the database query itself.
+
+The warm run holds at 92 ms with unchanged top results—remaining cost comes from ts_rank_cd rereading up to 500 pool chunks per table, which T-27 can tune via POOL_SIZE if needed. Now I’ll run the tests, which use made-up words like “zorblax” and “quindle” so they behave consistently regardless of the underlying database.
+
+All 10 pass. Now the same check as before, breaking the code on purpose:
+
+rank by ts_rank_cd alone (the original securities-law bug)
+stop quoting words (the injection safety)
+T-23 (keyword search) is done
+
+Files (yours, not committed; no teammate files touched):
+
+File	
+app/retrieval/keyword.py	keyword_search(db, query, jurisdiction, limit=50), plus query_words, quoted, best_matches
+app/retrieval/records.py	keyword_rank is now documented as the number of distinct words matched
+tests/retrieval/test_keyword.py	10 tests
+
+On your real corpus:
+
+Query	Result
+Deposit description (Indiana)	Ind. Code § 32-31-3-12 first, then the other § 32-31 landlord–tenant sections. The plain ts_rank_cd ranking had put securities law first.
+Overtime (federal only)	29 U.S.C. § 207 first, federal rows only
+2,000-character description	works (31 search words), top hit still § 32-31-3-12
+Only stop words / quotes, &, |, %	[] / handled safely
+Speed (warm)	~90 ms, using the full-text indexes (Bitmap Index Scan on ix_statute_chunks_text_search)
+
+Speed-ups found while building:
+
+Counting distinct words with one index lookup per word, instead of re-reading every matching chunk: 840 ms → 11 ms for that step.
+Sorting and limiting in the database, so only 50 rows per table are loaded instead of 500: 130 ms → 92 ms.
+
+Breaking it on purpose:
+
+Ranking by ts_rank_cd alone → 3 tests fail, including “more different words beat one repeated word”.
+Removing the quoting → only the direct quoted() test fails. To be accurate: the database test still passed, because to_tsvector already strips operator characters before quoting happens. So quoting is a second layer of safety, not the only one.
+
+Totals: retrieval tests 22, full backend suite 442 passed, ruff clean.
+
+US-04-D progress: T-22 ✅, T-23 ✅. Both searches return the same Candidate list, ready to combine.
+
+Next: T-24 starts with Step 5, fuse() in app/retrieval/fusion.py
+
+This combines the vector and keyword results into one top-10 list using reciprocal rank fusion (RRF, k = 60), as the contract specifies.
+
+How it works: each chunk’s score is the sum of 1 / (60 + rank) over the lists it appears in.
+Example: a chunk ranked 1st in vector and 2nd in keyword search scores 1/61 + 1/62 ≈ 0.0325, which is exactly the shape of Noah’s fixture scores.
+It’s a pure function (no database) and needs only the two Candidate lists in order.
+Order: score desc, then the integer id, so results repeat exactly (criterion 4).
+Output: ranks 1–10, each hit with its fused score.
+Tests: hand-computed scores, both lists beat one list, the id tie-break, the cap at 10, and an empty input.
+
+Ready to build Step 5 when you say go, or the rest of T-24 (Steps 5–11) in one go, reporting back at the end like T-22 and T-23.
