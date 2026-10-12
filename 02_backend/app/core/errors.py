@@ -57,11 +57,17 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             headers={"WWW-Authenticate": "Bearer"},
         )
     messages = {
-        "model_unavailable": "Fact extraction is temporarily unavailable. Try again later.",
+        "model_unavailable": "The model is temporarily unavailable. Try again later.",
         "extraction_timeout": "Fact extraction timed out. Try again.",
         "extraction_invalid_output": "Fact extraction returned an invalid response. Try again.",
         "description_needs_detail": "Add concrete details about what happened, then submit a new request.",
         "intake_not_found": "Research request not found.",
+        "retrieval_not_found": "Retrieval not found.",
+        "no_retrieval_results": (
+            "No relevant sources were found, so there is nothing to answer from."
+        ),
+        "generation_invalid_output": "Answer generation returned an invalid response. Try again.",
+        "generation_timeout": "Answer generation timed out. Try again.",
         "terms_acceptance_required": "Accept the current research terms to continue.",
         "terms_version_changed": "The terms changed. Reload and review the current version.",
         "terms_unavailable": "Terms are temporarily unavailable. Try again later.",

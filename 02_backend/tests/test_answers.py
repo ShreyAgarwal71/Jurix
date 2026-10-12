@@ -1,0 +1,308 @@
+"""Specification of POST /research/generate (app/routers/research.py, app/services/answers.py).
+
+Tests named test_db_* need the Docker database running and migrated (the app.answers table).
+Each one runs inside a transaction that is rolled back at the end, and the endpoint reads and
+writes through the same session, so it sees the test's rows and the dev database is left as it
+was. The other tests never touch the database. No test calls a real model: the model is always
+FakeAiClient from tests/test_generation.py. To run only the tests without the database:
+    uv run pytest tests/test_answers.py -k "not test_db_"
+"""
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.ai.client import ModelTimeoutError, ModelUnavailableError
+from app.core.auth import require_research_user
+from app.core.db import engine, get_db
+from app.main import app
+from app.models.answer import Answer
+from app.services import answers
+from app.services.answers import RetrievalSnapshot
+from app.services.generation import finish_answer
+from tests.test_generation import GOOD_DRAFT, GOOD_REPLY, FakeAiClient
+
+PATH = "/research/generate"
+# The demo fixture's retrieval, the only one find_snapshot serves for now.
+REQUEST = {"retrieval_id": "ret_demo_01"}
+# The research user every request comes from, unless a test signs in someone else.
+OWNER = "test-answer-owner"
+# What finish_answer makes of GOOD_DRAFT on the fixture, as the response and the stored row hold
+# it: citations are numbered in order of first appearance, so 1637 is 1 in both sentences.
+FINISHED = [
+    {
+        "sentence_id": "sent_1",
+        "text": "A landlord must return a security deposit, minus any deductions listed in a "
+        "written notice, within 45 days after the rental agreement ends and the tenant gives "
+        "back the unit.",
+        "citations": [
+            {
+                "citation_number": 1,
+                "source_id": "1637",
+                "validated": True,
+                "citation": "Ind. Code § 32-31-3-12",
+                "title": "Return of deposits; deductions; liability",
+            }
+        ],
+    },
+    {
+        "sentence_id": "sent_2",
+        "text": "A landlord who has the tenant's mailing address in writing but mails no "
+        "itemized list of damages within 45 days after the tenant moves out must return the "
+        "full deposit right away.",
+        "citations": [
+            {
+                "citation_number": 2,
+                "source_id": "1640",
+                "validated": True,
+                "citation": "Ind. Code § 32-31-3-14",
+                "title": "Notice of damages; refund of remaining deposits",
+            },
+            {
+                "citation_number": 3,
+                "source_id": "1641",
+                "validated": True,
+                "citation": "Ind. Code § 32-31-3-15",
+                "title": "Remittance of full deposit",
+            },
+            {
+                "citation_number": 1,
+                "source_id": "1637",
+                "validated": True,
+                "citation": "Ind. Code § 32-31-3-12",
+                "title": "Return of deposits; deductions; liability",
+            },
+        ],
+    },
+]
+
+
+@pytest.fixture
+def session() -> Iterator[Session]:
+    """A session inside a transaction that is rolled back, so the dev database is untouched."""
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
+            yield session
+        transaction.rollback()
+
+
+@pytest.fixture
+def fake(monkeypatch: pytest.MonkeyPatch) -> FakeAiClient:
+    """The model every request asks, with one good reply (GOOD_REPLY). A test that needs other
+    replies sets fake.replies; fake.prompts records each time the model was asked.
+    """
+    model = FakeAiClient([GOOD_REPLY])
+    monkeypatch.setattr(answers, "generation_client", lambda: model)
+    return model
+
+
+@pytest.fixture
+def client(session: Session, fake: FakeAiClient) -> Iterator[TestClient]:
+    """A client signed in as OWNER, with the fake model, whose requests read and write through
+    `session`.
+    """
+
+    def override_db() -> Iterator[Session]:
+        yield session
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[require_research_user] = lambda: OWNER
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(require_research_user, None)
+
+
+@pytest.fixture
+def client_without_db(fake: FakeAiClient) -> Iterator[TestClient]:
+    """A client signed in as OWNER, with the fake model, for requests that must end before they
+    ask for a session: get_db gives None and opens no connection, so these tests run without
+    the database.
+    """
+    app.dependency_overrides[get_db] = lambda: None
+    app.dependency_overrides[require_research_user] = lambda: OWNER
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(require_research_user, None)
+
+
+def stored(session: Session, user_id: str = OWNER) -> list[Answer]:
+    """The rows of app.answers that belong to `user_id`, as the test's session sees them."""
+    return list(session.scalars(select(Answer).where(Answer.user_id == user_id)))
+
+
+def test_db_generate_stores_and_returns_the_finished_answer(client, session):
+    response = client.post(PATH, json=REQUEST)
+
+    assert response.status_code == 200
+    body = response.json()
+    # Exactly the contract's keys: in particular no user_id.
+    assert set(body) == {
+        "answer_id",
+        "query_id",
+        "retrieval_id",
+        "facts_revision",
+        "status",
+        "sentences",
+        "word_count",
+        "message",
+        "disclaimer",
+        "case_treatment_notice",
+    }
+    assert body["status"] == "answered"
+    assert body["sentences"] == FINISHED
+    assert body["word_count"] == 62
+    assert body["message"] is None
+    assert body["query_id"] == "qry_demo_01"
+    assert body["facts_revision"] == 1
+    assert body["disclaimer"] == "Research, not legal advice."
+    assert body["case_treatment_notice"] == (
+        "Jurix does not verify whether a cited case has been overruled or superseded."
+    )
+    row = session.get(Answer, body["answer_id"])
+    assert row is not None
+    assert row.user_id == OWNER
+    assert row.sentences == FINISHED
+    assert row.status == "answered"
+    assert row.word_count == 62
+
+
+def test_db_a_repeat_request_returns_the_stored_answer_without_the_model(client, session, fake):
+    first = client.post(PATH, json=REQUEST)
+    second = client.post(PATH, json=REQUEST)
+
+    assert second.json() == first.json()
+    assert len(fake.prompts) == 1
+    assert len(stored(session)) == 1
+
+
+def test_db_each_user_gets_their_own_answer(client, session, fake):
+    first = client.post(PATH, json=REQUEST)
+    app.dependency_overrides[require_research_user] = lambda: "another-owner"
+    fake.replies.append(GOOD_REPLY)
+    second = client.post(PATH, json=REQUEST)
+
+    assert second.json()["answer_id"] != first.json()["answer_id"]
+    assert len(stored(session, "another-owner")) == 1
+    assert len(stored(session)) == 1
+
+
+def test_db_an_answer_with_no_cited_sentence_is_insufficient_support(client, session, fake):
+    fake.replies = ['{"sentences": [{"sentence": "Deposits are regulated.", "source_ids": []}]}']
+
+    response = client.post(PATH, json=REQUEST)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "insufficient_support"
+    assert body["sentences"] == []
+    assert body["word_count"] == 0
+    assert body["message"] == (
+        "The retrieved sources did not support an answer that could be validated."
+    )
+    [row] = stored(session)
+    assert row.status == "insufficient_support"
+
+
+@pytest.mark.parametrize(
+    ("replies", "status", "code"),
+    [
+        ([ModelTimeoutError("slow")], 504, "generation_timeout"),
+        ([ModelUnavailableError("down")], 503, "model_unavailable"),
+        (["no", "still no"], 502, "generation_invalid_output"),
+    ],
+)
+def test_db_a_provider_failure_stores_nothing(client, session, fake, replies, status, code):
+    fake.replies = list(replies)  # a copy: the fake model takes replies off its list
+
+    response = client.post(PATH, json=REQUEST)
+
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
+    assert response.json()["error"]["retryable"] is True
+    assert stored(session) == []
+
+
+def test_db_a_second_store_for_the_same_retrieval_returns_the_first_row(session):
+    snapshot = answers.find_snapshot(OWNER, "ret_demo_01")
+    passages = snapshot.passages
+    first = answers.store_answer(session, OWNER, snapshot, finish_answer(GOOD_DRAFT, passages))
+
+    # Two requests at once both found no stored answer and both asked the model; the one that
+    # stores second breaks the unique constraint and gets the first one's row instead.
+    second = answers.store_answer(session, OWNER, snapshot, [])
+
+    assert second.id == first.id
+    assert second.status == "answered"
+    assert len(stored(session)) == 1  # the rollback left the first row
+
+
+def test_an_unknown_retrieval_is_404_before_the_model_is_asked(client_without_db, fake):
+    response = client_without_db.post(PATH, json={"retrieval_id": "ret_unknown"})
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "retrieval_not_found"
+    assert fake.prompts == []
+
+
+def test_a_retrieval_without_results_is_409(client_without_db, fake, monkeypatch):
+    empty = RetrievalSnapshot(
+        retrieval_id="ret_empty",
+        query_id="qry_demo_01",
+        facts_revision=1,
+        status="no_relevant_results",
+        facts=["A fact."],
+        passages=[],
+    )
+    monkeypatch.setattr(answers, "find_snapshot", lambda user_id, retrieval_id: empty)
+
+    response = client_without_db.post(PATH, json={"retrieval_id": "ret_empty"})
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "no_retrieval_results"
+    assert fake.prompts == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"retrieval_id": ""}, {"retrieval_id": "ret_demo_01", "extra": 1}],
+)
+def test_the_request_body_is_checked(client_without_db, body):
+    response = client_without_db.post(PATH, json=body)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["retryable"] is False
+
+
+def test_unverified_request_is_denied_before_database_access():
+    def forbidden_db():
+        pytest.fail("Unauthenticated requests must not open a database session")
+
+    app.dependency_overrides[get_db] = forbidden_db
+    try:
+        with TestClient(app) as client:
+            response = client.post(PATH, json=REQUEST)
+            assert response.status_code == 401
+            assert response.json()["error"]["code"] == "authentication_required"
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def test_find_snapshot_serves_the_fixture_for_its_own_id_only():
+    snapshot = answers.find_snapshot(OWNER, "ret_demo_01")
+
+    ids = [passage.source_id for passage in snapshot.passages]
+    assert ids == ["1637", "1640", "1641", "1638", "54684"]
+    assert len(snapshot.facts) == 2
+    assert snapshot.status == "results_found"
+    assert snapshot.facts_revision == 1
+    assert answers.find_snapshot(OWNER, "ret_demo_02") is None

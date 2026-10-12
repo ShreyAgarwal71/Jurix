@@ -1,0 +1,155 @@
+"""POST /research/generate: the answer for a retrieval snapshot, stored and returned.
+
+The flow (03_documents/05 API Contract.md, section 5): find the retrieval snapshot, refuse one
+without results, return the answer already stored for it, else draft one with the model
+(app/services/generation.py), finish it (uncited sentences dropped, the 200-word limit, the
+citations numbered), store it and return it.
+
+What a reader must know:
+- Until retrieval stores snapshots, the only retrieval snapshot is the demo fixture
+  tests/fixtures/retrieval_security_deposit.json, served for its own id ret_demo_01 to every
+  signed-in research user; every other id is 404 retrieval_not_found. When Rachel's
+  POST /research/retrieve stores snapshots (T-24 to T-27), replace find_snapshot with a lookup
+  of that table by user and id (another user's id gets the same 404 as an unknown one), add
+  the contract's 409 stale_retrieval there (a facts_revision older than the query's), and add
+  the foreign keys of app.answers. Nothing else here changes.
+- A provider failure is the contract's 503 or 504 and a reply malformed twice its 502, as
+  codes app/core/errors.py turns into messages. Nothing the model wrote is logged.
+- The advice-language guard (contract: 503 answer_check_unavailable) is Khue's T-09 to T-11
+  and is not applied yet; its place is between finish_answer and the store.
+"""
+
+import json
+from pathlib import Path
+from typing import Literal
+
+from fastapi import HTTPException
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.ai.client import AiClient, ModelTimeoutError, ModelUnavailableError
+from app.ai.purdue_genai import client_from_settings
+from app.models.answer import Answer
+from app.schemas.generation import AnswerSentence, GenerateRequest, GenerateResponse
+from app.services.generation import (
+    GenerationOutputError,
+    Passage,
+    draft_answer,
+    finish_answer,
+    word_count,
+)
+
+FIXTURE = Path(__file__).resolve().parents[2] / "tests/fixtures/retrieval_security_deposit.json"
+# The contract's wording for an answer with no sentence left.
+NO_SUPPORT_MESSAGE = "The retrieved sources did not support an answer that could be validated."
+
+
+class RetrievalSnapshot(BaseModel):
+    """What generation needs from a stored retrieval: its ids, the confirmed facts, the hits."""
+
+    retrieval_id: str
+    query_id: str
+    facts_revision: int
+    status: Literal["results_found", "no_relevant_results"]
+    facts: list[str]
+    passages: list[Passage]
+
+
+def find_snapshot(user_id: str, retrieval_id: str) -> RetrievalSnapshot | None:
+    """This user's retrieval snapshot with this id, or None. The fixture only (see the module
+    docstring), which belongs to every user, so user_id is not read yet.
+    """
+    fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    retrieval = fixture["retrieval"]
+    if retrieval_id != retrieval["retrieval_id"]:
+        return None
+    return RetrievalSnapshot(
+        retrieval_id=retrieval["retrieval_id"],
+        query_id=retrieval["query_id"],
+        facts_revision=retrieval["facts_revision"],
+        status=retrieval["status"],
+        facts=[fact["text"] for fact in fixture["confirmed_facts"]["facts"]],
+        passages=retrieval["hits"],
+    )
+
+
+def generation_client() -> AiClient:
+    """The model client .env describes; tests replace this function with a fake."""
+    return client_from_settings()
+
+
+def generate_answer(db: Session, user_id: str, request: GenerateRequest) -> GenerateResponse:
+    """The stored answer for this user and retrieval, or a new one, drafted, finished and stored."""
+    snapshot = find_snapshot(user_id, request.retrieval_id)
+    if snapshot is None:
+        raise HTTPException(404, detail="retrieval_not_found")
+    if snapshot.status == "no_relevant_results":
+        raise HTTPException(409, detail="no_retrieval_results")
+    answer = stored_answer(db, user_id, snapshot)
+    if answer is None:
+        answer = store_answer(db, user_id, snapshot, answer_sentences(snapshot))
+    return response_for(answer)
+
+
+def stored_answer(db: Session, user_id: str, snapshot: RetrievalSnapshot) -> Answer | None:
+    """The answer this user already has for this retrieval and facts revision, if any."""
+    return db.scalar(
+        select(Answer).where(
+            Answer.user_id == user_id,
+            Answer.retrieval_id == snapshot.retrieval_id,
+            Answer.facts_revision == snapshot.facts_revision,
+        )
+    )
+
+
+def answer_sentences(snapshot: RetrievalSnapshot) -> list[AnswerSentence]:
+    """Draft an answer with the model and finish it; a failure is the contract's error code."""
+    try:
+        draft = draft_answer(generation_client(), snapshot.facts, snapshot.passages)
+    except ModelUnavailableError:
+        raise HTTPException(503, detail="model_unavailable") from None
+    except ModelTimeoutError:
+        raise HTTPException(504, detail="generation_timeout") from None
+    except GenerationOutputError:
+        raise HTTPException(502, detail="generation_invalid_output") from None
+    return finish_answer(draft, snapshot.passages)
+
+
+def store_answer(
+    db: Session, user_id: str, snapshot: RetrievalSnapshot, sentences: list[AnswerSentence]
+) -> Answer:
+    """Save the finished answer, or return the one a request running at the same time saved."""
+    answer = Answer(
+        user_id=user_id,
+        query_id=snapshot.query_id,
+        retrieval_id=snapshot.retrieval_id,
+        facts_revision=snapshot.facts_revision,
+        status="answered" if sentences else "insufficient_support",
+        sentences=[sentence.model_dump() for sentence in sentences],
+        word_count=word_count([sentence.text for sentence in sentences]),
+    )
+    db.add(answer)
+    try:
+        db.commit()
+    except IntegrityError:
+        # A second request for the same retrieval (a reload while the model was still writing)
+        # stored its answer first and the unique constraint refused this one: use that row.
+        db.rollback()
+        return stored_answer(db, user_id, snapshot)
+    return answer
+
+
+def response_for(answer: Answer) -> GenerateResponse:
+    """The contract's response for a stored answer; message appears only without support."""
+    return GenerateResponse(
+        answer_id=answer.id,
+        query_id=answer.query_id,
+        retrieval_id=answer.retrieval_id,
+        facts_revision=answer.facts_revision,
+        status=answer.status,
+        sentences=answer.sentences,
+        word_count=answer.word_count,
+        message=None if answer.status == "answered" else NO_SUPPORT_MESSAGE,
+    )

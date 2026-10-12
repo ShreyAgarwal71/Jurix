@@ -1,12 +1,14 @@
-"""The sentence and citation objects of a finished answer, as POST /research/generate returns
-them (03_documents/05 API Contract.md, section 5).
+"""The request and response of POST /research/generate, and the sentence and citation objects
+of the finished answer it returns (03_documents/05 API Contract.md, section 5).
 
 They keep the contract's conventions: snake_case names and ids as opaque strings. The two
 optional fields of Citation, citation and title, are not in the contract: they carry the
 passage's name to the page (Noah, 2026-10-12). A client written to the contract can ignore them.
 """
 
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 
 class Citation(BaseModel):
@@ -36,3 +38,32 @@ class AnswerSentence(BaseModel):
     sentence_id: str  # "sent_1": the sentence's place in the answer
     text: str
     citations: list[Citation]
+
+
+class GenerateRequest(BaseModel):
+    """The body of POST /research/generate: the retrieval to answer from."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    retrieval_id: Annotated[str, StringConstraints(min_length=1, strict=True)]
+
+
+class GenerateResponse(BaseModel):
+    """The finished answer for a retrieval. status is "answered" with at least one sentence, or
+    "insufficient_support" with none, word_count 0 and the contract's message.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    answer_id: str
+    query_id: str
+    retrieval_id: str
+    facts_revision: int
+    status: Literal["answered", "insufficient_support"]
+    sentences: list[AnswerSentence]
+    word_count: int
+    message: str | None = None  # only with insufficient_support
+    disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
+    case_treatment_notice: Literal[
+        "Jurix does not verify whether a cited case has been overruled or superseded."
+    ] = "Jurix does not verify whether a cited case has been overruled or superseded."
