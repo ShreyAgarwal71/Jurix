@@ -199,7 +199,7 @@ export default function Page() {
         )}
 
         <p className="text-neutral-400">You&apos;re already signed in.</p>
-        <Link href="/research" className="underline">Go to research</Link>
+        <Link href="/" className="underline">Go to homepage</Link>
       </main>
     );
   }

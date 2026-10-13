@@ -153,27 +153,23 @@ describe("sign-up", () => {
   it("shows a way on when already signed in", () => {
     mocks.signedIn = true;
     render(<SignUpPage />);
-    const link = screen.getByRole("link", { name: "Go to research" });
-    expect(link.getAttribute("href")).toBe("/research");
+    const link = screen.getByRole("link", { name: "Go to homepage" });
+    expect(link.getAttribute("href")).toBe("/");
   });
 
-  it("shows the API's message when the terms acceptance fails", async () => {
+  // The terms calls the sign-up page makes after the code; `accept` is what
+  // POST /terms/accept answers. Anything else (GET /auth/me) answers 200.
+  const termsApi = (accept: { ok: boolean; status: number; json?: () => Promise<unknown> }) =>
     mocks.fetch.mockImplementation(async (url: string) => {
       if (url.endsWith("/terms/current"))
         return { ok: true, status: 200, json: async () => ({ version: "2026-10-04" }) };
-      if (url.endsWith("/terms/accept"))
-        return {
-          ok: false,
-          status: 409,
-          json: async () => ({
-            error: {
-              code: "email_already_registered",
-              message: "This email address is already linked to another Jurix profile.",
-            },
-          }),
-        };
+      if (url.endsWith("/terms/accept")) return accept;
       return { ok: true, status: 200 };
     });
+
+  // Fills the form, waits for the code step and submits a code: the steps every
+  // end-to-end sign-up test shares
+  async function signUpThroughTheCode() {
     // Clerk's resource re-renders the page itself; the mock is a plain object
     mocks.signUp.password.mockImplementation(async () => {
       Object.assign(mocks.signUp, {
@@ -199,14 +195,34 @@ describe("sign-up", () => {
     rerender(<SignUpPage />);
     change("Verification code", "123456");
     submitForm("Verify email");
-    expect(await alertText()).toContain("already linked to another Jurix profile");
-    screen.getByRole("button", { name: "Try again" });
+  }
+
+  it("records the terms acceptance after the code and opens the homepage", async () => {
+    termsApi({ ok: true, status: 200 });
+    await signUpThroughTheCode();
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/"));
     expect(mocks.fetch).toHaveBeenCalledWith(
       "http://api.test/terms/accept",
       expect.objectContaining({
         body: JSON.stringify({ version: "2026-10-04", accepted: true }),
       }),
     );
+  });
+
+  it("shows the API's message when the terms acceptance fails", async () => {
+    termsApi({
+      ok: false,
+      status: 409,
+      json: async () => ({
+        error: {
+          code: "email_already_registered",
+          message: "This email address is already linked to another Jurix profile.",
+        },
+      }),
+    });
+    await signUpThroughTheCode();
+    expect(await alertText()).toContain("already linked to another Jurix profile");
+    screen.getByRole("button", { name: "Try again" });
     expect(mocks.push).not.toHaveBeenCalled();
   });
 });
@@ -249,7 +265,7 @@ describe("email verification", () => {
 
   it.each([
     [403, "/terms"],
-    [200, "/research"],
+    [200, "/"],
   ])(
     "routes to the right page when /auth/me returns %i",
     async (status, route) => {
@@ -374,8 +390,8 @@ describe("sign-in", () => {
   it("shows a way on when already signed in", () => {
     mocks.signedIn = true;
     render(<SignInPage />);
-    const link = screen.getByRole("link", { name: "Go to research" });
-    expect(link.getAttribute("href")).toBe("/research");
+    const link = screen.getByRole("link", { name: "Go to homepage" });
+    expect(link.getAttribute("href")).toBe("/");
   });
 
   it("asks for help when Clerk needs another step", async () => {
@@ -399,7 +415,7 @@ describe("sign-in", () => {
     });
     signInWith("test@example.com", "some-password");
     expect(await alertText()).toContain("We couldn't finish signing you in.");
-    expect(screen.getByRole("link", { name: "Go to research" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to homepage" })).toBeTruthy();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 });

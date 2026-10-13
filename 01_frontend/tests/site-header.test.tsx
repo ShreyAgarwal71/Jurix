@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SiteHeader } from "../src/app/components/site-header";
 
@@ -36,12 +36,13 @@ describe("site header", () => {
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   });
 
-  it("offers Sign out to a signed-in user", () => {
+  it("offers Sign out to a signed-in user, which lands on the homepage", () => {
     mocks.signedIn = true;
     mocks.pathname = "/research";
     render(<SiteHeader />);
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(mocks.signOut).toHaveBeenCalledWith({ redirectUrl: "/" });
   });
 
   it("stays off the authentication pages", () => {
