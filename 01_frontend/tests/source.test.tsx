@@ -1,0 +1,67 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import SourcePage from "../src/app/sources/[id]/page";
+import { ApiError } from "../src/lib/api";
+
+const mocks = vi.hoisted(() => ({
+  getToken: vi.fn(async () => "test-token"),
+  apiRequest: vi.fn(),
+  id: "1637", // the [id] segment of the page's address
+}));
+
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }),
+}));
+vi.mock("next/navigation", () => ({ useParams: () => ({ id: mocks.id }) }));
+vi.mock("next/link", () => ({
+  default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
+}));
+// Only the network call is faked; ApiError stays the real class, so the page's instanceof holds
+vi.mock("../src/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/api")>()),
+  apiRequest: mocks.apiRequest,
+}));
+
+// A statute section as GET /sources/1637 answers it, with a short stand-in for the full text.
+const STATUTE = {
+  id: 1637,
+  source_type: "statute",
+  title: "Return of deposits; deductions; liability",
+  citation: "Ind. Code § 32-31-3-12",
+  jurisdiction: "US-IN",
+  source_url: "https://example.test/section",
+  date: null,
+  date_kind: "effective_date",
+  full_text: "Test full text.",
+  chunk_count: 1,
+  case_law: null,
+  statute: { code_title: "32", title_name: "PROPERTY", section: "32-31-3-12", history: "" },
+};
+
+afterEach(cleanup);
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("source page", () => {
+  it("puts the link to the original source below the full text", async () => {
+    mocks.apiRequest.mockResolvedValue(STATUTE);
+    render(<SourcePage />);
+    const link = await screen.findByRole("link", {
+      name: "Open the full statute section at its original source",
+    });
+    expect(link.getAttribute("href")).toBe("https://example.test/section");
+    const quote = document.querySelector("blockquote")!;
+    expect(quote.textContent).toBe("Test full text.");
+    // compareDocumentPosition sets the FOLLOWING bit when the link comes after the quote.
+    expect(quote.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says the source was not found when the API answers 404", async () => {
+    mocks.apiRequest.mockRejectedValue(new ApiError("Not found", 404));
+    render(<SourcePage />);
+    await screen.findByText("Source not found");
+    const back = screen.getByRole("link", { name: "Back to research" });
+    expect(back.getAttribute("href")).toBe("/research");
+  });
+});
