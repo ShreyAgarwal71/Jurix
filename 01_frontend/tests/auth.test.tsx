@@ -149,6 +149,66 @@ describe("sign-up", () => {
     expect(text).not.toContain("taken");
     expect(mocks.signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
   });
+
+  it("shows a way on when already signed in", () => {
+    mocks.signedIn = true;
+    render(<SignUpPage />);
+    const link = screen.getByRole("link", { name: "Go to research" });
+    expect(link.getAttribute("href")).toBe("/research");
+  });
+
+  it("shows the API's message when the terms acceptance fails", async () => {
+    mocks.fetch.mockImplementation(async (url: string) => {
+      if (url.endsWith("/terms/current"))
+        return { ok: true, status: 200, json: async () => ({ version: "2026-10-04" }) };
+      if (url.endsWith("/terms/accept"))
+        return {
+          ok: false,
+          status: 409,
+          json: async () => ({
+            error: {
+              code: "email_already_registered",
+              message: "This email address is already linked to another Jurix profile.",
+            },
+          }),
+        };
+      return { ok: true, status: 200 };
+    });
+    // Clerk's resource re-renders the page itself; the mock is a plain object
+    mocks.signUp.password.mockImplementation(async () => {
+      Object.assign(mocks.signUp, {
+        status: "missing_requirements",
+        unverifiedFields: ["email_address"],
+      });
+      return ok;
+    });
+    mocks.signUp.verifications.verifyEmailCode.mockImplementation(async () => {
+      mocks.signUp.status = "complete";
+      return ok;
+    });
+    const { rerender } = render(<SignUpPage />);
+    change("Email address", "test@example.com");
+    change("Password", "some-password");
+    fireEvent.click(screen.getByRole("checkbox"));
+    submitForm("Create account");
+    // handleVerify keeps the state of the render it came from: the terms version must be
+    // loaded before the code step renders, or /terms/accept is skipped
+    await waitFor(() =>
+      expect(mocks.signUp.verifications.sendEmailCode).toHaveBeenCalled(),
+    );
+    rerender(<SignUpPage />);
+    change("Verification code", "123456");
+    submitForm("Verify email");
+    expect(await alertText()).toContain("already linked to another Jurix profile");
+    screen.getByRole("button", { name: "Try again" });
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "http://api.test/terms/accept",
+      expect.objectContaining({
+        body: JSON.stringify({ version: "2026-10-04", accepted: true }),
+      }),
+    );
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
 });
 
 describe("email verification", () => {
@@ -260,6 +320,18 @@ describe("sign-in", () => {
       signInWith("test@example.com", "some-password");
       await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/terms"));
     });
+
+    it("offers Try again when the backend check fails", async () => {
+      mocks.fetch.mockResolvedValue({ status: 500, ok: false });
+      signInWith("test@example.com", "some-password");
+      await screen.findByRole("button", { name: "Try again" });
+      expect(await alertText()).toContain(
+        "Something went wrong while signing you in.",
+      );
+      expect(mocks.push).not.toHaveBeenCalled();
+      fireEvent.click(button("Try again"));
+      await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+    });
   });
 
   it.each([
@@ -297,6 +369,38 @@ describe("sign-in", () => {
         expect.objectContaining({ strategy: "oauth_google" }),
       ),
     );
+  });
+
+  it("shows a way on when already signed in", () => {
+    mocks.signedIn = true;
+    render(<SignInPage />);
+    const link = screen.getByRole("link", { name: "Go to research" });
+    expect(link.getAttribute("href")).toBe("/research");
+  });
+
+  it("asks for help when Clerk needs another step", async () => {
+    mocks.signIn.password.mockImplementation(async () => {
+      mocks.signIn.status = "needs_second_factor";
+      return ok;
+    });
+    signInWith("test@example.com", "some-password");
+    expect(await alertText()).toContain("needs another step");
+    expect(mocks.signIn.finalize).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("shows the message when finalize fails", async () => {
+    mocks.signIn.password.mockImplementation(async () => {
+      mocks.signIn.status = "complete";
+      return ok;
+    });
+    mocks.signIn.finalize.mockResolvedValue({
+      error: { code: "session_exists", message: "boom" },
+    });
+    signInWith("test@example.com", "some-password");
+    expect(await alertText()).toContain("We couldn't finish signing you in.");
+    expect(screen.getByRole("link", { name: "Go to research" })).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 });
 

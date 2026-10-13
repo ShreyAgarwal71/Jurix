@@ -15,6 +15,60 @@ export default function Page() {
   const [emailAddress, setEmailAddress] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [errorMessage, setErrorMessage] = React.useState("");
+  const [postAuth, setPostAuth] = React.useState<"idle" | "working" | "failed">(
+    "idle",
+  );
+
+  // Clerk signed them in; check the Jurix profile and send them on (mirrors sign-up's finishSignUp)
+  const finishSignIn = async () => {
+    setPostAuth("working");
+    setErrorMessage("");
+
+    try {
+      const token = await getToken();
+
+      if (!token) {
+        console.error("No session token found");
+        setErrorMessage(
+          "We couldn't create your session. Please try signing in again.",
+        );
+        setPostAuth("failed");
+
+        return;
+      }
+
+      const response = await fetch(`${API_URL}/auth/me`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-type": "application/json",
+        },
+      });
+
+      if (response.status === 403) {
+        router.push("/terms");
+        return;
+      }
+
+      if (!response.ok) {
+        console.log("Authentication failed", response.status);
+        setErrorMessage(
+          "Something went wrong while signing you in. Please try again.",
+        );
+        setPostAuth("failed");
+
+        return;
+      }
+
+      router.push("/research");
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(
+        "We couldn't reach the server. Check your connection and try again.",
+      );
+      setPostAuth("failed");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,50 +100,30 @@ export default function Page() {
       return;
     }
     if (signIn.status !== "complete") {
-      console.error("Sign-in attempt not complete:", signIn);
+      // A second factor or a new-device check: this page has no step for it, so say so
+      // instead of doing nothing (the Clerk instance's settings decide whether it happens).
+      console.warn("Sign-in attempt not complete:", signIn.status);
+      setErrorMessage(
+        "Signing in needs another step that this page doesn't support yet. Please contact the team.",
+      );
       return;
     }
 
+    // Set before finalize so the page shows "Signing you in" instead of "already signed in"
+    setPostAuth("working");
+
     try {
-      await signIn.finalize();
-
-      const token = await getToken();
-
-      if (!token) {
-        console.error("No session token found");
-        setErrorMessage(
-          "We couldn't create your session. Please try signing in again.",
-        );
-
-        return;
-      }
-
-      const response = await fetch(`${API_URL}/auth/me`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-type": "application/json",
-        },
-      });
-
-      if (response.status === 403) {
-        router.push("/terms");
-        return;
-      }
-
-      if (!response.ok) {
-        console.log("Authentication failed", response.status);
-        setErrorMessage(
-          "Something went wrong while signing you in. Please try again.",
-        );
-
-        return;
-      }
-
-      router.push("/research");
+      // Clerk 7 reports a failed finalize in its result, not by throwing
+      const { error: finalizeError } = await signIn.finalize();
+      if (finalizeError) throw finalizeError;
     } catch (error) {
       console.error(error);
+      setPostAuth("idle");
+      setErrorMessage("We couldn't finish signing you in. Please try again.");
+      return;
     }
+
+    await finishSignIn();
   };
 
   const signInWith = async (strategy: OAuthStrategy) => {
@@ -116,11 +150,56 @@ export default function Page() {
       </main>
     );
   }
-  // Account created, waiting on the backend check (or it failed and can be retried)
+  // Clerk signed them in; checking the Jurix profile
+  if (postAuth === "working") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-black text-white">
+        <p className="text-neutral-400">Signing you in...</p>
+      </main>
+    );
+  }
+
+  // Clerk signed them in but the profile check failed: retry, don't dead-end
+  if (postAuth === "failed") {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
+        <div className="w-full max-w-xl space-y-6">
+          {errorMessage && (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
+            >
+              <p>{errorMessage}</p>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={finishSignIn}
+            className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99]"
+          >
+            <span>Try again</span>
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  // Already signed in: give them a way on instead of a dead end
   if (signIn.status === "complete" || isSignedIn) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
+          >
+            <p>{errorMessage}</p>
+          </div>
+        )}
+
         <p className="text-neutral-400">You&apos;re already signed in.</p>
+        <Link href="/research" className="underline">Go to research</Link>
       </main>
     );
   }

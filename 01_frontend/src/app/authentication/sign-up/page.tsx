@@ -125,16 +125,20 @@ export default function Page() {
           body: JSON.stringify({ version: termsVersion, accepted: true }),
         });
 
-        // Terms changed since the box was ticked: let them review the new version
-        if (accept.status === 409) {
-          router.push("/terms");
-          return;
-        }
-
         if (!accept.ok) {
+          const body = await accept.json().catch(() => null);
+
+          // Terms changed since the box was ticked: let them review the new version
+          if (body?.error?.code === "terms_version_changed") {
+            router.push("/terms");
+            return;
+          }
+
           console.log("Terms acceptance failed", accept.status);
+          // The API's message when it has one (a reused address, for example)
           setErrorMessage(
-            "We couldn't record your acceptance of the terms. Please try again.",
+            body?.error?.message ??
+              "We couldn't record your acceptance of the terms. Please try again.",
           );
           setPostAuth("failed");
 
@@ -209,7 +213,9 @@ export default function Page() {
     setPostAuth("working");
 
     try {
-      await signUp.finalize();
+      // Clerk 7 reports a failed finalize in its result, not by throwing
+      const { error: finalizeError } = await signUp.finalize();
+      if (finalizeError) throw finalizeError;
     } catch (error) {
       console.error(error);
       setPostAuth("idle");
@@ -294,7 +300,17 @@ export default function Page() {
   if (signUp.status === "complete" || isSignedIn) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
+          >
+            <p>{errorMessage}</p>
+          </div>
+        )}
+
         <p className="text-neutral-400">You&apos;re already signed in.</p>
+        <Link href="/research" className="underline">Go to research</Link>
       </main>
     );
   }
