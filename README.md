@@ -114,6 +114,8 @@ and confirm your corrections. Confirmed facts are stored on the intake; this pag
 start retrieval yet. Invalid model output gets one retry, and failures show an error instead
 of sample facts. Automated extraction tests use a fake client and spend no provider quota.
 
+Answer generation (US-05-D) is `POST /research/generate` with a `retrieval_id` (`02_backend/app/services/answers.py` says what it does). Until retrieval stores snapshots, the only retrieval is the demo fixture, id `ret_demo_01`: after signing in and accepting the terms, open `/research/answer?retrieval_id=ret_demo_01` to see the answer, with a numbered marker after every sentence linking to its source. A repeat request returns the stored answer; to generate it again, delete the row on your own database: `docker compose exec db psql -U jurix -d jurix -c "DELETE FROM app.answers WHERE retrieval_id = 'ret_demo_01'"`. Generation tests use a fake client and spend no provider quota.
+
 The landing page is `/`, current research terms are `/terms`, and intake is `/research`.
 See [Onboarding setup and verification](03_documents/06%20Onboarding%20Setup%20and%20Verification.md)
 for Clerk configuration, environment variables, tests, and the manual walkthrough.

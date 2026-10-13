@@ -1,15 +1,16 @@
 """Draft an answer from retrieved passages: build the prompt, call the model, read its reply.
 
-This is the first half of POST /research/generate (03_documents/05 API Contract.md, section 5).
-Input: the user's confirmed facts and the passages a retrieval found for them. Output: a draft,
-the model's sentences each with the source ids of the passages it cited. The draft is not yet
-checked: dropping uncited sentences and the 200-word limit (T-36), the existence and support
-checks of every citation and the numbering of citations (T-39) come after it.
+This is the text work of POST /research/generate (03_documents/05 API Contract.md, section 5):
+the draft, then the finished answer. Input: the user's confirmed facts and the passages a
+retrieval found for them. Output: a draft, the model's sentences each with the source ids of the
+passages it cited. finish_answer (T-36) then keeps only the sentences that cite passages of this
+retrieval, cuts the answer to the contract's 200 words by whole sentences from the end, and
+numbers the citations; the support check of each citation (T-39, US-06-D) is not built yet.
 
 What a reader must know:
 - The prompt tells the model to use only the passages, and to write nothing when they do not
-  address the situation. T-39 checks that it did: a sentence whose source ids are not hits, or
-  do not support it, is dropped there.
+  address the situation. finish_answer drops a sentence whose source ids are not all hits;
+  whether a hit supports its sentence is T-39's check.
 - The prompt is built by joining fixed parts, never with str.format on a template: the reply
   format holds braces, and user text may too.
 - A prompt can reach about 8,000 tokens: up to ten passages of 500 embedding tokens each, and
@@ -35,6 +36,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
 from app.ai.client import AiClient
+from app.schemas.generation import AnswerSentence, Citation
 
 log = logging.getLogger(__name__)
 
@@ -218,8 +220,8 @@ def strip_id_markers(sentences: list[DraftSentence]) -> list[DraftSentence]:
     "(source_id: 1637)" to every sentence, on a retry too (live run, 2026-10-05). The sentences
     are still a good answer, so the marker is removed instead of the reply being refused, and
     its ids join the sentence's source_ids as written, checked or not: whether an id names a
-    passage is T-39's existence check, the same as for an id the model put in the list. Only a
-    marker with the "source_id" label is touched: a bare "(2)" is usually the text's own
+    passage is finish_answer's check (T-36), the same as for an id the model put in the list.
+    Only a marker with the "source_id" label is touched: a bare "(2)" is usually the text's own
     subsection number. A sentence left with no words is dropped.
     """
     cleaned = []
@@ -272,3 +274,71 @@ def draft_answer(
         except MalformedReplyError as error:
             log.warning("Model reply %d of %d is malformed: %s", attempt, MAX_ATTEMPTS, error)
     raise GenerationOutputError(f"the model's reply was malformed {MAX_ATTEMPTS} times")
+
+
+# --- Finishing the answer (T-36) -----------------------------------------------------------------
+
+# The contract's limit across the sentences' texts (05 API Contract.md, section 5). Over it, whole
+# sentences go from the end: a sentence cut short would state a rule without its limits.
+MAX_WORDS = 200
+
+
+def finish_answer(draft: list[DraftSentence], passages: list[Passage]) -> list[AnswerSentence]:
+    """The answer the user may see: the draft's sentences that cite this retrieval, within the
+    word limit, with their citations numbered.
+
+    A sentence is kept only if it cites at least one passage and every id it cites is a passage
+    of this retrieval: the contract suppresses a sentence with any failed citation, and the
+    model must never make the server fetch other sources. Then whole sentences are removed from
+    the end until the texts hold at most MAX_WORDS words. An empty result means the passages
+    did not support an answer: the endpoint reports insufficient_support.
+    """
+    by_id = {passage.source_id: passage for passage in passages}
+    kept = [
+        sentence
+        for sentence in draft
+        if sentence.source_ids and all(source_id in by_id for source_id in sentence.source_ids)
+    ]
+    while word_count([sentence.sentence for sentence in kept]) > MAX_WORDS:
+        kept.pop()
+    return number_citations(kept, by_id)
+
+
+def word_count(texts: list[str]) -> int:
+    """Words across the texts as the contract counts them: whitespace-separated tokens."""
+    return sum(len(text.split()) for text in texts)
+
+
+def number_citations(
+    sentences: list[DraftSentence], passages_by_id: dict[str, Passage]
+) -> list[AnswerSentence]:
+    """The kept sentences in the contract's shape: sentence ids in order, and citation numbers
+    given in order of first appearance across the answer, the same number each time a passage
+    is cited again (the rule for the numbered markers the page shows).
+    """
+    numbers: dict[str, int] = {}
+    finished = []
+    for position, sentence in enumerate(sentences, start=1):
+        citations = []
+        for source_id in dict.fromkeys(sentence.source_ids):  # each id once, in order
+            number = numbers.setdefault(source_id, len(numbers) + 1)
+            passage = passages_by_id[source_id]
+            citations.append(
+                Citation(
+                    citation_number=number,
+                    source_id=source_id,
+                    # Until T-39 (US-06-D) adds the support check, True means only that the id
+                    # is a passage of this retrieval (the existence check in finish_answer).
+                    # Whichever check lands next must delete the app.answers rows stored
+                    # before it, since a stored answer is returned unchanged.
+                    validated=True,
+                    citation=passage.citation,
+                    title=passage.title,
+                )
+            )
+        finished.append(
+            AnswerSentence(
+                sentence_id=f"sent_{position}", text=sentence.sentence, citations=citations
+            )
+        )
+    return finished
