@@ -79,9 +79,6 @@ export default function SourcePage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">
-        Jurix
-      </Link>
       <DisclaimerBanner />
       {error && (
         <p role="alert" className="text-red-700 dark:text-red-300">

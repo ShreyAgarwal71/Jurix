@@ -9,7 +9,10 @@ export const SignOutButton = () => {
   if (!isSignedIn) return null;
 
   return (
-    <button onClick={() => signOut({ redirectUrl: "/authentication/sign-in" })}>
+    <button
+      onClick={() => signOut({ redirectUrl: "/authentication/sign-in" })}
+      className="rounded-lg border px-4 py-2 font-semibold"
+    >
       Sign out
     </button>
   );

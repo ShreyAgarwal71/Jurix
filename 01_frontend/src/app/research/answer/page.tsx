@@ -83,7 +83,6 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">Jurix</Link>
       <h1 className="text-3xl font-bold">What the law says</h1>
       <DisclaimerBanner />
       {!isLoaded && <p role="status">Loading…</p>}
