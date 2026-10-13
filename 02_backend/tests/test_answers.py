@@ -12,6 +12,7 @@ database:
 from collections.abc import Iterator
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,7 +24,7 @@ from app.main import app
 from app.models.answer import Answer
 from app.services import answers
 from app.services.answers import RetrievalSnapshot
-from app.services.generation import SUPPORTED, finish_answer
+from app.services.generation import NOT_SUPPORTED, SUPPORTED, finish_answer
 from tests.test_generation import GOOD_DRAFT, GOOD_REPLY, ApprovingJudge, FakeAiClient
 
 PATH = "/research/generate"
@@ -235,6 +236,41 @@ def test_db_a_provider_failure_stores_nothing(client, session, fake, replies, st
     assert stored(session) == []
 
 
+def test_db_a_sentence_the_judge_rejects_is_left_out_of_the_stored_answer(client, session, fake):
+    fake.verdicts = [SUPPORTED, NOT_SUPPORTED]
+
+    response = client.post(PATH, json=REQUEST)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "answered"
+    assert body["sentences"] == [FINISHED[0]]
+    assert body["word_count"] == 30
+    [row] = stored(session)
+    assert row.sentences == [FINISHED[0]]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ModelTimeoutError("slow"),
+        ModelUnavailableError("down"),
+        ValueError("no label"),  # classify's error for a reply that is neither label
+    ],
+)
+def test_db_a_judge_failure_is_503_and_stores_nothing(client, session, fake, failure):
+    fake.verdicts = [failure]
+
+    response = client.post(PATH, json=REQUEST)
+
+    # Acceptance criterion 5 of US-06-D: an error, never an unchecked answer.
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "validation_unavailable"
+    assert response.json()["error"]["retryable"] is True
+    assert stored(session) == []
+    assert len(fake.prompts) == 1
+
+
 def test_db_a_second_store_for_the_same_retrieval_returns_the_first_row(session):
     snapshot = answers.find_snapshot(OWNER, "ret_demo_01")
     passages = snapshot.passages
@@ -311,3 +347,27 @@ def test_find_snapshot_serves_the_fixture_for_its_own_id_only():
     assert snapshot.status == "results_found"
     assert snapshot.facts_revision == 1
     assert answers.find_snapshot(OWNER, "ret_demo_02") is None
+
+
+def test_a_missing_key_is_model_unavailable_before_the_judge(monkeypatch):
+    def client_without_a_key():
+        # What client_from_settings raises when .env has no key or no model.
+        raise ModelUnavailableError("GENAI_API_KEY and GENAI_MODEL must be set in .env")
+
+    monkeypatch.setattr(answers, "generation_client", client_without_a_key)
+
+    with pytest.raises(HTTPException) as caught:
+        answers.answer_sentences(answers.find_snapshot(OWNER, "ret_demo_01"))
+
+    assert (caught.value.status_code, caught.value.detail) == (503, "model_unavailable")
+
+
+def test_a_judge_failure_is_validation_unavailable(fake):
+    fake.verdicts = [ModelUnavailableError("down")]
+
+    with pytest.raises(HTTPException) as caught:
+        answers.answer_sentences(answers.find_snapshot(OWNER, "ret_demo_01"))
+
+    # From the writer this error is model_unavailable; from the judge, the check could not run.
+    assert (caught.value.status_code, caught.value.detail) == (503, "validation_unavailable")
+    assert len(fake.prompts) == 1

@@ -21,10 +21,13 @@ from app.services.generation import (
     MAX_ATTEMPTS,
     MAX_WORDS,
     NO_JSON_OBJECT,
+    NOT_SUPPORTED,
     REPLY_EXAMPLE,
     REPLY_FORMAT,
     RETRY_NOTE,
     RULES,
+    SUPPORT_QUESTION,
+    SUPPORT_TASK,
     SUPPORTED,
     TARGET_WORDS,
     TASK,
@@ -32,6 +35,7 @@ from app.services.generation import (
     DraftSentence,
     GenerationOutputError,
     MalformedReplyError,
+    NoVerdictError,
     Passage,
     build_prompt,
     draft_answer,
@@ -39,7 +43,9 @@ from app.services.generation import (
     finish_answer,
     parse_reply,
     passage_block,
+    passages_block,
     strip_id_markers,
+    support_text,
     word_count,
 )
 
@@ -543,6 +549,76 @@ def test_finish_answer_cites_a_passage_once_per_sentence_with_its_name():
     ]
     # Words are counted as the contract counts them: whitespace-separated tokens.
     assert word_count(["A landlord's $900 deposit.", "a  b\tc"]) == 7
+
+
+# --- Checking support (T-39) ---------------------------------------------------------------------
+
+
+def test_support_text_holds_the_task_the_sentence_the_passages_and_the_question():
+    text = support_text("A.", [passage("1637"), passage("1640")])
+
+    assert text.startswith(SUPPORT_TASK)
+    assert "<sentence>\nA.\n</sentence>" in text
+    assert passages_block([passage("1637"), passage("1640")]) in text
+    assert text.endswith(SUPPORT_QUESTION)
+
+
+def test_finish_answer_drops_a_sentence_the_judge_finds_unsupported_and_numbers_the_rest():
+    draft = [
+        DraftSentence(sentence="A.", source_ids=["1640"]),
+        DraftSentence(sentence="B.", source_ids=["1637", "1640"]),
+    ]
+    judge = FakeAiClient([], verdicts=[NOT_SUPPORTED, SUPPORTED])
+
+    [kept] = finish_answer(draft, [passage("1637"), passage("1640")], judge)
+
+    assert kept.text == "B."
+    assert kept.sentence_id == "sent_1"
+    # 1637 is 1 and 1640 is 2: only kept sentences count (the dropped one cited 1640 first).
+    assert [citation.citation_number for citation in kept.citations] == [1, 2]
+
+
+def test_finish_answer_judges_each_cited_sentence_with_its_passages_once_in_order():
+    draft = [DraftSentence(sentence="A.", source_ids=["1640", "1637", "1640"])]
+    judge = FakeAiClient([], verdicts=[SUPPORTED])
+
+    finish_answer(draft, [passage("1637"), passage("1640")], judge)
+
+    # Its passages each once, in the order it cited them (1640 first), not the retrieval's.
+    assert judge.judged == [support_text("A.", [passage("1640"), passage("1637")])]
+
+
+def test_finish_answer_never_judges_a_sentence_with_a_failed_citation():
+    draft = [
+        DraftSentence(sentence="A.", source_ids=[]),
+        DraftSentence(sentence="B.", source_ids=["9"]),
+    ]
+    judge = FakeAiClient([])  # no verdicts: a call would fail the test
+
+    # Acceptance criterion 2 of US-06-D: a missing source drops the sentence before the judge.
+    assert finish_answer(draft, [passage("1")], judge) == []
+    assert judge.judged == []
+
+
+def test_finish_answer_checks_support_before_the_word_limit():
+    texts = [sentence(1, 150), sentence(2, 100), sentence(3, 40)]
+    draft = [DraftSentence(sentence=text, source_ids=["1"]) for text in texts]
+    judge = FakeAiClient([], verdicts=[SUPPORTED, NOT_SUPPORTED, SUPPORTED])
+
+    finished = finish_answer(draft, [passage("1")], judge)
+
+    # Had the cut come first, the third sentence would have gone for length (150 + 100 + 40 is
+    # over the limit) and the answer would be the first sentence alone.
+    assert [item.text for item in finished] == [sentence(1, 150), sentence(3, 40)]
+
+
+def test_a_reply_that_is_neither_label_is_no_verdict():
+    draft = [DraftSentence(sentence="A.", source_ids=["1"])]
+    # AiClient.classify raises ValueError when the model's reply is neither label.
+    judge = FakeAiClient([], verdicts=[ValueError("no label")])
+
+    with pytest.raises(NoVerdictError):
+        finish_answer(draft, [passage("1")], judge)
 
 
 # --- The whole path on the fixture (T-37) --------------------------------------------------------
