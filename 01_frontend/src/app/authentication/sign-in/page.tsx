@@ -90,7 +90,7 @@ export default function Page() {
     });
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage(
         error.code === "form_identifier_not_found" ||
           error.code === "form_password_incorrect"
@@ -134,7 +134,7 @@ export default function Page() {
     });
     console.log(error);
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage(
         "Something went wrong while signing in with Google. Please try again.",
       );

@@ -77,7 +77,7 @@ export default function Page() {
     });
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       // Don't reveal whether an email is already registered
       setErrorMessage(
         error.code === "form_identifier_exists"
@@ -90,7 +90,7 @@ export default function Page() {
     const { error: sendError } = await signUp.verifications.sendEmailCode();
 
     if (sendError) {
-      console.error(JSON.stringify(sendError, null, 2));
+      console.warn(JSON.stringify(sendError, null, 2));
       setErrorMessage(
         "We couldn't send a verification code. Please try again.",
       );
@@ -192,7 +192,7 @@ export default function Page() {
     const { error } = await signUp.verifications.verifyEmailCode({ code });
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage(
         "That code didn't work. Check it and try again, or request a new one.",
       );
@@ -201,7 +201,7 @@ export default function Page() {
     }
 
     if (signUp.status !== "complete") {
-      console.error("Sign-up attempt not complete:", signUp);
+      console.warn("Sign-up attempt not complete:", signUp);
       setErrorMessage(
         "We couldn't finish creating your account. Please try again.",
       );
@@ -236,7 +236,7 @@ export default function Page() {
     const { error } = await signUp.verifications.sendEmailCode();
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage("We couldn't send a new code. Please try again shortly.");
       return;
     }

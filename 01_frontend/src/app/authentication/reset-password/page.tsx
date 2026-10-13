@@ -35,7 +35,7 @@ export default function Page() {
     });
 
     if (createError) {
-      console.error(JSON.stringify(createError, null, 2));
+      console.warn(JSON.stringify(createError, null, 2));
 
       if (createError.code !== "form_identifier_not_found") {
         setErrorMessage("We couldn't send a reset code. Please try again.");
@@ -51,7 +51,7 @@ export default function Page() {
       await signIn.resetPasswordEmailCode.sendCode();
 
     if (sendCodeError) {
-      console.error(JSON.stringify(sendCodeError, null, 2));
+      console.warn(JSON.stringify(sendCodeError, null, 2));
       setErrorMessage("We couldn't send a reset code. Please try again.");
       return;
     }
@@ -75,7 +75,7 @@ export default function Page() {
     });
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage(
         "That code didn't work. Check it and try again, or request a new one.",
       );
@@ -153,13 +153,13 @@ export default function Page() {
     });
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage(error.message);
       return;
     }
 
     if (signIn.status !== "complete") {
-      console.error("Sign-in attempt not complete:", signIn);
+      console.warn("Sign-in attempt not complete:", signIn);
       setErrorMessage(
         "We couldn't finish resetting your password. Please try again.",
       );
@@ -192,7 +192,7 @@ export default function Page() {
     const { error } = await signIn.resetPasswordEmailCode.sendCode();
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage("We couldn't send a new code. Please try again shortly.");
       return;
     }
