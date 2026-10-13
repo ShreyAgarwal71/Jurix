@@ -4,6 +4,7 @@ import { useAuth, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import React from "react";
 import { API_URL } from "@/lib/api";
+import { clerkErrorCode } from "@/lib/clerk-errors";
 import Link from "next/link";
 
 export default function Page() {
@@ -77,10 +78,10 @@ export default function Page() {
     });
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       // Don't reveal whether an email is already registered
       setErrorMessage(
-        error.code === "form_identifier_exists"
+        clerkErrorCode(error) === "form_identifier_exists"
           ? "We couldn't create an account with those details."
           : error.message,
       );
@@ -90,7 +91,7 @@ export default function Page() {
     const { error: sendError } = await signUp.verifications.sendEmailCode();
 
     if (sendError) {
-      console.error(JSON.stringify(sendError, null, 2));
+      console.warn(JSON.stringify(sendError, null, 2));
       setErrorMessage(
         "We couldn't send a verification code. Please try again.",
       );
@@ -125,16 +126,20 @@ export default function Page() {
           body: JSON.stringify({ version: termsVersion, accepted: true }),
         });
 
-        // Terms changed since the box was ticked: let them review the new version
-        if (accept.status === 409) {
-          router.push("/terms");
-          return;
-        }
-
         if (!accept.ok) {
+          const body = await accept.json().catch(() => null);
+
+          // Terms changed since the box was ticked: let them review the new version
+          if (body?.error?.code === "terms_version_changed") {
+            router.push("/terms");
+            return;
+          }
+
           console.log("Terms acceptance failed", accept.status);
+          // The API's message when it has one (a reused address, for example)
           setErrorMessage(
-            "We couldn't record your acceptance of the terms. Please try again.",
+            body?.error?.message ??
+              "We couldn't record your acceptance of the terms. Please try again.",
           );
           setPostAuth("failed");
 
@@ -165,7 +170,7 @@ export default function Page() {
         return;
       }
 
-      router.push("/research");
+      router.push("/");
     } catch (error) {
       console.error(error);
       setErrorMessage(
@@ -188,7 +193,7 @@ export default function Page() {
     const { error } = await signUp.verifications.verifyEmailCode({ code });
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage(
         "That code didn't work. Check it and try again, or request a new one.",
       );
@@ -197,7 +202,7 @@ export default function Page() {
     }
 
     if (signUp.status !== "complete") {
-      console.error("Sign-up attempt not complete:", signUp);
+      console.warn("Sign-up attempt not complete:", signUp);
       setErrorMessage(
         "We couldn't finish creating your account. Please try again.",
       );
@@ -209,7 +214,9 @@ export default function Page() {
     setPostAuth("working");
 
     try {
-      await signUp.finalize();
+      // Clerk 7 reports a failed finalize in its result, not by throwing
+      const { error: finalizeError } = await signUp.finalize();
+      if (finalizeError) throw finalizeError;
     } catch (error) {
       console.error(error);
       setPostAuth("idle");
@@ -230,7 +237,7 @@ export default function Page() {
     const { error } = await signUp.verifications.sendEmailCode();
 
     if (error) {
-      console.error(JSON.stringify(error, null, 2));
+      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage("We couldn't send a new code. Please try again shortly.");
       return;
     }
@@ -294,7 +301,17 @@ export default function Page() {
   if (signUp.status === "complete" || isSignedIn) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
+          >
+            <p>{errorMessage}</p>
+          </div>
+        )}
+
         <p className="text-neutral-400">You&apos;re already signed in.</p>
+        <Link href="/" className="underline">Go to homepage</Link>
       </main>
     );
   }
@@ -398,7 +415,7 @@ export default function Page() {
               {/* Resend */}
               <div className="mt-6 text-center">
                 <p className="text-[14px] text-neutral-500">
-                  Didn't receive the code?
+                  Didn&apos;t receive the code?
                 </p>
 
                 <button

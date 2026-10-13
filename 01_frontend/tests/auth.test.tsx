@@ -68,6 +68,13 @@ vi.mock("next/link", () => ({
 vi.mock("../src/lib/api", () => ({ API_URL: "http://api.test" }));
 
 const ok = { error: null };
+// What Clerk 7 returns for a refused field: the field's code sits in `errors`, the
+// error's own code is always "api_response_error"
+const clerkRefusal = (code: string, message: string) => ({
+  code: "api_response_error",
+  message,
+  errors: [{ code, message }],
+});
 
 afterEach(() => {
   cleanup();
@@ -134,10 +141,10 @@ describe("sign-up", () => {
 
   it("does not reveal that an email is already registered", async () => {
     mocks.signUp.password.mockResolvedValue({
-      error: {
-        code: "form_identifier_exists",
-        message: "That email address is taken. Please try another.",
-      },
+      error: clerkRefusal(
+        "form_identifier_exists",
+        "That email address is taken. Please try another.",
+      ),
     });
     render(<SignUpPage />);
     change("Email address", "taken@example.com");
@@ -148,6 +155,82 @@ describe("sign-up", () => {
     expect(text).toContain("We couldn't create an account with those details.");
     expect(text).not.toContain("taken");
     expect(mocks.signUp.verifications.sendEmailCode).not.toHaveBeenCalled();
+  });
+
+  it("shows a way on when already signed in", () => {
+    mocks.signedIn = true;
+    render(<SignUpPage />);
+    const link = screen.getByRole("link", { name: "Go to homepage" });
+    expect(link.getAttribute("href")).toBe("/");
+  });
+
+  // The terms calls the sign-up page makes after the code; `accept` is what
+  // POST /terms/accept answers. Anything else (GET /auth/me) answers 200.
+  const termsApi = (accept: { ok: boolean; status: number; json?: () => Promise<unknown> }) =>
+    mocks.fetch.mockImplementation(async (url: string) => {
+      if (url.endsWith("/terms/current"))
+        return { ok: true, status: 200, json: async () => ({ version: "2026-10-04" }) };
+      if (url.endsWith("/terms/accept")) return accept;
+      return { ok: true, status: 200 };
+    });
+
+  // Fills the form, waits for the code step and submits a code: the steps every
+  // end-to-end sign-up test shares
+  async function signUpThroughTheCode() {
+    // Clerk's resource re-renders the page itself; the mock is a plain object
+    mocks.signUp.password.mockImplementation(async () => {
+      Object.assign(mocks.signUp, {
+        status: "missing_requirements",
+        unverifiedFields: ["email_address"],
+      });
+      return ok;
+    });
+    mocks.signUp.verifications.verifyEmailCode.mockImplementation(async () => {
+      mocks.signUp.status = "complete";
+      return ok;
+    });
+    const { rerender } = render(<SignUpPage />);
+    change("Email address", "test@example.com");
+    change("Password", "some-password");
+    fireEvent.click(screen.getByRole("checkbox"));
+    submitForm("Create account");
+    // handleVerify keeps the state of the render it came from: the terms version must be
+    // loaded before the code step renders, or /terms/accept is skipped
+    await waitFor(() =>
+      expect(mocks.signUp.verifications.sendEmailCode).toHaveBeenCalled(),
+    );
+    rerender(<SignUpPage />);
+    change("Verification code", "123456");
+    submitForm("Verify email");
+  }
+
+  it("records the terms acceptance after the code and opens the homepage", async () => {
+    termsApi({ ok: true, status: 200 });
+    await signUpThroughTheCode();
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/"));
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "http://api.test/terms/accept",
+      expect.objectContaining({
+        body: JSON.stringify({ version: "2026-10-04", accepted: true }),
+      }),
+    );
+  });
+
+  it("shows the API's message when the terms acceptance fails", async () => {
+    termsApi({
+      ok: false,
+      status: 409,
+      json: async () => ({
+        error: {
+          code: "email_already_registered",
+          message: "This email address is already linked to another Jurix profile.",
+        },
+      }),
+    });
+    await signUpThroughTheCode();
+    expect(await alertText()).toContain("already linked to another Jurix profile");
+    screen.getByRole("button", { name: "Try again" });
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 });
 
@@ -189,7 +272,7 @@ describe("email verification", () => {
 
   it.each([
     [403, "/terms"],
-    [200, "/research"],
+    [200, "/"],
   ])(
     "routes to the right page when /auth/me returns %i",
     async (status, route) => {
@@ -260,6 +343,18 @@ describe("sign-in", () => {
       signInWith("test@example.com", "some-password");
       await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/terms"));
     });
+
+    it("offers Try again when the backend check fails", async () => {
+      mocks.fetch.mockResolvedValue({ status: 500, ok: false });
+      signInWith("test@example.com", "some-password");
+      await screen.findByRole("button", { name: "Try again" });
+      expect(await alertText()).toContain(
+        "Something went wrong while signing you in.",
+      );
+      expect(mocks.push).not.toHaveBeenCalled();
+      fireEvent.click(button("Try again"));
+      await waitFor(() => expect(mocks.fetch).toHaveBeenCalledTimes(2));
+    });
   });
 
   it.each([
@@ -277,7 +372,7 @@ describe("sign-in", () => {
     "shows the same generic message for %s",
     async (_label, code, clerkMessage) => {
       mocks.signIn.password.mockResolvedValue({
-        error: { code, message: clerkMessage },
+        error: clerkRefusal(code, clerkMessage),
       });
       signInWith("someone@example.com", "wrong-password");
       const text = await alertText();
@@ -297,6 +392,38 @@ describe("sign-in", () => {
         expect.objectContaining({ strategy: "oauth_google" }),
       ),
     );
+  });
+
+  it("shows a way on when already signed in", () => {
+    mocks.signedIn = true;
+    render(<SignInPage />);
+    const link = screen.getByRole("link", { name: "Go to homepage" });
+    expect(link.getAttribute("href")).toBe("/");
+  });
+
+  it("asks for help when Clerk needs another step", async () => {
+    mocks.signIn.password.mockImplementation(async () => {
+      mocks.signIn.status = "needs_second_factor";
+      return ok;
+    });
+    signInWith("test@example.com", "some-password");
+    expect(await alertText()).toContain("needs another step");
+    expect(mocks.signIn.finalize).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("shows the message when finalize fails", async () => {
+    mocks.signIn.password.mockImplementation(async () => {
+      mocks.signIn.status = "complete";
+      return ok;
+    });
+    mocks.signIn.finalize.mockResolvedValue({
+      error: { code: "session_exists", message: "boom" },
+    });
+    signInWith("test@example.com", "some-password");
+    expect(await alertText()).toContain("We couldn't finish signing you in.");
+    expect(screen.getByRole("link", { name: "Go to homepage" })).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 });
 
@@ -322,10 +449,10 @@ describe("reset password", () => {
     [
       "unregistered email",
       {
-        error: {
-          code: "form_identifier_not_found",
-          message: "Couldn't find your account.",
-        },
+        error: clerkRefusal(
+          "form_identifier_not_found",
+          "Couldn't find your account.",
+        ),
       },
     ],
   ])("shows the same next step for a %s", async (_label, result) => {

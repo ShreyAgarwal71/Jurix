@@ -135,6 +135,21 @@ def test_other_user_cannot_reuse_acceptance(client):
     assert client.get("/auth/me").status_code == 403
 
 
+def test_second_clerk_account_with_the_same_address_is_409_not_a_crash(client, session):
+    accept_current(client)
+    app.dependency_overrides[get_verified_identity] = lambda: {
+        "sub": "test-terms-other",
+        "email": "terms-test@example.com",
+    }
+
+    response = accept_current(client)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "email_already_registered"
+    assert session.scalar(select(User).where(User.clerk_user_id == "test-terms-other")) is None
+    assert session.scalar(select(User).where(User.clerk_user_id == "test-terms-owner")) is not None
+
+
 def test_unauthenticated_acceptance_rejected():
     with TestClient(app) as client:
         assert (

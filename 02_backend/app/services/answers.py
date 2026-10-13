@@ -8,11 +8,14 @@ judged by the model, the 200-word limit, the citations numbered), store it and r
 What a reader must know:
 - Until retrieval stores snapshots, the only retrieval snapshot is the demo fixture
   tests/fixtures/retrieval_security_deposit.json, served for its own id ret_demo_01 to every
-  signed-in research user; every other id is 404 retrieval_not_found. When Rachel's
+  signed-in research user; every other id is 404 retrieval_not_found. The fixture's source ids
+  are those of the database it was copied from, so with_local_ids looks each citation up in the
+  database the request runs against before a new answer is written. When Rachel's
   POST /research/retrieve stores snapshots (T-24 to T-27), replace find_snapshot with a lookup
-  of that table by user and id (another user's id gets the same 404 as an unknown one), add
-  the contract's 409 stale_retrieval there (a facts_revision older than the query's), and add
-  the foreign keys of app.answers. Nothing else here changes.
+  of that table by user and id (another user's id gets the same 404 as an unknown one) and delete
+  with_local_ids (a stored snapshot's ids are this database's already), add the contract's
+  409 stale_retrieval there (a facts_revision older than the query's), and add the foreign keys
+  of app.answers. Nothing else here changes.
 - A provider failure is the contract's 503 or 504 and a reply malformed twice its 502, as
   codes app/core/errors.py turns into messages. Nothing the model wrote is logged.
 - A failure while the model judges the sentences (T-39: a timeout, the service down, a reply
@@ -30,13 +33,14 @@ from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.ai.client import AiClient, ModelTimeoutError, ModelUnavailableError
 from app.ai.purdue_genai import client_from_settings
 from app.models.answer import Answer
+from app.models.statute_chunk import StatuteChunk
 from app.schemas.generation import AnswerSentence, GenerateRequest, GenerateResponse
 from app.services.generation import (
     GenerationOutputError,
@@ -81,6 +85,34 @@ def find_snapshot(user_id: str, retrieval_id: str) -> RetrievalSnapshot | None:
     )
 
 
+def with_local_ids(db: Session, snapshot: RetrievalSnapshot) -> RetrievalSnapshot:
+    """The snapshot with each statute passage's source_id replaced by the id of the row that
+    holds the same citation in this database.
+
+    The demo fixture was copied from one laptop's database, and every database assigns its own
+    chunk ids (README, "Load the statute corpus from a snapshot"), so on another laptop the
+    fixture's ids would open other sections or none. The excerpt the model reads is unchanged;
+    only the id behind each citation marker is. A citation this database lacks keeps the
+    fixture's id, and a case passage is left alone (the fixture has none). Called only when an
+    answer is about to be generated: a stored answer keeps the ids it was written with, and the
+    citation column has no index.
+    """
+    passages = []
+    for passage in snapshot.passages:
+        local_id = None
+        if passage.source_type == "statute":
+            # Chunk 0 is where a section starts; min() keeps one id if a citation came in twice.
+            local_id = db.scalar(
+                select(func.min(StatuteChunk.id)).where(
+                    StatuteChunk.citation == passage.citation, StatuteChunk.chunk_index == 0
+                )
+            )
+        if local_id is not None:
+            passage = passage.model_copy(update={"source_id": str(local_id)})
+        passages.append(passage)
+    return snapshot.model_copy(update={"passages": passages})
+
+
 def generation_client() -> AiClient:
     """The model client .env describes; tests replace this function with a fake."""
     return client_from_settings()
@@ -95,6 +127,7 @@ def generate_answer(db: Session, user_id: str, request: GenerateRequest) -> Gene
         raise HTTPException(409, detail="no_retrieval_results")
     answer = stored_answer(db, user_id, snapshot)
     if answer is None:
+        snapshot = with_local_ids(db, snapshot)  # the ids matter only to a new answer
         answer = store_answer(db, user_id, snapshot, answer_sentences(snapshot))
     return response_for(answer)
 

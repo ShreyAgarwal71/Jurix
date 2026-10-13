@@ -10,6 +10,7 @@ database:
 """
 
 from collections.abc import Iterator
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -18,13 +19,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.client import ModelTimeoutError, ModelUnavailableError
+from app.ai.embeddings import EMBEDDING_DIM
 from app.core.auth import require_research_user
 from app.core.db import engine, get_db
 from app.main import app
+from app.models import StatuteChunk
 from app.models.answer import Answer
 from app.services import answers
 from app.services.answers import RetrievalSnapshot
 from app.services.generation import NOT_SUPPORTED, SUPPORTED, finish_answer
+from tests.retrieval.helpers import add_run
 from tests.test_generation import GOOD_DRAFT, GOOD_REPLY, ApprovingJudge, FakeAiClient
 
 PATH = "/research/generate"
@@ -104,7 +108,9 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> FakeAiClient:
 
 
 @pytest.fixture
-def client(session: Session, fake: FakeAiClient) -> Iterator[TestClient]:
+def client(
+    session: Session, fake: FakeAiClient, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
     """A client signed in as OWNER, with the fake model, whose requests read and write through
     `session`.
     """
@@ -114,6 +120,8 @@ def client(session: Session, fake: FakeAiClient) -> Iterator[TestClient]:
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[require_research_user] = lambda: OWNER
+    # The ids stay the fixture's, which FINISHED names; with_local_ids has its own tests below.
+    monkeypatch.setattr(answers, "with_local_ids", lambda db, snapshot: snapshot)
     try:
         with TestClient(app) as test_client:
             yield test_client
@@ -285,6 +293,68 @@ def test_db_a_second_store_for_the_same_retrieval_returns_the_first_row(session)
     assert second.id == first.id
     assert second.status == "answered"
     assert len(stored(session)) == 1  # the rollback left the first row
+
+
+def add_section(session: Session, citation: str) -> StatuteChunk:
+    """Store one made-up statute section, one chunk, inside the test's rolled-back transaction."""
+    run = add_run(session, "statute")  # the chunk below needs a run to belong to
+    row = StatuteChunk(
+        jurisdiction="US-IN",
+        external_id=f"test-{uuid4()}",
+        citation=citation,
+        title="Test section",
+        chunk_index=0,
+        text="Test text.",
+        embedding=[0.0] * EMBEDDING_DIM,  # never searched by vector
+        source_url="https://example.test/test-section",
+        corpus_run_id=run.id,
+        code_title="1",
+        title_name="TEST TITLE",
+        section="1-1-1",
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def fixture_with_one_passage(source_id: str, citation: str) -> RetrievalSnapshot:
+    """The demo snapshot cut to its first passage, renamed to `citation` with `source_id`."""
+    snapshot = answers.find_snapshot(OWNER, "ret_demo_01")
+    passage = snapshot.passages[0].model_copy(update={"source_id": source_id, "citation": citation})
+    return snapshot.model_copy(update={"passages": [passage]})
+
+
+def test_db_with_local_ids_points_a_passage_at_this_databases_row(session):
+    row = add_section(session, "Test Code § 1-1-1")
+    snapshot = fixture_with_one_passage("1", "Test Code § 1-1-1")
+
+    [passage] = answers.with_local_ids(session, snapshot).passages
+
+    assert passage.source_id == str(row.id)
+    assert passage.excerpt == snapshot.passages[0].excerpt  # the text the judge reads is as it was
+
+
+def test_db_with_local_ids_keeps_the_id_of_a_citation_this_database_lacks(session):
+    snapshot = fixture_with_one_passage("7", "Test Code § 9-9-9")
+
+    [passage] = answers.with_local_ids(session, snapshot).passages
+
+    assert passage.source_id == "7"
+
+
+def test_db_generate_drafts_from_the_snapshot_with_local_ids(client, fake, monkeypatch):
+    # The stand-in renumbers the first passage; GOOD_REPLY then cites no hit of the snapshot,
+    # so the answer is insufficient_support and the judge is never asked.
+    def local_ids(db, snapshot):
+        first = snapshot.passages[0].model_copy(update={"source_id": "999001"})
+        return snapshot.model_copy(update={"passages": [first, *snapshot.passages[1:]]})
+
+    monkeypatch.setattr(answers, "with_local_ids", local_ids)
+
+    response = client.post(PATH, json=REQUEST)
+
+    assert response.status_code == 200
+    assert "source_id: 999001\n" in fake.prompts[0]  # the model read the id it was given
 
 
 def test_an_unknown_retrieval_is_404_before_the_model_is_asked(client_without_db, fake):
