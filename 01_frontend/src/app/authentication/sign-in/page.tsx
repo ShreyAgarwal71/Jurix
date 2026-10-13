@@ -5,6 +5,7 @@ import { OAuthStrategy } from "@clerk/nextjs/types";
 import { useRouter } from "next/navigation";
 import React from "react";
 import { API_URL } from "@/lib/api";
+import { clerkErrorCode } from "@/lib/clerk-errors";
 import Link from "next/link";
 
 export default function Page() {
@@ -91,9 +92,9 @@ export default function Page() {
 
     if (error) {
       console.warn(JSON.stringify(error, null, 2));
+      const code = clerkErrorCode(error);
       setErrorMessage(
-        error.code === "form_identifier_not_found" ||
-          error.code === "form_password_incorrect"
+        code === "form_identifier_not_found" || code === "form_password_incorrect"
           ? "Incorrect email or password."
           : error.message,
       );

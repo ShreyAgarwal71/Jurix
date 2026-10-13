@@ -4,6 +4,7 @@ import { useAuth, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import React from "react";
 import { API_URL } from "@/lib/api";
+import { clerkErrorCode } from "@/lib/clerk-errors";
 import Link from "next/link";
 
 export default function Page() {
@@ -80,7 +81,7 @@ export default function Page() {
       console.warn(JSON.stringify(error, null, 2));
       // Don't reveal whether an email is already registered
       setErrorMessage(
-        error.code === "form_identifier_exists"
+        clerkErrorCode(error) === "form_identifier_exists"
           ? "We couldn't create an account with those details."
           : error.message,
       );

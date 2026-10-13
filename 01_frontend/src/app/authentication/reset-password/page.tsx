@@ -4,6 +4,7 @@ import { useAuth, useSignIn } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import React from "react";
 import { API_URL } from "@/lib/api";
+import { clerkErrorCode } from "@/lib/clerk-errors";
 import Link from "next/link";
 
 export default function Page() {
@@ -37,7 +38,7 @@ export default function Page() {
     if (createError) {
       console.warn(JSON.stringify(createError, null, 2));
 
-      if (createError.code !== "form_identifier_not_found") {
+      if (clerkErrorCode(createError) !== "form_identifier_not_found") {
         setErrorMessage("We couldn't send a reset code. Please try again.");
         return;
       }

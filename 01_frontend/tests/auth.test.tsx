@@ -68,6 +68,13 @@ vi.mock("next/link", () => ({
 vi.mock("../src/lib/api", () => ({ API_URL: "http://api.test" }));
 
 const ok = { error: null };
+// What Clerk 7 returns for a refused field: the field's code sits in `errors`, the
+// error's own code is always "api_response_error"
+const clerkRefusal = (code: string, message: string) => ({
+  code: "api_response_error",
+  message,
+  errors: [{ code, message }],
+});
 
 afterEach(() => {
   cleanup();
@@ -134,10 +141,10 @@ describe("sign-up", () => {
 
   it("does not reveal that an email is already registered", async () => {
     mocks.signUp.password.mockResolvedValue({
-      error: {
-        code: "form_identifier_exists",
-        message: "That email address is taken. Please try another.",
-      },
+      error: clerkRefusal(
+        "form_identifier_exists",
+        "That email address is taken. Please try another.",
+      ),
     });
     render(<SignUpPage />);
     change("Email address", "taken@example.com");
@@ -365,7 +372,7 @@ describe("sign-in", () => {
     "shows the same generic message for %s",
     async (_label, code, clerkMessage) => {
       mocks.signIn.password.mockResolvedValue({
-        error: { code, message: clerkMessage },
+        error: clerkRefusal(code, clerkMessage),
       });
       signInWith("someone@example.com", "wrong-password");
       const text = await alertText();
@@ -442,10 +449,10 @@ describe("reset password", () => {
     [
       "unregistered email",
       {
-        error: {
-          code: "form_identifier_not_found",
-          message: "Couldn't find your account.",
-        },
+        error: clerkRefusal(
+          "form_identifier_not_found",
+          "Couldn't find your account.",
+        ),
       },
     ],
   ])("shows the same next step for a %s", async (_label, result) => {
