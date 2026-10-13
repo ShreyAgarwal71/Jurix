@@ -1,10 +1,14 @@
+import logging
 from collections.abc import Mapping
 from uuid import uuid4
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+
+log = logging.getLogger(__name__)
 
 
 def error_response(
@@ -28,6 +32,31 @@ def error_response(
             "disclaimer": "Research, not legal advice.",
         },
     )
+
+
+# Our words for the contract's 500 internal_error (Common errors gives only the code).
+INTERNAL_ERROR_MESSAGE = (
+    "Something went wrong on our side. Try again, and tell the team if it keeps happening."
+)
+
+
+class UnhandledErrorMiddleware(BaseHTTPMiddleware):
+    """Turn an exception no handler caught into the contract's 500 internal_error envelope.
+
+    Starlette answers such an exception from outside the CORS layer, with no CORS headers, so a
+    page in the browser reads it as a network failure ("Failed to fetch") and shows no message.
+    This middleware runs inside the CORS layer (app/main.py adds it before CORSMiddleware), so
+    its response carries the CORS headers and the page shows the message. An exception handler
+    for Exception would not do: Starlette gives it to ServerErrorMiddleware, which sits outside
+    the CORS layer. The traceback still goes to the log.
+    """
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        try:
+            return await call_next(request)
+        except Exception:
+            log.exception("Unhandled error on %s %s", request.method, request.url.path)
+            return error_response(500, "internal_error", INTERNAL_ERROR_MESSAGE)
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
