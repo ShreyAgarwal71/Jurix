@@ -68,6 +68,7 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
         ),
         "generation_invalid_output": "Answer generation returned an invalid response. Try again.",
         "generation_timeout": "Answer generation timed out. Try again.",
+        "validation_unavailable": "Citation checking is temporarily unavailable. Try again.",
         "terms_acceptance_required": "Accept the current research terms to continue.",
         "terms_version_changed": "The terms changed. Reload and review the current version.",
         "terms_unavailable": "Terms are temporarily unavailable. Try again later.",
