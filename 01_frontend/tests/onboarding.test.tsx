@@ -10,6 +10,7 @@ import ResearchPage from "../src/app/research/page";
 import TermsPage from "../src/app/terms/page";
 import SignUpPage from "../src/app/authentication/sign-up/page";
 import { DisclaimerBanner } from "../src/app/components/disclaimer-banner";
+import { ApiError } from "../src/lib/api";
 
 const mocks = vi.hoisted(() => ({
   getToken: vi.fn(async () => "test-token"),
@@ -45,7 +46,11 @@ vi.mock("next/link", () => ({
     <a {...props}>{children}</a>
   ),
 }));
-vi.mock("../src/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+// Only the network call is faked; ApiError stays the real class, so the page's instanceof holds
+vi.mock("../src/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/api")>()),
+  apiRequest: mocks.apiRequest,
+}));
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -87,6 +92,14 @@ function fillScope() {
   });
   fireEvent.change(screen.getByLabelText("Issue category"), {
     target: { value: "housing" },
+  });
+}
+// Makes the extract call fail with this error; every other path answers as beforeEach set up.
+function failExtraction(error: Error) {
+  const usual = mocks.apiRequest.getMockImplementation()!;
+  mocks.apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/intake/query-test/extract") throw error;
+    return usual(path);
   });
 }
 
@@ -177,6 +190,38 @@ describe("intake form", () => {
     render(<ResearchPage />);
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/terms"));
     expect(screen.queryByLabelText("Jurisdiction")).toBeNull();
+  });
+
+  it("asks for more detail instead of a retry when extraction answers 422", async () => {
+    // The backend's description_needs_detail message: only a new request can fix it.
+    const message = "Add concrete details about what happened, then submit a new request.";
+    failExtraction(new ApiError(message, 422));
+    const button = await openResearch();
+    fillScope();
+    fireEvent.change(screen.getByLabelText("Describe your situation"), {
+      target: { value: "My landlord kept my deposit after I moved out." },
+    });
+    fireEvent.click(button);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(message);
+    expect(screen.queryByRole("button", { name: "Retry extraction" })).toBeNull();
+    expect(screen.queryByText(/These statements were extracted/)).toBeNull();
+    screen.getByRole("button", { name: "Start another request" });
+  });
+
+  it("offers Retry extraction when extraction fails for another reason", async () => {
+    // The backend's model_unavailable message: the same request can succeed on a retry.
+    const message = "The model is temporarily unavailable. Try again later.";
+    failExtraction(new ApiError(message, 503));
+    const button = await openResearch();
+    fillScope();
+    fireEvent.change(screen.getByLabelText("Describe your situation"), {
+      target: { value: "My landlord kept my deposit after I moved out." },
+    });
+    fireEvent.click(button);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(message);
+    screen.getByRole("button", { name: "Retry extraction" });
   });
 });
 

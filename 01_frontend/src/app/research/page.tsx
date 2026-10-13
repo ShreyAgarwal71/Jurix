@@ -4,7 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 
 type Intake = { query_id: string; jurisdiction: string; issue_category: string; description: string };
@@ -27,6 +27,7 @@ export default function ResearchPage() {
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [needsDetail, setNeedsDetail] = useState(false);
   const length = Array.from(description.trim()).length;
   const valid = Boolean(jurisdiction && category && length >= 20 && length <= 2000);
 
@@ -65,11 +66,15 @@ export default function ResearchPage() {
   async function loadFacts(queryId: string) {
     setExtracting(true);
     setError("");
+    setNeedsDetail(false);
     try {
       const result: Extraction = await apiRequest(`/intake/${encodeURIComponent(queryId)}/extract`, await getToken(), { method: "POST" });
       setFacts(result.facts);
       setFactsLoaded(true);
     } catch (e) {
+      // 422: the description was too vague for facts (description_needs_detail). The message
+      // asks for a new request, so the review text and Retry make no sense.
+      if (e instanceof ApiError && e.status === 422) setNeedsDetail(true);
       setError(e instanceof Error ? e.message : "Unable to extract facts. Try again.");
     } finally {
       setExtracting(false);
@@ -128,10 +133,14 @@ export default function ResearchPage() {
           <h2 className="text-xl font-bold">Research request saved</h2>
           <p>Scope: {saved.jurisdiction === "US-IN" ? "Indiana + federal law" : "Federal law only"} · {saved.issue_category}</p>
           <p>{saved.description}</p>
-          <h3 className="text-lg font-semibold">Review extracted facts</h3>
-          <p>These statements were extracted from your description and may contain mistakes. Edit or delete rows, then confirm to save your reviewed facts. No search has run.</p>
+          {!needsDetail && (
+            <>
+              <h3 className="text-lg font-semibold">Review extracted facts</h3>
+              <p>These statements were extracted from your description and may contain mistakes. Edit or delete rows, then confirm to save your reviewed facts. No search has run.</p>
+            </>
+          )}
           {extracting && <p role="status">Extracting facts…</p>}
-          {!factsLoaded && !extracting && <button type="button" className="underline" onClick={() => loadFacts(saved.query_id)}>Retry extraction</button>}
+          {!factsLoaded && !extracting && !needsDetail && <button type="button" className="underline" onClick={() => loadFacts(saved.query_id)}>Retry extraction</button>}
           {facts.map((fact, index) => (
             <div key={fact.id} className="space-y-2">
               <label htmlFor={`fact-${fact.id}`} className="block font-semibold">Fact {index + 1}</label>
@@ -154,7 +163,7 @@ export default function ResearchPage() {
           {factsLoaded && facts.length === 0 && <p>No facts remain. Start another request and add details about your situation.</p>}
           {factsLoaded && !confirmed && <button type="button" disabled={confirming || !facts.length || facts.some(fact => !fact.text.trim())} className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50" onClick={confirmFacts}>{confirming ? "Saving facts…" : "Confirm reviewed facts"}</button>}
           {confirmed && <p role="status">Reviewed facts saved. Search integration is the next step; no search has run.</p>}
-          <button disabled={saving || extracting || confirming} className="underline disabled:opacity-50" onClick={() => { setSaved(null); setDescription(""); setFacts([]); setFactsLoaded(false); setConfirmed(false); setError(""); }}>Start another request</button>
+          <button disabled={saving || extracting || confirming} className="underline disabled:opacity-50" onClick={() => { setSaved(null); setDescription(""); setFacts([]); setFactsLoaded(false); setConfirmed(false); setError(""); setNeedsDetail(false); }}>Start another request</button>
         </section>
       )}
     </main>
