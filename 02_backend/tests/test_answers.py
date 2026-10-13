@@ -4,7 +4,8 @@ Tests named test_db_* need the Docker database running and migrated (the app.ans
 Each one runs inside a transaction that is rolled back at the end, and the endpoint reads and
 writes through the same session, so it sees the test's rows and the dev database is left as it
 was. The other tests never touch the database. No test calls a real model: the model is always
-FakeAiClient from tests/test_generation.py. To run only the tests without the database:
+FakeAiClient from tests/test_generation.py, or ApprovingJudge. To run only the tests without the
+database:
     uv run pytest tests/test_answers.py -k "not test_db_"
 """
 
@@ -22,8 +23,8 @@ from app.main import app
 from app.models.answer import Answer
 from app.services import answers
 from app.services.answers import RetrievalSnapshot
-from app.services.generation import finish_answer
-from tests.test_generation import GOOD_DRAFT, GOOD_REPLY, FakeAiClient
+from app.services.generation import SUPPORTED, finish_answer
+from tests.test_generation import GOOD_DRAFT, GOOD_REPLY, ApprovingJudge, FakeAiClient
 
 PATH = "/research/generate"
 # The demo fixture's retrieval, the only one find_snapshot serves for now.
@@ -92,10 +93,11 @@ def session() -> Iterator[Session]:
 
 @pytest.fixture
 def fake(monkeypatch: pytest.MonkeyPatch) -> FakeAiClient:
-    """The model every request asks, with one good reply (GOOD_REPLY). A test that needs other
-    replies sets fake.replies; fake.prompts records each time the model was asked.
+    """The model every request asks, with one good reply (GOOD_REPLY) and a verdict of supported
+    for each of its two sentences. A test that needs other replies or verdicts sets fake.replies
+    and fake.verdicts; fake.prompts and fake.judged record each call.
     """
-    model = FakeAiClient([GOOD_REPLY])
+    model = FakeAiClient([GOOD_REPLY], verdicts=[SUPPORTED, SUPPORTED])
     monkeypatch.setattr(answers, "generation_client", lambda: model)
     return model
 
@@ -189,6 +191,7 @@ def test_db_each_user_gets_their_own_answer(client, session, fake):
     first = client.post(PATH, json=REQUEST)
     app.dependency_overrides[require_research_user] = lambda: "another-owner"
     fake.replies.append(GOOD_REPLY)
+    fake.verdicts += [SUPPORTED, SUPPORTED]
     second = client.post(PATH, json=REQUEST)
 
     assert second.json()["answer_id"] != first.json()["answer_id"]
@@ -235,7 +238,9 @@ def test_db_a_provider_failure_stores_nothing(client, session, fake, replies, st
 def test_db_a_second_store_for_the_same_retrieval_returns_the_first_row(session):
     snapshot = answers.find_snapshot(OWNER, "ret_demo_01")
     passages = snapshot.passages
-    first = answers.store_answer(session, OWNER, snapshot, finish_answer(GOOD_DRAFT, passages))
+    first = answers.store_answer(
+        session, OWNER, snapshot, finish_answer(GOOD_DRAFT, passages, ApprovingJudge())
+    )
 
     # Two requests at once both found no stored answer and both asked the model; the one that
     # stores second breaks the unique constraint and gets the first one's row instead.

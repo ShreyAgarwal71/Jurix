@@ -2,8 +2,8 @@
 
 The flow (03_documents/05 API Contract.md, section 5): find the retrieval snapshot, refuse one
 without results, return the answer already stored for it, else draft one with the model
-(app/services/generation.py), finish it (uncited sentences dropped, the 200-word limit, the
-citations numbered), store it and return it.
+(app/services/generation.py), finish it (uncited sentences dropped, each sentence's support
+judged by the model, the 200-word limit, the citations numbered), store it and return it.
 
 What a reader must know:
 - Until retrieval stores snapshots, the only retrieval snapshot is the demo fixture
@@ -15,8 +15,13 @@ What a reader must know:
   the foreign keys of app.answers. Nothing else here changes.
 - A provider failure is the contract's 503 or 504 and a reply malformed twice its 502, as
   codes app/core/errors.py turns into messages. Nothing the model wrote is logged.
+- A failure while the model judges the sentences (T-39: a timeout, the service down, a reply
+  that is no verdict) is the contract's 503 validation_unavailable; nothing is stored, so the
+  next request tries again.
 - The advice-language guard (contract: 503 answer_check_unavailable) is Khue's T-09 to T-11
-  and is not applied yet; its place is between finish_answer and the store.
+  and is not applied yet; its place is between finish_answer and the store. When it lands, the
+  rows stored before it must go, as migration 0010 did for the support check: a stored answer is
+  returned unchanged.
 """
 
 import json
@@ -35,6 +40,7 @@ from app.models.answer import Answer
 from app.schemas.generation import AnswerSentence, GenerateRequest, GenerateResponse
 from app.services.generation import (
     GenerationOutputError,
+    NoVerdictError,
     Passage,
     draft_answer,
     finish_answer,
@@ -105,16 +111,25 @@ def stored_answer(db: Session, user_id: str, snapshot: RetrievalSnapshot) -> Ans
 
 
 def answer_sentences(snapshot: RetrievalSnapshot) -> list[AnswerSentence]:
-    """Draft an answer with the model and finish it; a failure is the contract's error code."""
+    """Draft an answer with the model and finish it, the model judging each sentence's support;
+    a failure is the contract's error code.
+    """
     try:
-        draft = draft_answer(generation_client(), snapshot.facts, snapshot.passages)
+        # Inside the try: without a key, generation_client() raises ModelUnavailableError too.
+        client = generation_client()
+        draft = draft_answer(client, snapshot.facts, snapshot.passages)
     except ModelUnavailableError:
         raise HTTPException(503, detail="model_unavailable") from None
     except ModelTimeoutError:
         raise HTTPException(504, detail="generation_timeout") from None
     except GenerationOutputError:
         raise HTTPException(502, detail="generation_invalid_output") from None
-    return finish_answer(draft, snapshot.passages)
+    try:
+        return finish_answer(draft, snapshot.passages, client)
+    except (ModelUnavailableError, ModelTimeoutError, NoVerdictError):
+        # The same timeout is 504 from the writer but 503 here: the contract reports a check
+        # that could not run as validation_unavailable, never as an unchecked answer.
+        raise HTTPException(503, detail="validation_unavailable") from None
 
 
 def store_answer(
