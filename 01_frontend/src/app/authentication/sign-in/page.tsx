@@ -120,7 +120,7 @@ export default function Page() {
   if (signIn.status === "complete" || isSignedIn) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
-        <p className="text-neutral-400">You're already signed in.</p>
+        <p className="text-neutral-400">You&apos;re already signed in.</p>
       </main>
     );
   }

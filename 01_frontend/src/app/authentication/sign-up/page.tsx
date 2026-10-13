@@ -398,7 +398,7 @@ export default function Page() {
               {/* Resend */}
               <div className="mt-6 text-center">
                 <p className="text-[14px] text-neutral-500">
-                  Didn't receive the code?
+                  Didn&apos;t receive the code?
                 </p>
 
                 <button
