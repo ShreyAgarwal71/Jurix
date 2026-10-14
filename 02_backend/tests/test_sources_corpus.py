@@ -102,3 +102,17 @@ def test_no_qualifying_run_gives_null_date_but_keeps_source_name(client, db):
 
     assert res.status_code == 200
     assert res.json()["corpus"] == {"source_name": PREFIX + "c", "last_refreshed": None}
+
+
+def test_failed_run_that_saved_rows_shows_previous_refresh_date(client, db):
+    # When a run fails, its rows show the last successful run's refresh date (Noah, 2026-10-14).
+    _run(db, "d", "succeeded", 4, datetime(2026, 10, 1, 12, tzinfo=UTC))
+    failed = _run(db, "d", "failed", 3, datetime(2026, 10, 4, 12, tzinfo=UTC))
+    source_id = _seed_source(db, _chunk(failed, "partial"))
+
+    body = client.get(f"/sources/{source_id}").json()
+
+    assert body["corpus"]["source_name"] == PREFIX + "d"
+    assert datetime.fromisoformat(body["corpus"]["last_refreshed"]) == datetime(
+        2026, 10, 1, 12, tzinfo=UTC
+    )
