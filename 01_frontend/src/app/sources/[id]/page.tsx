@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { CorpusStamp, type Corpus } from "../../components/corpus-stamp";
 
 type Source = {
   id: number;
@@ -25,6 +26,7 @@ type Source = {
     section: string;
     history: string;
   } | null;
+  corpus?: Corpus | null;
 };
 
 const JURISDICTIONS: Record<string, string> = {
@@ -100,8 +102,8 @@ export default function SourcePage() {
         <section role="alert" className="space-y-3 rounded-lg border p-5">
           <h1 className="text-2xl font-bold">Source not found</h1>
           <p>
-            We couldn&apos;t find a source with this ID. The link may be wrong, or
-            the source may have been removed from the corpus.
+            We couldn&apos;t find a source with this ID. The link may be wrong,
+            or the source may have been removed from the corpus.
           </p>
           <Link href="/research" className="underline">
             Back to research
@@ -133,6 +135,15 @@ export default function SourcePage() {
                 ? `${dateLabel} ${source.date}`
                 : "No effective date stated by the source"}
             </p>
+            <a
+              href={source.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm underline"
+            >
+              Open original source
+            </a>
+            <CorpusStamp corpus={source.corpus} />
           </header>
 
           <p className="text-xs font-bold uppercase tracking-wide">
@@ -148,7 +159,9 @@ export default function SourcePage() {
               rel="noopener noreferrer"
               className="underline"
             >
-              Open the full {source.source_type === "statute" ? "statute section" : "opinion"} at its original source
+              Open the full{" "}
+              {source.source_type === "statute" ? "statute section" : "opinion"}{" "}
+              at its original source
             </a>
           </p>
 
