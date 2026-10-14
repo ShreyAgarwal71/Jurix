@@ -69,12 +69,12 @@ beforeEach(() => {
         description: "My landlord kept my deposit after I moved out.",
       };
     if (path === "/intake/query-test/extract")
-      return { query_id: "query-test", facts: [
-        { id: "deposit", text: "The landlord kept a $900 deposit." },
-        { id: "move-out", text: "The user moved out on September 30." },
+      return { query_id: "query-test", status: "ready_for_review", clarifying_questions: [], facts: [
+        { fact_id: "deposit", text: "The landlord kept a $900 deposit." },
+        { fact_id: "move-out", text: "The user moved out on September 30." },
       ], disclaimer: "Research, not legal advice." };
     if (path === "/intake/query-test/facts")
-      return { query_id: "query-test", facts: [{ id: "move-out", text: "Moved out on October 1." }], disclaimer: "Research, not legal advice." };
+      return { query_id: "query-test", facts_status: "confirmed", facts_revision: 1, facts: [{ fact_id: "move-out", text: "Moved out on October 1." }], disclaimer: "Research, not legal advice." };
     return { accepted: true };
   });
 });
@@ -104,6 +104,79 @@ function failExtraction(error: Error) {
 }
 
 describe("intake form", () => {
+  it("recovers from an extraction timeout without creating another intake", async () => {
+    const usual = mocks.apiRequest.getMockImplementation()!;
+    let attempts = 0;
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/intake/query-test/extract" && attempts++ === 0)
+        throw new ApiError("Fact extraction timed out. Try again.", 504);
+      return usual(path);
+    });
+    const button = await openResearch();
+    fillScope();
+    const description = "My landlord kept my deposit after I moved out.";
+    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: description } });
+    fireEvent.click(button);
+    expect((await screen.findByRole("alert")).textContent).toContain("timed out");
+    expect(screen.getByText(description)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry extraction" }));
+    await screen.findByLabelText("Fact 1");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(attempts).toBe(2);
+    expect(mocks.apiRequest.mock.calls.filter(([path]) => path === "/intake")).toHaveLength(1);
+  });
+
+  it("preserves edits and deletions when confirmation fails and retries the same facts", async () => {
+    const usual = mocks.apiRequest.getMockImplementation()!;
+    let attempts = 0;
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/intake/query-test/facts" && attempts++ === 0)
+        throw new ApiError("Unable to save reviewed facts. Try again.", 503);
+      return usual(path);
+    });
+    const button = await openResearch();
+    fillScope();
+    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: "My landlord kept my deposit after I moved out." } });
+    fireEvent.click(button);
+    await screen.findByLabelText("Fact 1");
+    fireEvent.click(screen.getByRole("button", { name: "Delete fact 1" }));
+    fireEvent.change(screen.getByLabelText("Fact 1"), { target: { value: "Moved out on October 1." } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
+    await screen.findByRole("alert");
+    const edited = screen.getByLabelText("Fact 1") as HTMLTextAreaElement;
+    expect(edited.value).toBe("Moved out on October 1.");
+    expect(edited.disabled).toBe(false);
+    expect(screen.queryByLabelText("Fact 2")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
+    await screen.findByText("Reviewed facts saved.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    const confirmations = mocks.apiRequest.mock.calls.filter(([path]) => path === "/intake/query-test/facts");
+    expect(confirmations).toHaveLength(2);
+    for (const call of confirmations) expect(call[2]).toEqual({
+      method: "PUT", body: JSON.stringify({ facts: [{ fact_id: "move-out", text: "Moved out on October 1." }] }),
+    });
+    expect(mocks.apiRequest.mock.calls.filter(([path]) => path === "/intake")).toHaveLength(1);
+  });
+  it("shows clarification questions and preserves the description for a new request", async () => {
+    const usual = mocks.apiRequest.getMockImplementation()!;
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/intake/query-test/extract") return {
+        query_id: "query-test", status: "needs_detail", facts: [],
+        clarifying_questions: ["What happened with your landlord?"],
+      };
+      return usual(path);
+    });
+    const button = await openResearch();
+    fillScope();
+    const description = "Please help with my landlord situation.";
+    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: description } });
+    fireEvent.click(button);
+    await screen.findByText("What happened with your landlord?");
+    expect(screen.queryByRole("button", { name: "Confirm reviewed facts" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry extraction" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start another request" }));
+    expect((screen.getByLabelText("Describe your situation") as HTMLTextAreaElement).value).toBe(description);
+  });
   it("loads mock facts from the saved intake and allows edits and deletion", async () => {
     const button = await openResearch();
     fillScope();
@@ -120,9 +193,9 @@ describe("intake form", () => {
     expect(screen.queryByLabelText("Fact 2")).toBeNull();
     fireEvent.change(screen.getByLabelText("Fact 1"), { target: { value: "Moved out on October 1." } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
-    await screen.findByText("Reviewed facts saved. Search integration is the next step; no search has run.");
+    await screen.findByText("Reviewed facts saved.");
     expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-test/facts", "test-token", {
-      method: "PUT", body: JSON.stringify({ facts: [{ id: "move-out", text: "Moved out on October 1." }] }),
+      method: "PUT", body: JSON.stringify({ facts: [{ fact_id: "move-out", text: "Moved out on October 1." }] }),
     });
   });
   it("requires both scope fields even with a valid description", async () => {
