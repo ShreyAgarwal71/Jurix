@@ -167,9 +167,6 @@ export default function ResearchPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">
-        Jurix
-      </Link>
       <h1 className="text-3xl font-bold">Start your research</h1>
       <DisclaimerBanner />
       {error && (
