@@ -5,10 +5,18 @@ import { CorpusStamp } from "@/app/components/corpus-stamp";
 import { SourceQuote } from "@/app/components/source-quote";
 import { CitedAnswer } from "@/app/components/cited-answer";
 
+const REFRESHED = "2026-10-02T12:00:00Z";
 const corpus = {
   source_name: "uscode",
-  last_refreshed: "2026-10-02T12:00:00Z",
+  last_refreshed: REFRESHED,
 };
+// The time shown depends on the machine's time zone and locale, so the
+// expected text comes from the same call the component makes. Its spaces are
+// made plain, as toHaveTextContent does with the page text, since some Node
+// versions put a narrow no-break space before AM/PM.
+const shown = new Date(REFRESHED)
+  .toLocaleString(undefined, { timeZoneName: "short" })
+  .replace(/\s+/g, " ");
 
 afterEach(cleanup);
 
@@ -16,7 +24,9 @@ describe("CorpusStamp", () => {
   it("shows the source name and the latest refresh date", () => {
     const { container } = render(<CorpusStamp corpus={corpus} />);
     expect(screen.getByText("uscode")).toBeInTheDocument();
-    expect(container).toHaveTextContent("Corpus last refreshed on Oct 2, 2026");
+    expect(container).toHaveTextContent(`Corpus last refreshed on ${shown}`);
+    const time = container.querySelector("time");
+    expect(time).toHaveAttribute("datetime", REFRESHED);
   });
 
   it("falls back to 'Refresh date unavailable' when no run date exists, keeping the source name", () => {
@@ -61,7 +71,7 @@ describe("corpus info on results", () => {
         corpus={corpus}
       />,
     );
-    expect(container).toHaveTextContent("Corpus last refreshed on Oct 2, 2026");
+    expect(container).toHaveTextContent(`Corpus last refreshed on ${shown}`);
   });
 
   it("SourceQuote shows the fallback when no corpus info is given", () => {
