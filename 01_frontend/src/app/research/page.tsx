@@ -346,14 +346,21 @@ export default function ResearchPage() {
           {confirmed && !answer && (
             <div className="space-y-3">
               <p role="status">Reviewed facts saved.</p>
+              {/* Disabled until search is connected: no backend route serves
+                  POST /intake/{query_id}/answer yet, so a click could only
+                  fail. When that route exists, `disabled` and the note go. */}
               <button
                 type="button"
-                disabled={answering}
+                disabled
+                aria-describedby="answer-note"
                 className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
                 onClick={loadAnswer}
               >
                 {answering ? "Searching sources…" : "Get cited answer"}
               </button>
+              <p id="answer-note" className="text-sm">
+                Cited answers come once search is connected.
+              </p>
             </div>
           )}
           {answer && (

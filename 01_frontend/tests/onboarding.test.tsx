@@ -122,7 +122,9 @@ describe("intake form", () => {
     expect(screen.queryByLabelText("Fact 2")).toBeNull();
     fireEvent.change(screen.getByLabelText("Fact 1"), { target: { value: "Moved out on October 1." } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
-    await screen.findByText("Reviewed facts saved. Search integration is the next step; no search has run.");
+    await screen.findByText("Reviewed facts saved.");
+    expect(screen.getByRole("button", { name: "Get cited answer" }).hasAttribute("disabled")).toBe(true);
+    screen.getByText("Cited answers come once search is connected.");
     expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-test/facts", "test-token", {
       method: "PUT", body: JSON.stringify({ facts: [{ id: "move-out", text: "Moved out on October 1." }] }),
     });
