@@ -17,7 +17,7 @@ PREFIX = "test-sources-"
 VECTOR = [0.0] * EMBEDDING_DIM
 
 
-def _cleanup(db, run_id=None):
+def _cleanup(db):
     db.execute(delete(StatuteChunk).where(StatuteChunk.external_id.like(PREFIX + "%")))
     db.execute(delete(CaseLawChunk).where(CaseLawChunk.external_id.like(PREFIX + "%")))
     db.execute(delete(CorpusRun).where(CorpusRun.source_name == "test-sources"))

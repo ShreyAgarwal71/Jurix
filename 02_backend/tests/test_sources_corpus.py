@@ -6,7 +6,7 @@ from sqlalchemy import delete
 
 from app.ai.embeddings import EMBEDDING_DIM
 from app.core.auth import get_current_user
-from app.core.db import SessionLocal  # adjust if your session factory has another name
+from app.core.db import SessionLocal
 from app.main import app
 from app.models.corpus_run import CorpusRun
 from app.models.statute_chunk import StatuteChunk
