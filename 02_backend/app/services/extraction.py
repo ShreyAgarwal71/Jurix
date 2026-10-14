@@ -43,7 +43,9 @@ def extract_facts(client: AiClient, description: str) -> ModelFacts:
             reply = client.generate(prompt)
         except ModelTimeoutError:
             if attempt == 0:
-                prompt += "\nYour previous response timed out. Return only the required JSON object."
+                prompt += (
+                    "\nYour previous response timed out. Return only the required JSON object."
+                )
                 continue
             raise HTTPException(504, detail="extraction_timeout") from None
         except ModelUnavailableError:
