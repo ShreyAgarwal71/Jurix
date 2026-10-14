@@ -24,10 +24,6 @@ export default function Page() {
   const [postAuth, setPostAuth] = React.useState<"idle" | "working" | "failed">(
     "idle",
   );
-  // True after "Use a different email": the form shows even while Clerk still reports the
-  // earlier attempt, because reset() clears local state only and the server's copy comes back
-  // with Clerk's next response. Cleared once a new attempt is created.
-  const [changingEmail, setChangingEmail] = React.useState(false);
 
   // Load the current terms version (public endpoint)
   React.useEffect(() => {
@@ -91,9 +87,6 @@ export default function Page() {
       );
       return;
     }
-
-    // A new attempt exists now, so the code step may show again
-    setChangingEmail(false);
 
     const { error: sendError } = await signUp.verifications.sendEmailCode();
 
@@ -258,7 +251,6 @@ export default function Page() {
     setCode("");
     setErrorMessage("");
     setNotice("");
-    setChangingEmail(true);
     signUp.reset();
   };
 
@@ -327,8 +319,7 @@ export default function Page() {
   if (
     signUp.status === "missing_requirements" &&
     signUp.unverifiedFields.includes("email_address") &&
-    signUp.missingFields.length === 0 &&
-    !changingEmail
+    signUp.missingFields.length === 0
   ) {
     return (
       <main className="min-h-screen bg-black px-6 text-white">
@@ -350,7 +341,11 @@ export default function Page() {
 
             {/* Form */}
             <div className="mt-12">
-              <form className="space-y-6" onSubmit={handleVerify}>
+              {/* Each step's form has its own key, so that React builds a new form instead of
+                  reusing this one's elements. Reused, the clicked "Use a different email"
+                  button turned into the sign-up form's submit button before the browser
+                  finished the click, and the browser then submitted the sign-up form itself. */}
+              <form key="verify-email" className="space-y-6" onSubmit={handleVerify}>
                 {/* Code */}
                 <div>
                   <label
@@ -461,7 +456,8 @@ export default function Page() {
 
           {/* Form */}
           <div className="mt-12">
-            <form className="space-y-6" onSubmit={handleSubmit} noValidate>
+            {/* Its own key: the verify-email form above says why */}
+            <form key="create-account" className="space-y-6" onSubmit={handleSubmit} noValidate>
               {/* Email */}
               <div>
                 <label
