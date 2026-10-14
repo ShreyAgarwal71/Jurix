@@ -1,10 +1,12 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ getToken: vi.fn(async () => "token") }));
 
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
-    getToken: async () => "token",
+    getToken: mocks.getToken,
     isLoaded: true,
     isSignedIn: true,
   }),
@@ -38,8 +40,13 @@ const source = {
   },
 };
 
+afterEach(cleanup);
+
 describe("SourcePage corpus stamp", () => {
-  beforeEach(() => vi.mocked(apiRequest).mockReset());
+  // Braces on purpose: a function returned from beforeEach runs as a cleanup after each test.
+  beforeEach(() => {
+    vi.mocked(apiRequest).mockReset();
+  });
 
   it("shows the source name and the latest refresh date", async () => {
     vi.mocked(apiRequest).mockResolvedValue({

@@ -1,10 +1,18 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ getToken: vi.fn(async () => "token") }));
 
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
-    getToken: async () => "token",
+    getToken: mocks.getToken,
     isLoaded: true,
     isSignedIn: true,
   }),
@@ -13,12 +21,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/lib/api", () => ({ apiRequest: vi.fn() }));
 
 import { apiRequest } from "@/lib/api";
-import ResearchPage from "./page";
+import ResearchPage from "@/app/research/page";
 
 const DESCRIPTION =
   "My landlord kept my whole security deposit after I moved out.";
 const facts = [{ id: "f1", text: "Landlord kept the security deposit." }];
 
+afterEach(cleanup);
 beforeEach(() => {
   vi.mocked(apiRequest).mockReset();
   vi.mocked(apiRequest).mockImplementation(async (path: string) => {

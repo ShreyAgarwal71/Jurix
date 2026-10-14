@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { CorpusStamp } from "@/app/components/corpus-stamp";
 import { SourceQuote } from "@/app/components/source-quote";
 import { CitedAnswer } from "@/app/components/cited-answer";
@@ -9,6 +9,8 @@ const corpus = {
   source_name: "uscode",
   last_refreshed: "2026-10-02T12:00:00Z",
 };
+
+afterEach(cleanup);
 
 describe("CorpusStamp", () => {
   it("shows the source name and the latest refresh date", () => {

@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { SourceQuote } from "./source-quote";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { SourceQuote } from "@/app/components/source-quote";
+
+afterEach(cleanup);
 
 describe("SourceQuote", () => {
   it("renders the excerpt, citation, title and a link to the full text", () => {
