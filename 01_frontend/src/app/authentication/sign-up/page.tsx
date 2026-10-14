@@ -24,6 +24,10 @@ export default function Page() {
   const [postAuth, setPostAuth] = React.useState<"idle" | "working" | "failed">(
     "idle",
   );
+  // True after "Use a different email": the form shows even while Clerk still reports the
+  // earlier attempt, because reset() clears local state only and the server's copy comes back
+  // with Clerk's next response. Cleared once a new attempt is created.
+  const [changingEmail, setChangingEmail] = React.useState(false);
 
   // Load the current terms version (public endpoint)
   React.useEffect(() => {
@@ -87,6 +91,9 @@ export default function Page() {
       );
       return;
     }
+
+    // A new attempt exists now, so the code step may show again
+    setChangingEmail(false);
 
     const { error: sendError } = await signUp.verifications.sendEmailCode();
 
@@ -251,6 +258,7 @@ export default function Page() {
     setCode("");
     setErrorMessage("");
     setNotice("");
+    setChangingEmail(true);
     signUp.reset();
   };
 
@@ -319,7 +327,8 @@ export default function Page() {
   if (
     signUp.status === "missing_requirements" &&
     signUp.unverifiedFields.includes("email_address") &&
-    signUp.missingFields.length === 0
+    signUp.missingFields.length === 0 &&
+    !changingEmail
   ) {
     return (
       <main className="min-h-screen bg-black px-6 text-white">

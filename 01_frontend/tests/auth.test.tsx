@@ -294,6 +294,22 @@ describe("email verification", () => {
     render(<SignUpPage />);
     fireEvent.click(button("Use a different email"));
     expect(mocks.signUp.reset).toHaveBeenCalled();
+    // The mock still reports the earlier attempt, as Clerk does once the server's copy comes
+    // back, and the form must show all the same
+    button("Create account");
+    expect(screen.queryByText("Verify your email")).toBeNull();
+  });
+
+  it("shows the code step again once a new address is submitted", async () => {
+    render(<SignUpPage />);
+    fireEvent.click(button("Use a different email"));
+    change("Email address", "second@example.com");
+    change("Password", "some-password");
+    fireEvent.click(screen.getByRole("checkbox"));
+    submitForm("Create account");
+    await screen.findByText("Verify your email");
+    expect(mocks.signUp.password).toHaveBeenCalledTimes(1);
+    expect(mocks.signUp.verifications.sendEmailCode).toHaveBeenCalledTimes(1);
   });
 });
 
