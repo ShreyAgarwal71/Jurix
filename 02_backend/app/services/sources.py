@@ -36,6 +36,8 @@ def get_source(db: Session, source_id: int) -> dict | None:
         "source_url": first.source_url,
         "full_text": "\n\n".join(c.text for c in chunks),
         "chunk_count": len(chunks),
+        # Statutes and cases both carry their corpus line (T-12); the response model requires it
+        "corpus": corpus_info(db, first.corpus_run_id),
     }
     if statute_chunks:
         result |= {
@@ -57,7 +59,6 @@ def get_source(db: Session, source_id: int) -> dict | None:
                 "court_name": first.court_name,
                 "docket_number": first.docket_number,
             },
-            "corpus": corpus_info(db, first.corpus_run_id),
         }
     return result
 
