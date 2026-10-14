@@ -26,20 +26,37 @@ def _cleanup(db, run_id=None):
 
 def _statute(run, ext, idx, text, **kw):
     return StatuteChunk(
-        jurisdiction="US-FED", external_id=PREFIX + ext, citation="4 U.S.C. § 113",
-        title="Sales or use tax", chunk_index=idx, text=text, embedding=VECTOR,
-        source_url="https://example.test/usc/4/113", corpus_run_id=run.id,
-        code_title="4", title_name="FLAG AND SEAL", section="113", **kw,
+        jurisdiction="US-FED",
+        external_id=PREFIX + ext,
+        citation="4 U.S.C. § 113",
+        title="Sales or use tax",
+        chunk_index=idx,
+        text=text,
+        embedding=VECTOR,
+        source_url="https://example.test/usc/4/113",
+        corpus_run_id=run.id,
+        code_title="4",
+        title_name="FLAG AND SEAL",
+        section="113",
+        **kw,
     )
 
 
 def _case(run, ext, idx, text):
     return CaseLawChunk(
-        jurisdiction="IN", external_id=PREFIX + ext, citation="123 N.E.3d 456",
-        title="Smith v. Jones", chunk_index=idx, text=text, embedding=VECTOR,
-        source_url="https://example.test/opinion/9", corpus_run_id=run.id,
-        court="indctapp", court_name="Indiana Court of Appeals",
-        docket_number="49A02-2001-CT-1", decision_date=date(2021, 3, 5),
+        jurisdiction="IN",
+        external_id=PREFIX + ext,
+        citation="123 N.E.3d 456",
+        title="Smith v. Jones",
+        chunk_index=idx,
+        text=text,
+        embedding=VECTOR,
+        source_url="https://example.test/opinion/9",
+        corpus_run_id=run.id,
+        court="indctapp",
+        court_name="Indiana Court of Appeals",
+        docket_number="49A02-2001-CT-1",
+        decision_date=date(2021, 3, 5),
     )
 
 
@@ -68,8 +85,11 @@ def seeded():
     db.add_all([*dated, undated, *case])
     db.commit()
     ids = {
-        "statute_first": dated[0].id, "statute_last": dated[1].id,
-        "undated": undated.id, "case_first": case[0].id, "case_last": case[1].id,
+        "statute_first": dated[0].id,
+        "statute_last": dated[1].id,
+        "undated": undated.id,
+        "case_first": case[0].id,
+        "case_last": case[1].id,
     }
     yield ids
     _cleanup(db)
@@ -77,7 +97,9 @@ def seeded():
 
 
 def test_valid_id_returns_full_text_and_statute_metadata(client, seeded):
-    res = client.get(f"/sources/{seeded['statute_last']}")  # a later chunk still yields the whole text
+    res = client.get(
+        f"/sources/{seeded['statute_last']}"
+    )  # a later chunk still yields the whole text
     assert res.status_code == 200
     body = res.json()
     assert body["id"] == seeded["statute_last"]
@@ -106,7 +128,8 @@ def test_case_law_metadata(client, seeded):
     assert body["jurisdiction"] == "IN"
     assert body["date"] == "2021-03-05" and body["date_kind"] == "decision_date"
     assert body["case_law"] == {
-        "court": "indctapp", "court_name": "Indiana Court of Appeals",
+        "court": "indctapp",
+        "court_name": "Indiana Court of Appeals",
         "docket_number": "49A02-2001-CT-1",
     }
     assert body["statute"] is None
