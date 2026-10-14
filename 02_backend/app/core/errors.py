@@ -86,6 +86,9 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             headers={"WWW-Authenticate": "Bearer"},
         )
     messages = {
+        "facts_not_ready": "Extract facts before confirming them.",
+        "facts_already_confirmed": "These facts are already confirmed. Start a new request to extract again.",
+        "invalid_fact_id": "Confirm only facts from this request’s current extracted list.",
         "model_unavailable": "The model is temporarily unavailable. Try again later.",
         "extraction_timeout": "Fact extraction timed out. Try again.",
         "extraction_invalid_output": "Fact extraction returned an invalid response. Try again.",
