@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { CorpusStamp, type Corpus } from "../../components/corpus-stamp";
 
 type Source = {
   id: number;
@@ -25,6 +26,7 @@ type Source = {
     section: string;
     history: string;
   } | null;
+  corpus?: Corpus | null;
 };
 
 const JURISDICTIONS: Record<string, string> = {
@@ -144,6 +146,7 @@ export default function SourcePage() {
             >
               Open original source
             </a>
+            <CorpusStamp corpus={source.corpus} />
           </header>
 
           <p className="text-xs font-bold uppercase tracking-wide">

@@ -1,8 +1,10 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.case_law_chunk import CaseLawChunk
 from app.models.statute_chunk import StatuteChunk
+from app.models.corpus_run import CorpusRun
+
 
 
 def _chunks_of_source(db: Session, model, source_id: int):
@@ -56,5 +58,24 @@ def get_source(db: Session, source_id: int) -> dict | None:
                 "court_name": first.court_name,
                 "docket_number": first.docket_number,
             },
+            "corpus": corpus_info(db, first.corpus_run_id),
         }
     return result
+
+def corpus_info(db: Session, corpus_run_id: int) -> dict:
+    """Source name and last-refreshed time for the corpus a chunk was ingested from.
+
+    Reusable for search results and citations: pass each hit's corpus_run_id.
+    """
+    run = db.get(CorpusRun, corpus_run_id)
+    if run is None:
+        return {"source_name": None, "last_refreshed": None}
+    last_refreshed = db.scalar(
+        select(func.max(CorpusRun.finished_at)).where(
+            CorpusRun.corpus_type == run.corpus_type,
+            CorpusRun.source_name == run.source_name,
+            CorpusRun.status == "succeeded",
+            CorpusRun.records_added > 0,
+        )
+    )  # max() skips NULL finished_at; no qualifying run gives None
+    return {"source_name": run.source_name, "last_refreshed": last_refreshed}

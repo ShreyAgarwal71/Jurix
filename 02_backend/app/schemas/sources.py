@@ -16,6 +16,10 @@ class StatuteDetails(BaseModel):
     section: str
     history: str
 
+class CorpusInfo(BaseModel):
+    source_name: str | None   # corpus_runs.source_name of the run that last wrote the chunk
+    last_refreshed: dt.datetime | None  # None when no qualifying run is recorded
+
 
 class SourceResponse(BaseModel):
     id: int
@@ -32,3 +36,4 @@ class SourceResponse(BaseModel):
     chunk_count: int
     case_law: CaseLawDetails | None = None
     statute: StatuteDetails | None = None
+    corpus: CorpusInfo

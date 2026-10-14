@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { CorpusStamp, type Corpus } from "./corpus-stamp";
 
 type SourceQuoteProps = {
   sourceId: number;
   citation: string;
   title: string;
   excerpt: string;
+  corpus?: Corpus | null;
 };
 
 export function SourceQuote({
@@ -12,6 +14,7 @@ export function SourceQuote({
   citation,
   title,
   excerpt,
+  corpus,
 }: SourceQuoteProps) {
   return (
     <figure className="space-y-2">
@@ -27,6 +30,7 @@ export function SourceQuote({
           View full text
         </Link>
       </figcaption>
+      <CorpusStamp corpus={corpus} />
     </figure>
   );
 }
