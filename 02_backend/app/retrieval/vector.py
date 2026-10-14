@@ -67,6 +67,9 @@ def vector_search(
 def use_enough_of_the_index(db: Session, limit: int):
     # SET doesn't take bind parameters, so the number is made an int and written into the SQL.
     # pgvector allows 1 to 1000; iterative scan carries on past it if the filter needs more.
-    ef_search = min(max(int(limit), 40), 1000)
+    # The floor is 100, not pgvector's default 40: at 40 the scan missed a chunk whose text was
+    # the query itself when that text sat far from all legal text, as plain-language queries do
+    # (measured 2026-10-12 on the full statute corpus; 100 found it, for about 0.7 ms more).
+    ef_search = min(max(int(limit), 100), 1000)
     db.execute(text(f"SET LOCAL hnsw.ef_search = {ef_search}"))
     db.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))

@@ -5,8 +5,8 @@ from fastapi import APIRouter
 from app.core.auth import ResearchUser
 from app.core.db import DbSession
 from app.schemas.extraction import ConfirmFactsRequest, ExtractionResponse
+from app.schemas.intake import IntakeRequest, IntakeResponse, IssueCategory, Jurisdiction
 from app.services.extraction import confirm_facts, extract_intake_facts
-from app.schemas.intake import IntakeRequest, IntakeResponse, Jurisdiction, IssueCategory
 from app.services.intake import create_intake
 
 router = APIRouter(tags=["intake"])

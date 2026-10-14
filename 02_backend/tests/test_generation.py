@@ -3,7 +3,8 @@
 The facts and passages come from fixtures/retrieval_security_deposit.json, the mock retrieval
 fixture: the contract's confirmed-facts and retrieval responses for the security-deposit
 example, with real Indiana Code text. No test needs the database or the network. The model is
-always FakeAiClient below, which hands out canned replies; no test calls a real model.
+always FakeAiClient below, which hands out canned replies and verdicts, or ApprovingJudge; no
+test calls a real model.
 """
 
 import json
@@ -14,27 +15,38 @@ import pytest
 from pydantic import ValidationError
 
 from app.ai.client import ModelTimeoutError
+from app.schemas.generation import Citation
 from app.services.generation import (
     INVALID_JSON,
     MAX_ATTEMPTS,
+    MAX_WORDS,
     NO_JSON_OBJECT,
+    NOT_SUPPORTED,
     REPLY_EXAMPLE,
     REPLY_FORMAT,
     RETRY_NOTE,
     RULES,
+    SUPPORT_QUESTION,
+    SUPPORT_TASK,
+    SUPPORTED,
     TARGET_WORDS,
     TASK,
     WRONG_SHAPE,
     DraftSentence,
     GenerationOutputError,
     MalformedReplyError,
+    NoVerdictError,
     Passage,
     build_prompt,
     draft_answer,
     facts_block,
+    finish_answer,
     parse_reply,
     passage_block,
+    passages_block,
     strip_id_markers,
+    support_text,
+    word_count,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "retrieval_security_deposit.json"
@@ -87,15 +99,21 @@ def passages() -> list[Passage]:
 
 
 class FakeAiClient:
-    """Stands in for the model: hands out `replies` in order and remembers every prompt.
+    """Stands in for the model: hands out `replies` to generate and `verdicts` to classify, in
+    order, and remembers every prompt and every text it judged.
 
-    A reply that is an exception is raised instead of returned, as a client would raise on a
-    timeout. Asking for more replies than given fails the test.
+    A reply or verdict that is an exception is raised instead of returned, as a client would
+    raise on a timeout, or classify would raise ValueError when the model picks no label.
+    Asking for more replies or verdicts than given fails the test.
     """
 
-    def __init__(self, replies: list[str | Exception]) -> None:
+    def __init__(
+        self, replies: list[str | Exception], verdicts: list[str | Exception] | None = None
+    ) -> None:
         self.replies = list(replies)
+        self.verdicts = list(verdicts or [])
         self.prompts: list[str] = []
+        self.judged: list[str] = []
 
     def generate(self, prompt: str) -> str:
         self.prompts.append(prompt)
@@ -106,11 +124,28 @@ class FakeAiClient:
         return reply
 
     def classify(self, text: str, labels: list[str]) -> str:
-        raise AssertionError("drafting an answer never classifies")
+        self.judged.append(text)
+        assert self.verdicts, "the judge was asked for more verdicts than the test allows"
+        verdict = self.verdicts.pop(0)
+        if isinstance(verdict, Exception):
+            raise verdict
+        return verdict
 
 
-# A well-formed answer from the fixture: each sentence cites the passages that state it, limits
-# included (the mailing-address condition of § 32-31-3-12 reaches §§ 14 and 15).
+class ApprovingJudge:
+    """A judge that finds every sentence supported, for the tests of the other finishing rules."""
+
+    def generate(self, prompt: str) -> str:
+        raise AssertionError("finishing an answer never asks for a draft")
+
+    def classify(self, text: str, labels: list[str]) -> str:
+        return SUPPORTED
+
+
+# A well-formed reply for the fixture, as test data: each sentence cites the passages it rests on
+# (the mailing-address condition of § 32-31-3-12 reaches §§ 14 and 15). Its verdicts in the tests
+# are fakes; the live judge of 2026-10-12 rejected sentence 1, which puts § 12's 45 days on the
+# return.
 GOOD_DRAFT = [
     DraftSentence(
         sentence="A landlord must return a security deposit, minus any deductions listed in a "
@@ -330,7 +365,8 @@ def test_malformed_reply_error_never_quotes_the_reply():
         ("A landlord must give notice (source_id: 1640).", ["1637", "1640"]),
         ("A landlord must give notice (Source_ID:1640).", ["1637", "1640"]),
         ("A landlord must give notice [source ids: 1640].", ["1637", "1640"]),
-        # An id that names no passage is kept too: existence is T-39's check, as for the list.
+        # An id that names no passage is kept too: existence is finish_answer's check (T-36),
+        # as for the list.
         ("A landlord must give notice (source_id: 1640, 9999).", ["1637", "1640", "9999"]),
     ],
 )
@@ -408,3 +444,272 @@ def test_draft_answer_refuses_to_run_without_passages(facts):
     with pytest.raises(ValueError, match="at least one passage"):
         draft_answer(client, facts, [])
     assert client.prompts == []
+
+
+# --- Finishing the answer (T-36) -----------------------------------------------------------------
+
+
+def passage(source_id: str) -> Passage:
+    """A statute passage whose citation and title are made from its id."""
+    return Passage(
+        source_id=source_id,
+        source_type="statute",
+        citation=f"Cite {source_id}",
+        title=f"Title {source_id}",
+        excerpt="Text.",
+    )
+
+
+def sentence(number: int, words: int) -> str:
+    """A sentence of exactly `words` words that starts with "S<number>": every sentence of a test
+    is different, so a function that dropped sentences from the front would fail.
+    """
+    return f"S{number} " + " ".join(f"w{i}" for i in range(words - 1))
+
+
+def test_finish_answer_drops_a_sentence_without_citations():
+    draft = [
+        DraftSentence(sentence="A.", source_ids=["1"]),
+        DraftSentence(sentence="B.", source_ids=[]),
+    ]
+
+    [kept] = finish_answer(draft, [passage("1"), passage("2")], ApprovingJudge())
+
+    assert kept.text == "A."
+
+
+def test_finish_answer_drops_a_sentence_citing_an_id_that_is_no_passage():
+    draft = [
+        DraftSentence(sentence="A.", source_ids=["1", "9"]),
+        DraftSentence(sentence="B.", source_ids=["2"]),
+    ]
+
+    [kept] = finish_answer(draft, [passage("1"), passage("2")], ApprovingJudge())
+
+    # The whole sentence goes, not only the id that names no passage, and the numbering of
+    # sentences and citations starts after the drop.
+    assert kept.text == "B."
+    assert kept.sentence_id == "sent_1"
+    assert [citation.citation_number for citation in kept.citations] == [1]
+
+
+def test_finish_answer_keeps_exactly_two_hundred_words():
+    texts = [sentence(1, 100), sentence(2, 100)]
+    draft = [DraftSentence(sentence=text, source_ids=["1"]) for text in texts]
+
+    finished = finish_answer(draft, [passage("1")], ApprovingJudge())
+
+    assert [item.text for item in finished] == texts
+    assert word_count([item.text for item in finished]) == MAX_WORDS
+
+
+def test_finish_answer_cuts_whole_sentences_from_the_end_over_the_limit():
+    texts = [sentence(number, 60) for number in range(1, 5)]  # 240 words
+    draft = [DraftSentence(sentence=text, source_ids=["1"]) for text in texts]
+
+    finished = finish_answer(draft, [passage("1")], ApprovingJudge())
+
+    assert [item.text for item in finished] == [sentence(1, 60), sentence(2, 60), sentence(3, 60)]
+
+
+def test_finish_answer_drops_even_the_first_sentence_when_it_alone_is_too_long():
+    draft = [DraftSentence(sentence=sentence(1, 201), source_ids=["1"])]
+
+    assert finish_answer(draft, [passage("1")], ApprovingJudge()) == []
+
+
+def test_finish_answer_numbers_citations_by_first_appearance_and_reuses_numbers():
+    draft = [
+        DraftSentence(sentence="A.", source_ids=["1640"]),
+        DraftSentence(sentence="B.", source_ids=["1637", "1640"]),
+        DraftSentence(sentence="C.", source_ids=["1637"]),
+    ]
+
+    # 1637 comes first among the passages, but 1640 is cited first: numbers follow the answer.
+    finished = finish_answer(draft, [passage("1637"), passage("1640")], ApprovingJudge())
+
+    numbers = [[citation.citation_number for citation in item.citations] for item in finished]
+    assert numbers == [[1], [2, 1], [2]]
+    assert [item.sentence_id for item in finished] == ["sent_1", "sent_2", "sent_3"]
+
+
+def test_finish_answer_cites_a_passage_once_per_sentence_with_its_name():
+    draft = [DraftSentence(sentence="A.", source_ids=["1637", "1637"])]
+
+    [kept] = finish_answer(draft, [passage("1637")], ApprovingJudge())
+
+    assert kept.citations == [
+        Citation(
+            citation_number=1,
+            source_id="1637",
+            validated=True,
+            citation="Cite 1637",
+            title="Title 1637",
+        )
+    ]
+    # Words are counted as the contract counts them: whitespace-separated tokens.
+    assert word_count(["A landlord's $900 deposit.", "a  b\tc"]) == 7
+
+
+# --- Checking support (T-39) ---------------------------------------------------------------------
+
+
+def test_support_text_holds_the_task_the_sentence_the_passages_and_the_question():
+    text = support_text("A.", [passage("1637"), passage("1640")])
+
+    assert text.startswith(SUPPORT_TASK)
+    assert "<sentence>\nA.\n</sentence>" in text
+    assert passages_block([passage("1637"), passage("1640")]) in text
+    assert text.endswith(SUPPORT_QUESTION)
+
+
+def test_finish_answer_drops_a_sentence_the_judge_finds_unsupported_and_numbers_the_rest():
+    draft = [
+        DraftSentence(sentence="A.", source_ids=["1640"]),
+        DraftSentence(sentence="B.", source_ids=["1637", "1640"]),
+    ]
+    judge = FakeAiClient([], verdicts=[NOT_SUPPORTED, SUPPORTED])
+
+    [kept] = finish_answer(draft, [passage("1637"), passage("1640")], judge)
+
+    assert kept.text == "B."
+    assert kept.sentence_id == "sent_1"
+    # 1637 is 1 and 1640 is 2: only kept sentences count (the dropped one cited 1640 first).
+    assert [citation.citation_number for citation in kept.citations] == [1, 2]
+
+
+def test_finish_answer_judges_each_cited_sentence_with_its_passages_once_in_order():
+    draft = [DraftSentence(sentence="A.", source_ids=["1640", "1637", "1640"])]
+    judge = FakeAiClient([], verdicts=[SUPPORTED])
+
+    finish_answer(draft, [passage("1637"), passage("1640")], judge)
+
+    # Its passages each once, in the order it cited them (1640 first), not the retrieval's.
+    assert judge.judged == [support_text("A.", [passage("1640"), passage("1637")])]
+
+
+def test_finish_answer_never_judges_a_sentence_with_a_failed_citation():
+    draft = [
+        DraftSentence(sentence="A.", source_ids=[]),
+        DraftSentence(sentence="B.", source_ids=["9"]),
+    ]
+    judge = FakeAiClient([])  # no verdicts: a call would fail the test
+
+    # Acceptance criterion 2 of US-06-D: a missing source drops the sentence before the judge.
+    assert finish_answer(draft, [passage("1")], judge) == []
+    assert judge.judged == []
+
+
+def test_finish_answer_checks_support_before_the_word_limit():
+    texts = [sentence(1, 150), sentence(2, 100), sentence(3, 40)]
+    draft = [DraftSentence(sentence=text, source_ids=["1"]) for text in texts]
+    judge = FakeAiClient([], verdicts=[SUPPORTED, NOT_SUPPORTED, SUPPORTED])
+
+    finished = finish_answer(draft, [passage("1")], judge)
+
+    # Had the cut come first, the third sentence would have gone for length (150 + 100 + 40 is
+    # over the limit) and the answer would be the first sentence alone.
+    assert [item.text for item in finished] == [sentence(1, 150), sentence(3, 40)]
+
+
+def test_a_reply_that_is_neither_label_is_no_verdict():
+    draft = [DraftSentence(sentence="A.", source_ids=["1"])]
+    # AiClient.classify raises ValueError when the model's reply is neither label.
+    judge = FakeAiClient([], verdicts=[ValueError("no label")])
+
+    with pytest.raises(NoVerdictError):
+        finish_answer(draft, [passage("1")], judge)
+
+
+# --- The whole path on the fixture (T-37) --------------------------------------------------------
+
+
+def test_a_long_reply_is_cut_to_the_word_limit_by_whole_sentences(facts, passages):
+    texts = [sentence(number, 30) for number in range(1, 9)]
+    reply = {"sentences": [{"sentence": text, "source_ids": ["1637"]} for text in texts]}
+    client = FakeAiClient([json.dumps(reply)], verdicts=[SUPPORTED] * 8)
+
+    finished = finish_answer(draft_answer(client, facts, passages), passages, client)
+
+    assert word_count(texts) == 240
+    assert [item.text for item in finished] == texts[:6]
+    assert word_count([item.text for item in finished]) == 180
+
+
+def test_every_finished_sentence_cites_only_passages_of_this_retrieval(facts, passages):
+    reply = {
+        "sentences": [
+            {"sentence": "A landlord must return a security deposit.", "source_ids": ["1637"]},
+            {"sentence": "Deposits are regulated.", "source_ids": []},
+            {"sentence": "A landlord must list the damages.", "source_ids": ["1640", "9999"]},
+            {"sentence": "Without that list, the full deposit is due (source_id: 1641)."},
+        ]
+    }
+    client = FakeAiClient([json.dumps(reply)], verdicts=[SUPPORTED] * 2)
+
+    finished = finish_answer(draft_answer(client, facts, passages), passages, client)
+
+    assert [item.text for item in finished] == [
+        "A landlord must return a security deposit.",
+        "Without that list, the full deposit is due.",
+    ]
+    cited_ids = {citation.source_id for item in finished for citation in item.citations}
+    assert cited_ids.issubset({"1637", "1640", "1641", "1638", "54684"})  # the fixture's ids
+
+
+# The answer gemma4 wrote for the fixture in the live run of 2026-10-05 (the same in all three
+# runs), copied exactly, with the ids it cited.
+OCTOBER_5_ANSWER = [
+    DraftSentence(
+        sentence="If a landlord fails to provide a notice of damages, the landlord is considered "
+        "to have agreed that no damages are owed and must immediately send the full security "
+        "deposit to the tenant.",
+        source_ids=["1641"],
+    ),
+    DraftSentence(
+        sentence="A landlord must return a security deposit minus any amounts used for unpaid "
+        "rent, damages, or unpaid utility or sewer charges.",
+        source_ids=["1637"],
+    ),
+    DraftSentence(
+        sentence="The landlord must provide a written notice that itemizes these amounts and is "
+        "delivered to the tenant not more than forty-five days after the rental agreement ends "
+        "and possession is delivered.",
+        source_ids=["1637"],
+    ),
+    DraftSentence(
+        sentence="The landlord is not liable under this chapter until the tenant provides a "
+        "written mailing address for the notice and the amount.",
+        source_ids=["1637"],
+    ),
+    DraftSentence(
+        sentence="If a landlord fails to follow these rules, a tenant may recover the full "
+        "security deposit and reasonable attorney's fees.",
+        source_ids=["1637"],
+    ),
+]
+
+
+def test_the_answer_of_october_5_finishes_unchanged(facts, passages):
+    reply = {"sentences": [item.model_dump() for item in OCTOBER_5_ANSWER]}
+    client = FakeAiClient([json.dumps(reply)], verdicts=[SUPPORTED] * 5)
+
+    finished = finish_answer(draft_answer(client, facts, passages), passages, client)
+
+    assert [item.text for item in finished] == [item.sentence for item in OCTOBER_5_ANSWER]
+    assert word_count([item.text for item in finished]) == 127
+    numbers = [[citation.citation_number for citation in item.citations] for item in finished]
+    assert numbers == [[1], [2], [2], [2], [2]]
+    assert finished[0].citations[0].citation == "Ind. Code § 32-31-3-15"
+
+
+def test_a_malformed_first_reply_is_retried_then_finished(facts, passages):
+    client = FakeAiClient(["Sorry.", GOOD_REPLY], verdicts=[SUPPORTED] * 2)
+
+    finished = finish_answer(draft_answer(client, facts, passages), passages, client)
+
+    assert finished == finish_answer(GOOD_DRAFT, passages, ApprovingJudge())
+    numbers = [[citation.citation_number for citation in item.citations] for item in finished]
+    assert numbers == [[1], [2, 3, 1]]
+    assert word_count([item.text for item in finished]) == 62
+    assert len(client.prompts) == 2

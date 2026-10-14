@@ -53,7 +53,6 @@ export default function TermsPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">Jurix</Link>
       <h1 className="text-3xl font-bold">Research terms</h1>
       <DisclaimerBanner />
       {error && <p role="alert" className="text-red-700 dark:text-red-300">{error} Refresh this page to reload the current terms.</p>}

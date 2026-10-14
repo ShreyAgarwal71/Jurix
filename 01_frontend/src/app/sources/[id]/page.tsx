@@ -81,9 +81,6 @@ export default function SourcePage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">
-        Jurix
-      </Link>
       <DisclaimerBanner />
       {error && (
         <p role="alert" className="text-red-700 dark:text-red-300">
@@ -105,8 +102,8 @@ export default function SourcePage() {
         <section role="alert" className="space-y-3 rounded-lg border p-5">
           <h1 className="text-2xl font-bold">Source not found</h1>
           <p>
-            We couldn't find a source with this ID. The link may be wrong, or
-            the source may have been removed from the corpus.
+            We couldn&apos;t find a source with this ID. The link may be wrong,
+            or the source may have been removed from the corpus.
           </p>
           <Link href="/research" className="underline">
             Back to research
@@ -155,6 +152,18 @@ export default function SourcePage() {
           <blockquote className="whitespace-pre-wrap border-l-4 border-amber-600 bg-amber-50 p-5 font-serif text-base leading-relaxed text-amber-950 dark:bg-amber-950/30 dark:text-amber-50">
             {source.full_text}
           </blockquote>
+          <p className="text-sm">
+            <a
+              href={source.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+            >
+              Open the full{" "}
+              {source.source_type === "statute" ? "statute section" : "opinion"}{" "}
+              at its original source
+            </a>
+          </p>
 
           {source.statute?.history && (
             <section className="space-y-1">

@@ -107,7 +107,6 @@ export default function StatuteStatusPage() {
   // tab at once, and a stale report must not stay next to the sign-in link.
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">Jurix</Link>
       <h1 className="text-3xl font-bold">Statute corpus status</h1>
       <DisclaimerBanner />
       {!isLoaded && <p role="status">Loading…</p>}

@@ -48,6 +48,11 @@ def accept_terms(request: AcceptTermsRequest, identity: Identity, db: DbSession)
             email = identity.get("email")
             if not isinstance(email, str) or not email:
                 raise HTTPException(400, detail="email_claim_required")
+            # app.users keeps one row per address; a Clerk account deleted and created again
+            # with the same address arrives with a new Clerk id. Say so instead of crashing on
+            # the unique index, which stays as the backstop.
+            if db.scalar(select(User.id).where(User.email == email)) is not None:
+                raise HTTPException(409, detail="email_already_registered")
             user = User(clerk_user_id=identity["sub"], email=email, role="user")
             db.add(user)
             db.flush()

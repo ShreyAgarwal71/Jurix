@@ -1,10 +1,14 @@
-from uuid import uuid4
+import logging
 from collections.abc import Mapping
+from uuid import uuid4
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+
+log = logging.getLogger(__name__)
 
 
 def error_response(
@@ -28,6 +32,31 @@ def error_response(
             "disclaimer": "Research, not legal advice.",
         },
     )
+
+
+# Our words for the contract's 500 internal_error (Common errors gives only the code).
+INTERNAL_ERROR_MESSAGE = (
+    "Something went wrong on our side. Try again, and tell the team if it keeps happening."
+)
+
+
+class UnhandledErrorMiddleware(BaseHTTPMiddleware):
+    """Turn an exception no handler caught into the contract's 500 internal_error envelope.
+
+    Starlette answers such an exception from outside the CORS layer, with no CORS headers, so a
+    page in the browser reads it as a network failure ("Failed to fetch") and shows no message.
+    This middleware runs inside the CORS layer (app/main.py adds it before CORSMiddleware), so
+    its response carries the CORS headers and the page shows the message. An exception handler
+    for Exception would not do: Starlette gives it to ServerErrorMiddleware, which sits outside
+    the CORS layer. The traceback still goes to the log.
+    """
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        try:
+            return await call_next(request)
+        except Exception:
+            log.exception("Unhandled error on %s %s", request.method, request.url.path)
+            return error_response(500, "internal_error", INTERNAL_ERROR_MESSAGE)
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -57,17 +86,28 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             headers={"WWW-Authenticate": "Bearer"},
         )
     messages = {
-        "model_unavailable": "Fact extraction is temporarily unavailable. Try again later.",
+        "model_unavailable": "The model is temporarily unavailable. Try again later.",
         "extraction_timeout": "Fact extraction timed out. Try again.",
         "extraction_invalid_output": "Fact extraction returned an invalid response. Try again.",
         "description_needs_detail": "Add concrete details about what happened, then submit a new request.",
         "intake_not_found": "Research request not found.",
+        "retrieval_not_found": "Retrieval not found.",
+        "no_retrieval_results": (
+            "No relevant sources were found, so there is nothing to answer from."
+        ),
+        "generation_invalid_output": "Answer generation returned an invalid response. Try again.",
+        "generation_timeout": "Answer generation timed out. Try again.",
+        "validation_unavailable": "Citation checking is temporarily unavailable. Try again.",
         "terms_acceptance_required": "Accept the current research terms to continue.",
         "terms_version_changed": "The terms changed. Reload and review the current version.",
         "terms_unavailable": "Terms are temporarily unavailable. Try again later.",
         "authentication_unavailable": "Sign-in verification is temporarily unavailable.",
         "email_claim_required": "Your session is missing an email address. Contact the team.",
-        "admin_required": "You don't have permission to do that."
+        "email_already_registered": (
+            "This email address is already linked to another Jurix profile. Contact the team to "
+            "free it."
+        ),
+        "admin_required": "You don't have permission to do that.",
     }
     if isinstance(exc.detail, str) and exc.detail in messages:
         response = error_response(

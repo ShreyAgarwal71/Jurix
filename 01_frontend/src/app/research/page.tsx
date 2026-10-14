@@ -4,7 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 import { CitedAnswer, type Citation } from "../components/cited-answer";
 
@@ -34,6 +34,7 @@ export default function ResearchPage() {
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [needsDetail, setNeedsDetail] = useState(false);
   const length = Array.from(description.trim()).length;
   const valid = Boolean(
     jurisdiction && category && length >= 20 && length <= 2000,
@@ -89,6 +90,7 @@ export default function ResearchPage() {
   async function loadFacts(queryId: string) {
     setExtracting(true);
     setError("");
+    setNeedsDetail(false);
     try {
       const result: Extraction = await apiRequest(
         `/intake/${encodeURIComponent(queryId)}/extract`,
@@ -98,6 +100,9 @@ export default function ResearchPage() {
       setFacts(result.facts);
       setFactsLoaded(true);
     } catch (e) {
+      // 422: the description was too vague for facts (description_needs_detail). The message
+      // asks for a new request, so the review text and Retry make no sense.
+      if (e instanceof ApiError && e.status === 422) setNeedsDetail(true);
       setError(
         e instanceof Error ? e.message : "Unable to extract facts. Try again.",
       );
@@ -263,14 +268,18 @@ export default function ResearchPage() {
             · {saved.issue_category}
           </p>
           <p>{saved.description}</p>
-          <h3 className="text-lg font-semibold">Review extracted facts</h3>
-          <p>
-            These statements were extracted from your description and may
-            contain mistakes. Edit or delete rows, then confirm to save your
-            reviewed facts. No search has run.
-          </p>
+          {!needsDetail && (
+            <>
+              <h3 className="text-lg font-semibold">Review extracted facts</h3>
+              <p>
+                These statements were extracted from your description and may
+                contain mistakes. Edit or delete rows, then confirm to save your
+                reviewed facts. No search has run.
+              </p>
+            </>
+          )}
           {extracting && <p role="status">Extracting facts…</p>}
-          {!factsLoaded && !extracting && (
+          {!factsLoaded && !extracting && !needsDetail && (
             <button
               type="button"
               className="underline"
