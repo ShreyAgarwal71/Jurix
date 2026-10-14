@@ -25,7 +25,7 @@ import ResearchPage from "@/app/research/page";
 
 const DESCRIPTION =
   "My landlord kept my whole security deposit after I moved out.";
-const facts = [{ id: "f1", text: "Landlord kept the security deposit." }];
+const facts = [{ fact_id: "f1", text: "Landlord kept the security deposit." }];
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -39,8 +39,22 @@ beforeEach(() => {
         issue_category: "housing",
         description: DESCRIPTION,
       };
-    if (path === "/intake/q1/extract" || path === "/intake/q1/facts")
-      return { query_id: "q1", facts, disclaimer: "" };
+    // The extract and facts responses as PR #20 shapes them
+    if (path === "/intake/q1/extract")
+      return {
+        query_id: "q1",
+        status: "ready_for_review",
+        facts,
+        clarifying_questions: [],
+        disclaimer: "",
+      };
+    if (path === "/intake/q1/facts")
+      return {
+        query_id: "q1",
+        facts,
+        facts_status: "confirmed",
+        facts_revision: 1,
+      };
     throw new Error(`unexpected request: ${path}`);
   });
 });

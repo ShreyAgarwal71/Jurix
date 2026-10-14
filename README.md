@@ -114,6 +114,13 @@ and confirm your corrections. Confirmed facts are stored on the intake; this pag
 start retrieval yet. Invalid model output gets one retry, and failures show an error instead
 of sample facts. Automated extraction tests use a fake client and spend no provider quota.
 
+Extraction returns `status` (`ready_for_review` or `needs_detail`), `fact_id`/`text` pairs,
+and `clarifying_questions`, matching the shared API contract. Apply migrations after pulling:
+the server now stores extracted candidates and `facts_revision`. Confirmation accepts only
+IDs from the current intake's candidates. Changed confirmed facts increment the revision;
+identical repeats keep it. Retrieval integration must compare this revision with its snapshot
+before generating a new answer. Existing confirmed lists are preserved by the migration.
+
 Answer generation (US-05-D) is `POST /research/generate` with a `retrieval_id` (`02_backend/app/services/answers.py` says what it does). Until retrieval stores snapshots, the only retrieval is the demo fixture, id `ret_demo_01`: after signing in and accepting the terms, open `/research/answer?retrieval_id=ret_demo_01` to see the answer, with a numbered marker after every sentence linking to its source. Before an answer is stored, the model is asked once per sentence, as a judge, whether the passages the sentence cites support it (US-06-D); a sentence it finds unsupported is left out, and when the judge fails the request ends with 503 `validation_unavailable` instead of an unchecked answer. A repeat request returns the stored answer; to generate it again, delete the row on your own database: `docker compose exec db psql -U jurix -d jurix -c "DELETE FROM app.answers WHERE retrieval_id = 'ret_demo_01'"`. Generation tests use a fake client and spend no provider quota.
 
 The landing page is `/`, current research terms are `/terms`, and intake is `/research`.

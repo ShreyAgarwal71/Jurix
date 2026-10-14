@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, String, Text, func
+from sqlalchemy import CheckConstraint, DateTime, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,6 +32,8 @@ class ResearchQuery(Base):
         String(32), nullable=False, server_default="not_extracted"
     )
     confirmed_facts: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB, nullable=True)
+    extracted_facts: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB, nullable=True)
+    facts_revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
