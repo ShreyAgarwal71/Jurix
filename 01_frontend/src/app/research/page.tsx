@@ -268,18 +268,14 @@ export default function ResearchPage() {
             · {saved.issue_category}
           </p>
           <p>{saved.description}</p>
-          {!needsDetail && (
-            <>
-              <h3 className="text-lg font-semibold">Review extracted facts</h3>
-              <p>
-                These statements were extracted from your description and may
-                contain mistakes. Edit or delete rows, then confirm to save your
-                reviewed facts. No search has run.
-              </p>
-            </>
-          )}
+          <h3 className="text-lg font-semibold">Review extracted facts</h3>
+          <p>
+            These statements were extracted from your description and may
+            contain mistakes. Edit or delete rows, then confirm to save your
+            reviewed facts. No search has run.
+          </p>
           {extracting && <p role="status">Extracting facts…</p>}
-          {!factsLoaded && !extracting && !needsDetail && (
+          {!factsLoaded && !extracting && (
             <button
               type="button"
               className="underline"
