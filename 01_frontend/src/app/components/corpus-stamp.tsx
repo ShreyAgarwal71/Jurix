@@ -26,10 +26,10 @@ export function CorpusStamp({ corpus }: { corpus?: Corpus | null }) {
       )}
       {iso && day ? (
         <>
-          Corpus last refreshed <time dateTime={iso}>{day}</time>
+          Corpus last refreshed on <time dateTime={iso}>{day}</time>
         </>
       ) : (
-        "Corpus refresh date not recorded"
+        "Refresh date unavailable"
       )}
     </p>
   );

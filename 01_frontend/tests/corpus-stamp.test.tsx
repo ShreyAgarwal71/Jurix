@@ -16,16 +16,16 @@ describe("CorpusStamp", () => {
   it("shows the source name and the latest refresh date", () => {
     const { container } = render(<CorpusStamp corpus={corpus} />);
     expect(screen.getByText("uscode")).toBeInTheDocument();
-    expect(container).toHaveTextContent("Corpus last refreshed Oct 2, 2026");
+    expect(container).toHaveTextContent("Corpus last refreshed on Oct 2, 2026");
   });
 
-  it("falls back to 'not recorded' when no run date exists, keeping the source name", () => {
+  it("falls back to 'Refresh date unavailable' when no run date exists, keeping the source name", () => {
     render(
       <CorpusStamp corpus={{ source_name: "uscode", last_refreshed: null }} />,
     );
     expect(screen.getByText("uscode")).toBeInTheDocument();
     expect(
-      screen.getByText(/Corpus refresh date not recorded/),
+      screen.getByText(/Refresh date unavailable/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/last refreshed/i)).not.toBeInTheDocument();
   });
@@ -33,7 +33,7 @@ describe("CorpusStamp", () => {
   it("falls back when there is no corpus info at all", () => {
     render(<CorpusStamp corpus={null} />);
     expect(
-      screen.getByText(/Corpus refresh date not recorded/),
+      screen.getByText(/Refresh date unavailable/),
     ).toBeInTheDocument();
   });
 
@@ -44,7 +44,7 @@ describe("CorpusStamp", () => {
       />,
     );
     expect(
-      screen.getByText(/Corpus refresh date not recorded/),
+      screen.getByText(/Refresh date unavailable/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument();
   });
@@ -61,13 +61,13 @@ describe("corpus info on results", () => {
         corpus={corpus}
       />,
     );
-    expect(container).toHaveTextContent("Corpus last refreshed Oct 2, 2026");
+    expect(container).toHaveTextContent("Corpus last refreshed on Oct 2, 2026");
   });
 
   it("SourceQuote shows the fallback when no corpus info is given", () => {
     render(<SourceQuote sourceId={1} citation="c" title="t" excerpt="e" />);
     expect(
-      screen.getByText(/Corpus refresh date not recorded/),
+      screen.getByText(/Refresh date unavailable/),
     ).toBeInTheDocument();
   });
 
@@ -98,7 +98,7 @@ describe("corpus info on results", () => {
     expect(screen.getByText("uscode")).toBeInTheDocument();
     expect(screen.getByText("courtlistener")).toBeInTheDocument();
     expect(
-      screen.getAllByText(/Corpus refresh date not recorded/),
+      screen.getAllByText(/Refresh date unavailable/),
     ).toHaveLength(1);
   });
 });

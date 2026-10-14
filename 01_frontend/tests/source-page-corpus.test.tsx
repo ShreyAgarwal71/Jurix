@@ -56,7 +56,7 @@ describe("SourcePage corpus stamp", () => {
     const { container } = render(<SourcePage />);
     await screen.findByRole("heading", { name: "Sales or use tax" });
     expect(screen.getByText("uscode")).toBeInTheDocument();
-    expect(container).toHaveTextContent("Corpus last refreshed Oct 2, 2026");
+    expect(container).toHaveTextContent("Corpus last refreshed on Oct 2, 2026");
   });
 
   it("shows fallback text when no run is recorded", async () => {
@@ -67,7 +67,7 @@ describe("SourcePage corpus stamp", () => {
     render(<SourcePage />);
     await screen.findByRole("heading", { name: "Sales or use tax" });
     expect(
-      screen.getByText(/Corpus refresh date not recorded/),
+      screen.getByText(/Refresh date unavailable/),
     ).toBeInTheDocument();
   });
 });
