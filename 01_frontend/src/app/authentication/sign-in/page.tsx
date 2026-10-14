@@ -20,6 +20,15 @@ export default function Page() {
     "idle",
   );
 
+  // Clerk's sso() starts a new sign-in attempt only when this browser holds none, so an attempt
+  // left unfinished by an earlier try (a wrong password, for example) made "Continue with Google"
+  // do nothing. Discard it when the page opens; the email form starts its own attempt anyway.
+  // reset() clears local state only: if Clerk brings the server's copy back with a later
+  // response, this runs again and discards it again.
+  React.useEffect(() => {
+    if (isLoaded && signIn.id && signIn.status !== "complete") signIn.reset();
+  }, [isLoaded, signIn]);
+
   // Clerk signed them in; check the Jurix profile and send them on (mirrors sign-up's finishSignUp)
   const finishSignIn = async () => {
     setPostAuth("working");

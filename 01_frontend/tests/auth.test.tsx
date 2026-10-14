@@ -91,7 +91,7 @@ beforeEach(() => {
     unverifiedFields: [],
     missingFields: [],
   });
-  Object.assign(mocks.signIn, { status: null });
+  Object.assign(mocks.signIn, { id: undefined, status: null });
   mocks.signUp.password.mockResolvedValue(ok);
   mocks.signUp.sso.mockResolvedValue(ok);
   mocks.signUp.finalize.mockResolvedValue(ok);
@@ -392,6 +392,19 @@ describe("sign-in", () => {
         expect.objectContaining({ strategy: "oauth_google" }),
       ),
     );
+  });
+
+  it("discards a sign-in attempt left unfinished by an earlier try when the page opens", () => {
+    // A wrong password leaves an attempt on Clerk's client; sso() would then do nothing
+    Object.assign(mocks.signIn, { id: "attempt-left-over", status: "needs_first_factor" });
+    render(<SignInPage />);
+    expect(mocks.signIn.reset).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a completed sign-in attempt alone when the page opens", () => {
+    Object.assign(mocks.signIn, { id: "attempt-done", status: "complete" });
+    render(<SignInPage />);
+    expect(mocks.signIn.reset).not.toHaveBeenCalled();
   });
 
   it("shows a way on when already signed in", () => {
