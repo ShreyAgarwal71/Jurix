@@ -102,8 +102,8 @@ export default function SourcePage() {
         <section role="alert" className="space-y-3 rounded-lg border p-5">
           <h1 className="text-2xl font-bold">Source not found</h1>
           <p>
-            We couldn&apos;t find a source with this ID. The link may be wrong,
-            or the source may have been removed from the corpus.
+            We couldn't find a source with this ID. The link may be wrong, or
+            the source may have been removed from the corpus.
           </p>
           <Link href="/research" className="underline">
             Back to research
