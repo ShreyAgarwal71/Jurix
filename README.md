@@ -110,9 +110,10 @@ Fact extraction uses the same Purdue GenAI key and model described above. For th
 `gemma4:26b-a4b` model, `GENAI_STRUCTURED_BACKEND=vllm` (the default) requests schema-based
 JSON. If you choose an Ollama-hosted model, set it to `ollama` instead. Restart the backend
 after changing `.env`. On `/research`, save a description, review the extracted statements,
-and confirm your corrections. Confirmed facts are stored on the intake; this page does not
-start retrieval yet. Invalid model output gets one retry, and failures show an error instead
-of sample facts. Automated extraction tests use a fake client and spend no provider quota.
+and confirm your corrections. Once you confirm, "Search for relevant law →" opens
+`/research/results`, which searches with the confirmed facts. Invalid model output gets one
+retry, and failures show an error instead of sample facts. Automated extraction tests use a
+fake client and spend no provider quota.
 
 Extraction returns `status` (`ready_for_review` or `needs_detail`), `fact_id`/`text` pairs,
 and `clarifying_questions`, matching the shared API contract. Apply migrations after pulling:
@@ -121,14 +122,7 @@ IDs from the current intake's candidates. Changed confirmed facts increment the 
 identical repeats keep it. Retrieval integration must compare this revision with its snapshot
 before generating a new answer. Existing confirmed lists are preserved by the migration.
 
-Answer generation (US-05-D) is `POST /research/generate` with a `retrieval_id`.
-After confirming facts on `/research`, click **Search relevant law** to open the results,
-then **Get an answer** to generate from that saved retrieval. Generation loads only the
-signed-in user's snapshot and rejects it with `409 stale_retrieval` if the confirmed facts
-have changed. An unchanged repeat returns the stored answer. Citation checks run before a
-new answer is stored; a check failure returns an error instead of an unchecked answer.
-The explicitly named `ret_demo_01` fixture remains available for the separate generation demo;
-ordinary searches use database snapshots and their real source IDs.
+Answer generation (US-05-D) is `POST /research/generate` with a `retrieval_id` (`02_backend/app/services/answers.py` says what it does). The answer page, `/research/answer`, answers a retrieval made on `/research/results` (the "Get an answer →" link below its results) and shows the answer with a numbered marker after every sentence linking to its source. The demo fixture's id `ret_demo_01` still works too: after signing in and accepting the terms, open `/research/answer?retrieval_id=ret_demo_01`. Before an answer is stored, the model is asked once per sentence, as a judge, whether the passages the sentence cites support it (US-06-D); a sentence it finds unsupported is left out, and when the judge fails the request ends with 503 `validation_unavailable` instead of an unchecked answer. A repeat request returns the stored answer, and a retrieval whose research request's facts were confirmed again since is refused with 409 `stale_retrieval` (run the search again). To generate an answer again, delete the row on your own database: `docker compose exec db psql -U jurix -d jurix -c "DELETE FROM app.answers WHERE retrieval_id = 'ret_demo_01'"`. Generation tests use a fake client and spend no provider quota.
 
 T-53 regression: from `02_backend`, run `uv run pytest tests/test_research_flow.py` after
 applying migrations. It exercises intake → extraction → edit/confirm → real hybrid retrieval

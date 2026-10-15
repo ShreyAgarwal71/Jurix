@@ -1,9 +1,14 @@
+from datetime import datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.case_law_chunk import CaseLawChunk
 from app.models.corpus_run import CorpusRun
 from app.models.statute_chunk import StatuteChunk
+
+# The code a statute comes from, by jurisdiction, as pages name its source; a case names its court.
+STATUTE_SOURCE_NAMES = {"US-IN": "Indiana Code", "US-FED": "United States Code"}
 
 
 def _chunks_of_source(db: Session, model, source_id: int):
@@ -36,8 +41,11 @@ def get_source(db: Session, source_id: int) -> dict | None:
         "source_url": first.source_url,
         "full_text": "\n\n".join(c.text for c in chunks),
         "chunk_count": len(chunks),
-        # Statutes and cases both carry their corpus line (T-12); the response model requires it
-        "corpus": corpus_info(db, first.corpus_run_id),
+        # Statutes and cases both carry their corpus line (T-12); the response model requires it.
+        "corpus": {
+            "source_name": source_name(first),
+            "last_refreshed": last_refreshed(db, first.corpus_run_id),
+        },
     }
     if statute_chunks:
         result |= {
@@ -63,15 +71,25 @@ def get_source(db: Session, source_id: int) -> dict | None:
     return result
 
 
-def corpus_info(db: Session, corpus_run_id: int) -> dict:
-    """Source name and last-refreshed time for the corpus a chunk was ingested from.
+def source_name(chunk: StatuteChunk | CaseLawChunk) -> str:
+    """Where a chunk's law comes from, as pages name it: the court for a case, the code for a
+    statute (the jurisdiction code when STATUTE_SOURCE_NAMES lacks it).
+    """
+    if isinstance(chunk, CaseLawChunk):
+        return chunk.court_name
+    return STATUTE_SOURCE_NAMES.get(chunk.jurisdiction, chunk.jurisdiction)
+
+
+def last_refreshed(db: Session, corpus_run_id: int) -> datetime | None:
+    """When the corpus a chunk was ingested from was last refreshed: the latest finish time of a
+    succeeded run of the same ingestion source that added rows, or None when no run qualifies.
 
     Reusable for search results and citations: pass each hit's corpus_run_id.
     """
     run = db.get(CorpusRun, corpus_run_id)
     if run is None:
-        return {"source_name": None, "last_refreshed": None}
-    last_refreshed = db.scalar(
+        return None
+    return db.scalar(
         select(func.max(CorpusRun.finished_at)).where(
             CorpusRun.corpus_type == run.corpus_type,
             CorpusRun.source_name == run.source_name,
@@ -79,4 +97,3 @@ def corpus_info(db: Session, corpus_run_id: int) -> dict:
             CorpusRun.records_added > 0,
         )
     )  # max() skips NULL finished_at; no qualifying run gives None
-    return {"source_name": run.source_name, "last_refreshed": last_refreshed}

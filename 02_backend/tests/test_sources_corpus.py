@@ -88,7 +88,7 @@ def test_latest_qualifying_run_date_is_returned(client, db):
 
     body = client.get(f"/sources/{source_id}").json()
 
-    assert body["corpus"]["source_name"] == PREFIX + "a"
+    assert body["corpus"]["source_name"] == "United States Code"  # a US-FED chunk's code
     assert datetime.fromisoformat(body["corpus"]["last_refreshed"]) == datetime(
         2026, 10, 2, 12, tzinfo=UTC
     )
@@ -101,7 +101,7 @@ def test_no_qualifying_run_gives_null_date_but_keeps_source_name(client, db):
     res = client.get(f"/sources/{source_id}")
 
     assert res.status_code == 200
-    assert res.json()["corpus"] == {"source_name": PREFIX + "c", "last_refreshed": None}
+    assert res.json()["corpus"] == {"source_name": "United States Code", "last_refreshed": None}
 
 
 def test_failed_run_that_saved_rows_shows_previous_refresh_date(client, db):
@@ -112,7 +112,7 @@ def test_failed_run_that_saved_rows_shows_previous_refresh_date(client, db):
 
     body = client.get(f"/sources/{source_id}").json()
 
-    assert body["corpus"]["source_name"] == PREFIX + "d"
+    assert body["corpus"]["source_name"] == "United States Code"
     assert datetime.fromisoformat(body["corpus"]["last_refreshed"]) == datetime(
         2026, 10, 1, 12, tzinfo=UTC
     )

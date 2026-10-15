@@ -6,9 +6,18 @@ without results, return the answer already stored for it, else draft one with th
 judged by the model, the 200-word limit, the citations numbered), store it and return it.
 
 What a reader must know:
-- Ordinary requests load owned database retrieval snapshots and reject stale facts revisions.
-  The named ret_demo_01 fixture remains available for the standalone generation demo only;
-  real snapshots already carry local source IDs and never use fixture ID remapping.
+- A retrieval snapshot is the user's row of app.retrievals, stored by Rachel's
+  POST /research/retrieve (app/services/retrieval.py) and looked up by user and id: another
+  user's id gets the same 404 retrieval_not_found as an unknown one. Its facts are the confirmed
+  facts of its research request; when those facts were confirmed again since the search, the
+  request's facts_revision is newer than the snapshot's and the answer is refused with the
+  contract's 409 stale_retrieval (Shrey, 2026-10-15), so the user searches again first. The demo
+  fixture tests/fixtures/retrieval_security_deposit.json still answers its own id ret_demo_01
+  for every signed-in research user (Noah, 2026-10-14). Its source ids are those of the database
+  it was copied from, so with_local_ids looks each citation up in the database the request runs
+  against before a new answer is written; a stored retrieval's ids are this database's already.
+  The fixture and with_local_ids are deleted together in Sprint 2, and the foreign keys of
+  app.answers come then too.
 - A provider failure is the contract's 503 or 504 and a reply malformed twice its 502, as
   codes app/core/errors.py turns into messages. Nothing the model wrote is logged.
 - A failure while the model judges the sentences (T-39: a timeout, the service down, a reply
@@ -47,6 +56,8 @@ from app.services.generation import (
 )
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests/fixtures/retrieval_security_deposit.json"
+# The fixture's retrieval id, answered for every research user until Sprint 2.
+DEMO_RETRIEVAL_ID = "ret_demo_01"
 # The contract's wording for an answer with no sentence left.
 NO_SUPPORT_MESSAGE = "The retrieved sources did not support an answer that could be validated."
 
@@ -62,14 +73,38 @@ class RetrievalSnapshot(BaseModel):
     passages: list[Passage]
 
 
-def find_snapshot(user_id: str, retrieval_id: str) -> RetrievalSnapshot | None:
-    """This user's retrieval snapshot with this id, or None. The fixture only (see the module
-    docstring), which belongs to every user, so user_id is not read yet.
+def find_snapshot(db: Session, user_id: str, retrieval_id: str) -> RetrievalSnapshot | None:
+    """This user's retrieval snapshot with this id, or None.
+
+    DEMO_RETRIEVAL_ID is the demo fixture, for every user (see the module docstring). Any other
+    id is looked up in app.retrievals together with user_id, so another user's retrieval is None
+    like an unknown id, and a 404 never tells whether an id exists. A retrieval row holds no
+    facts; they are the confirmed facts of the research request it searched for.
     """
+    if retrieval_id == DEMO_RETRIEVAL_ID:
+        return demo_snapshot()
+    retrieval = db.scalar(
+        select(Retrieval).where(Retrieval.id == retrieval_id, Retrieval.user_id == user_id)
+    )
+    if retrieval is None:
+        return None
+    query = db.get(ResearchQuery, retrieval.query_id)  # always there: query_id is a foreign key
+    if query.facts_revision != retrieval.facts_revision:
+        raise HTTPException(409, detail="stale_retrieval")  # the facts changed since the search
+    return RetrievalSnapshot(
+        retrieval_id=retrieval.id,
+        query_id=retrieval.query_id,
+        facts_revision=retrieval.facts_revision,
+        status=retrieval.status,
+        facts=[fact["text"] for fact in query.confirmed_facts],
+        passages=retrieval.hits,  # a stored hit validates as a Passage unchanged
+    )
+
+
+def demo_snapshot() -> RetrievalSnapshot:
+    """The retrieval snapshot of the demo fixture, DEMO_RETRIEVAL_ID."""
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
     retrieval = fixture["retrieval"]
-    if retrieval_id != retrieval["retrieval_id"]:
-        return None
     return RetrievalSnapshot(
         retrieval_id=retrieval["retrieval_id"],
         query_id=retrieval["query_id"],
@@ -113,48 +148,19 @@ def generation_client() -> AiClient:
     return client_from_settings()
 
 
-def saved_snapshot(db: Session, user_id: str, retrieval_id: str) -> RetrievalSnapshot | None:
-    """Load owned evidence and refuse to generate from an outdated facts revision."""
-    retrieval = db.scalar(
-        select(Retrieval).where(Retrieval.id == retrieval_id, Retrieval.user_id == user_id)
-    )
-    if retrieval is None:
-        return None
-    query = db.scalar(
-        select(ResearchQuery).where(
-            ResearchQuery.id == retrieval.query_id, ResearchQuery.user_id == user_id
-        )
-    )
-    if query is None:
-        return None
-    if query.facts_revision != retrieval.facts_revision:
-        raise HTTPException(409, detail="stale_retrieval")
-    return RetrievalSnapshot(
-        retrieval_id=retrieval.id,
-        query_id=query.id,
-        facts_revision=retrieval.facts_revision,
-        status=retrieval.status,
-        facts=[fact["text"] for fact in query.confirmed_facts or []],
-        passages=retrieval.hits,
-    )
-
-
 def generate_answer(db: Session, user_id: str, request: GenerateRequest) -> GenerateResponse:
     """The stored answer for this user and retrieval, or a new one, drafted, finished and stored."""
-    # Keep the explicitly named demo usable; ordinary requests always use owned DB snapshots.
-    demo = request.retrieval_id == "ret_demo_01"
-    snapshot = (
-        find_snapshot(user_id, request.retrieval_id)
-        if demo
-        else saved_snapshot(db, user_id, request.retrieval_id)
-    )
+    snapshot = find_snapshot(db, user_id, request.retrieval_id)
     if snapshot is None:
         raise HTTPException(404, detail="retrieval_not_found")
     if snapshot.status == "no_relevant_results":
         raise HTTPException(409, detail="no_retrieval_results")
     answer = stored_answer(db, user_id, snapshot)
     if answer is None:
-        if demo:
+        # The ids matter only to a new answer, and only the fixture's come from another
+        # database. A stored retrieval's ids are this database's already, and with_local_ids
+        # would move a hit on a later chunk of a section to the section's first chunk.
+        if snapshot.retrieval_id == DEMO_RETRIEVAL_ID:
             snapshot = with_local_ids(db, snapshot)
         answer = store_answer(db, user_id, snapshot, answer_sentences(snapshot))
     return response_for(answer)

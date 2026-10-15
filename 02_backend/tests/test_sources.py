@@ -113,6 +113,7 @@ def test_valid_id_returns_full_text_and_statute_metadata(client, seeded):
     assert body["date"] == "2024-07-01" and body["date_kind"] == "effective_date"
     assert body["statute"]["section"] == "113"
     assert body["case_law"] is None
+    assert body["corpus"]["source_name"] == "United States Code"
 
 
 def test_statute_without_date_returns_null_not_a_default(client, seeded):
@@ -133,6 +134,7 @@ def test_case_law_metadata(client, seeded):
         "docket_number": "49A02-2001-CT-1",
     }
     assert body["statute"] is None
+    assert body["corpus"]["source_name"] == "Indiana Court of Appeals"
 
 
 def test_unknown_id_is_404(client, seeded):

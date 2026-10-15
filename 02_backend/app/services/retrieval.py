@@ -21,9 +21,12 @@
 #   tried and measured on 2026-10-14: benchmark 7/10 either way, held-out 5/8 -> 4/8 and
 #   1/5 -> 2/5. The added words are common across the code (unemployment insurance says
 #   "wages" too), so it helped wrong sections as much as right ones and was taken out.
-# - snapshots carry the intake's facts revision so generation can refuse outdated evidence.
+# - facts_revision is the request's revision at retrieval time: 1 after the first confirmation
+#   of its facts, raised by each change to them. The snapshot keeps it because changed facts
+#   make an earlier retrieval stale for generation (contract, section 5: 409 stale_retrieval).
 
 from collections.abc import Sequence
+from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -43,7 +46,7 @@ from app.schemas.retrieval import (
     RetrieveRequest,
     RetrieveResponse,
 )
-from app.services.sources import corpus_info
+from app.services.sources import last_refreshed, source_name
 
 # The lowest cosine similarity a candidate may have and still be used. Measured on the full
 # corpus (2026-10-14, Noah's statute snapshot plus 20 opinions). A real request searches the
@@ -59,9 +62,6 @@ RESULTS_FOUND, NO_RELEVANT_RESULTS = "results_found", "no_relevant_results"
 CONFIRMED = "confirmed"  # ResearchQuery.facts_status once the user has confirmed the facts
 # How many of the user's confirmed searches GET /research/queries lists.
 RECENT_QUERIES = 20
-
-# The source name a statute hit shows; a case shows its court instead.
-STATUTE_SOURCE_NAMES = {"US-IN": "Indiana Code", "US-FED": "United States Code"}
 
 
 # Finds the passages most relevant to `text` in the jurisdictions the query may search.
@@ -103,14 +103,14 @@ def retrieve(db: Session, user_id: str, request: RetrieveRequest) -> RetrieveRes
 
     text = search_text(query)
     found = search(db, text, query.jurisdiction)
-    refreshed: dict[int, dict] = {}  # corpus_run_id -> corpus_info, one lookup per run
+    refreshed: dict[int, datetime | None] = {}  # corpus_run_id -> last refresh, one lookup per run
     hits = [hit_for(db, fused, rank, refreshed) for rank, fused in enumerate(found, start=1)]
     status = RESULTS_FOUND if hits else NO_RELEVANT_RESULTS
 
     snapshot = Retrieval(
         query_id=query.id,
         user_id=user_id,
-        facts_revision=query.facts_revision,
+        facts_revision=query.facts_revision,  # the revision of the facts searched above
         status=status,
         jurisdiction=query.jurisdiction,
         issue_category=query.issue_category,
@@ -127,7 +127,8 @@ def retrieve(db: Session, user_id: str, request: RetrieveRequest) -> RetrieveRes
     return RetrieveResponse(
         retrieval_id=snapshot.id,
         query_id=query.id,
-        facts_revision=query.facts_revision,
+        # the stored value: query is reloaded after the commit and may have newer facts by then
+        facts_revision=snapshot.facts_revision,
         status=status,
         jurisdiction=query.jurisdiction,
         issue_category=query.issue_category,
@@ -146,13 +147,15 @@ def search_text(query: ResearchQuery) -> str:
 
 
 # Turns one fused hit into the contract's hit.
-# Input: db, fused, rank (1-based), refreshed (cache of corpus_info by run id, filled here)
+# Input: db, fused, rank (1-based), refreshed (cache of last_refreshed by run id, filled here)
 # Output: a RetrievalHit
 # Used in: retrieve
-def hit_for(db: Session, fused: FusedHit, rank: int, refreshed: dict[int, dict]) -> RetrievalHit:
+def hit_for(
+    db: Session, fused: FusedHit, rank: int, refreshed: dict[int, datetime | None]
+) -> RetrievalHit:
     row = fused.candidate.row
     if row.corpus_run_id not in refreshed:
-        refreshed[row.corpus_run_id] = corpus_info(db, row.corpus_run_id)
+        refreshed[row.corpus_run_id] = last_refreshed(db, row.corpus_run_id)
     is_case = row.source_type == CASE_LAW
     return RetrievalHit(
         rank=rank,
@@ -161,9 +164,7 @@ def hit_for(db: Session, fused: FusedHit, rank: int, refreshed: dict[int, dict])
         title=row.title,
         citation=row.citation,
         jurisdiction=row.jurisdiction,
-        source_name=row.court_name
-        if is_case
-        else STATUTE_SOURCE_NAMES.get(row.jurisdiction, row.jurisdiction),
+        source_name=source_name(row),
         source_url=row.source_url,
         excerpt=row.text,
         court=row.court_name if is_case else None,
@@ -171,7 +172,7 @@ def hit_for(db: Session, fused: FusedHit, rank: int, refreshed: dict[int, dict])
         code_title=None if is_case else row.code_title,
         section=None if is_case else row.section,
         effective_date=None if is_case else row.effective_date,
-        corpus_refreshed_at=refreshed[row.corpus_run_id]["last_refreshed"],
+        corpus_refreshed_at=refreshed[row.corpus_run_id],
         score=round(fused.score, 4),
         vector_rank=fused.vector_rank,
         keyword_rank=fused.keyword_rank,
