@@ -2,6 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
+import { AdminLinks } from "./components/admin-links";
 import { DisclaimerBanner } from "./components/disclaimer-banner";
 
 export default function Home() {
@@ -17,11 +18,15 @@ export default function Home() {
         <p>Jurix is not a lawyer. It cannot recommend what you should do or guarantee that a source is current.</p>
         <nav className="flex min-h-12 flex-wrap gap-4" aria-label="Get started">
           {isSignedIn ? (
-            <Link className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white" href="/research">Start research</Link>
+            <>
+              <Link className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white" href="/research">Start research</Link>
+              <Link className="rounded-lg border px-5 py-3 font-semibold" href="/research/results">Your research results</Link>
+            </>
           ) : (
             <Link className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white" href="/authentication/sign-up">Create account</Link>
           )}
         </nav>
+        <AdminLinks />
       </section>
       <section className="grid gap-6 sm:grid-cols-3" aria-label="How research works">
         <div><h2 className="font-bold">1. Set your scope</h2><p>Select a jurisdiction and issue category.</p></div>
