@@ -4,7 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ApiError, apiRequest } from "@/lib/api";
+import { apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 
 type Intake = {
@@ -29,6 +29,18 @@ type Confirmation = {
   facts_revision: number;
 };
 
+// The server's limit for one fact (FactText in 02_backend/app/schemas/extraction.py). The
+// textareas' maxLength counts UTF-16 units, never fewer than the server's characters (code
+// points), so it is never looser than the server.
+const MAX_FACT_LENGTH = 500;
+// The Issue category dropdown's options, and the label the scope line shows for a stored value.
+const CATEGORIES: Partial<Record<string, string>> = {
+  housing: "Housing",
+  employment: "Employment",
+  contracts: "Contracts",
+  other: "Other",
+};
+
 export default function ResearchPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const router = useRouter();
@@ -50,9 +62,8 @@ export default function ResearchPage() {
   const valid = Boolean(
     jurisdiction && category && length >= 20 && length <= 2000,
   );
-  const [answer, setAnswer] = useState<Answer | null>(null);
-  const [answering, setAnswering] = useState(false);
-  const [flagged, setFlagged] = useState(false);
+  // The buttons under the review wait while a request is in flight.
+  const busy = saving || extracting || confirming;
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -114,9 +125,6 @@ export default function ResearchPage() {
       setNeedsDetail(result.status === "needs_detail");
       setFactsLoaded(true);
     } catch (e) {
-      // 422: the description was too vague for facts (description_needs_detail). The message
-      // asks for a new request, so the review text and Retry make no sense.
-      if (e instanceof ApiError && e.status === 422) setNeedsDetail(true);
       setError(
         e instanceof Error ? e.message : "Unable to extract facts. Try again.",
       );
@@ -157,36 +165,21 @@ export default function ResearchPage() {
     }
   }
 
-  async function loadAnswer() {
-    if (!saved || answering) return;
-    setAnswering(true);
+  // Shows the form again, fields untouched; saving it then makes a new request.
+  function backToForm() {
+    setSaved(null);
+    setQuestions([]);
+    setNeedsDetail(false);
+    setFacts([]);
+    setFactsLoaded(false);
+    setConfirmed(false);
     setError("");
-    setFlagged(false);
-    try {
-      const result: Answer = await apiRequest(
-        `/intake/${encodeURIComponent(saved.query_id)}/answer`,
-        await getToken(),
-        { method: "POST" },
-      );
-      setAnswer(result);
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "advice_language_detected")
-        setFlagged(true);
-      else
-        setError(
-          e instanceof Error
-            ? e.message
-            : "Unable to generate an answer. Try again.",
-        );
-    } finally {
-      setAnswering(false);
-    }
   }
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
       <h1 className="text-3xl font-bold">Start your research</h1>
-      {!answer && <DisclaimerBanner />}
+      <DisclaimerBanner />
       {error && (
         <p role="alert" className="text-red-700 dark:text-red-300">
           {error}
@@ -234,10 +227,9 @@ export default function ResearchPage() {
               className="mt-2 w-full rounded-lg border p-3 bg-background"
             >
               <option value="">Choose an issue category</option>
-              <option value="housing">Housing</option>
-              <option value="employment">Employment</option>
-              <option value="contracts">Contracts</option>
-              <option value="other">Other</option>
+              {Object.entries(CATEGORIES).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
             </select>
           </div>
           <div>
@@ -280,7 +272,7 @@ export default function ResearchPage() {
             {saved.jurisdiction === "US-IN"
               ? "Indiana + federal law"
               : "Federal law only"}{" "}
-            · {saved.issue_category}
+            · {CATEGORIES[saved.issue_category] ?? saved.issue_category}
           </p>
           <p>{saved.description}</p>
           {!needsDetail && (
@@ -303,15 +295,21 @@ export default function ResearchPage() {
               Retry extraction
             </button>
           )}
+          {/* Keyed by index: the model can repeat a question, and this list never reorders. */}
           {questions.length > 0 && (
             <div role="status">
               <p>Please add more detail in a new request:</p>
               <ul className="list-disc pl-5">
-                {questions.map((question) => (
-                  <li key={question}>{question}</li>
+                {questions.map((question, index) => (
+                  <li key={index}>{question}</li>
                 ))}
               </ul>
             </div>
+          )}
+          {facts.length > 0 && (
+            <p id="fact-help" className="text-sm">
+              Each fact can be up to {MAX_FACT_LENGTH} characters.
+            </p>
           )}
           {facts.map((fact, index) => (
             <div key={fact.fact_id} className="space-y-2">
@@ -324,6 +322,8 @@ export default function ResearchPage() {
               <textarea
                 id={`fact-${fact.fact_id}`}
                 value={fact.text}
+                maxLength={MAX_FACT_LENGTH}
+                aria-describedby="fact-help"
                 disabled={confirming || confirmed}
                 onChange={(e) => {
                   const text = e.target.value;
@@ -353,7 +353,7 @@ export default function ResearchPage() {
           ))}
           {factsLoaded && questions.length === 0 && facts.length === 0 && (
             <p>
-              No facts remain. Start another request and add details about your
+              No facts remain. Choose Edit details to add more about your
               situation.
             </p>
           )}
@@ -375,55 +375,36 @@ export default function ResearchPage() {
             <div className="space-y-3">
               <p role="status">Reviewed facts saved.</p>
               <Link
-                href={`/research/results?query_id=${encodeURIComponent(saved.query_id)}`}
                 className="inline-block rounded-lg bg-blue-700 px-5 py-3 text-white"
+                href={`/research/results?query_id=${encodeURIComponent(saved.query_id)}`}
               >
-                Search relevant law
+                Search for relevant law →
               </Link>
             </div>
           )}
-          {flagged && (
-            <section
-              role="alert"
-              aria-label="Answer flagged"
-              className="space-y-1 border-l-4 border-red-700 bg-red-50 p-4 text-red-950 dark:bg-red-950/30 dark:text-red-50"
+          <div className="flex gap-4">
+            <button
+              type="button"
+              disabled={busy}
+              className="underline disabled:opacity-50"
+              onClick={backToForm}
             >
-              <h3 className="font-bold">Answer flagged and held back</h3>
-              <p>
-                Jurix's check found wording that tells the reader what to do, so
-                this answer was not shown. Jurix explains what the law says and
-                does not give directions. You can try again.
-              </p>
-            </section>
-          )}
-          {answer && (
-            <section className="space-y-4" aria-label="Answer">
-              <h3 className="text-lg font-semibold">Answer</h3>
-              <p className="text-xs font-bold uppercase tracking-wide">
-                AI-generated summary, check it against the quoted sources
-              </p>
-              <CitedAnswer
-                answer={answer.answer}
-                citations={answer.citations}
-              />
-            </section>
-          )}
-          <button
-            disabled={saving || extracting || confirming}
-            className="underline disabled:opacity-50"
-            onClick={() => {
-              setSaved(null);
-              setQuestions([]);
-              setNeedsDetail(false);
-              setFacts([]);
-              setFactsLoaded(false);
-              setConfirmed(false);
-              setError("");
-              setFlagged(false);
-            }}
-          >
-            Start another request
-          </button>
+              Edit details
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              className="underline disabled:opacity-50"
+              onClick={() => {
+                setJurisdiction("");
+                setCategory("");
+                setDescription("");
+                backToForm();
+              }}
+            >
+              Restart
+            </button>
+          </div>
         </section>
       )}
     </main>
