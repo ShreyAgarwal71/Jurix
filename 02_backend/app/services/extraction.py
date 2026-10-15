@@ -122,5 +122,10 @@ def confirm_facts(
         db.rollback()
         raise
     return ConfirmationResponse(
-        query_id=query.id, facts=query.confirmed_facts, facts_revision=query.facts_revision
+        query_id=query.id,
+        facts=[
+            ExtractedFact.model_validate(fact)
+            for fact in (query.confirmed_facts or [])
+        ],
+        facts_revision=query.facts_revision,
     )
