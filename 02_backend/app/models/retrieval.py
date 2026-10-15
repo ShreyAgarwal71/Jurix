@@ -33,7 +33,7 @@ class Retrieval(Base):
     )
     # The Clerk user id, as research_queries and answers store it: the retrieval belongs to them.
     user_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    # Always 1 in Sprint 1: research_queries has no revision counter yet (Shrey's table).
+    # The confirmed facts revision at search time; generation rejects stale snapshots.
     facts_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     # "results_found" or "no_relevant_results"
     status: Mapped[str] = mapped_column(String(32), nullable=False)

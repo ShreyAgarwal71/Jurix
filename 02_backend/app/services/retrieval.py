@@ -21,7 +21,7 @@
 #   tried and measured on 2026-10-14: benchmark 7/10 either way, held-out 5/8 -> 4/8 and
 #   1/5 -> 2/5. The added words are common across the code (unemployment insurance says
 #   "wages" too), so it helped wrong sections as much as right ones and was taken out.
-# - facts_revision is 1: research_queries has no revision counter yet.
+# - snapshots carry the intake's facts revision so generation can refuse outdated evidence.
 
 from collections.abc import Sequence
 
@@ -57,7 +57,6 @@ GATE_MIN_SIMILARITY = 0.61
 
 RESULTS_FOUND, NO_RELEVANT_RESULTS = "results_found", "no_relevant_results"
 CONFIRMED = "confirmed"  # ResearchQuery.facts_status once the user has confirmed the facts
-FACTS_REVISION = 1
 # How many of the user's confirmed searches GET /research/queries lists.
 RECENT_QUERIES = 20
 
@@ -111,7 +110,7 @@ def retrieve(db: Session, user_id: str, request: RetrieveRequest) -> RetrieveRes
     snapshot = Retrieval(
         query_id=query.id,
         user_id=user_id,
-        facts_revision=FACTS_REVISION,
+        facts_revision=query.facts_revision,
         status=status,
         jurisdiction=query.jurisdiction,
         issue_category=query.issue_category,
@@ -128,7 +127,7 @@ def retrieve(db: Session, user_id: str, request: RetrieveRequest) -> RetrieveRes
     return RetrieveResponse(
         retrieval_id=snapshot.id,
         query_id=query.id,
-        facts_revision=FACTS_REVISION,
+        facts_revision=query.facts_revision,
         status=status,
         jurisdiction=query.jurisdiction,
         issue_category=query.issue_category,

@@ -121,7 +121,23 @@ IDs from the current intake's candidates. Changed confirmed facts increment the 
 identical repeats keep it. Retrieval integration must compare this revision with its snapshot
 before generating a new answer. Existing confirmed lists are preserved by the migration.
 
-Answer generation (US-05-D) is `POST /research/generate` with a `retrieval_id` (`02_backend/app/services/answers.py` says what it does). Until retrieval stores snapshots, the only retrieval is the demo fixture, id `ret_demo_01`: after signing in and accepting the terms, open `/research/answer?retrieval_id=ret_demo_01` to see the answer, with a numbered marker after every sentence linking to its source. Before an answer is stored, the model is asked once per sentence, as a judge, whether the passages the sentence cites support it (US-06-D); a sentence it finds unsupported is left out, and when the judge fails the request ends with 503 `validation_unavailable` instead of an unchecked answer. A repeat request returns the stored answer; to generate it again, delete the row on your own database: `docker compose exec db psql -U jurix -d jurix -c "DELETE FROM app.answers WHERE retrieval_id = 'ret_demo_01'"`. Generation tests use a fake client and spend no provider quota.
+Answer generation (US-05-D) is `POST /research/generate` with a `retrieval_id`.
+After confirming facts on `/research`, click **Search relevant law** to open the results,
+then **Get an answer** to generate from that saved retrieval. Generation loads only the
+signed-in user's snapshot and rejects it with `409 stale_retrieval` if the confirmed facts
+have changed. An unchanged repeat returns the stored answer. Citation checks run before a
+new answer is stored; a check failure returns an error instead of an unchecked answer.
+The explicitly named `ret_demo_01` fixture remains available for the separate generation demo;
+ordinary searches use database snapshots and their real source IDs.
+
+T-53 regression: from `02_backend`, run `uv run pytest tests/test_research_flow.py` after
+applying migrations. It exercises intake → extraction → edit/confirm → real hybrid retrieval
+→ answer generation → support validation → source lookup, plus ownership, stale-revision,
+empty-result and validation-failure cases. Identity and external model replies are controlled;
+search uses real embeddings and PostgreSQL. Synthetic source rows and application records
+are rolled back. It does not test Clerk's hosted UI or claim to measure live model accuracy.
+For a manual browser check, run the same flow with a concrete situation, verify the saved scope,
+edit a fact before confirming, and open each answer citation to inspect the source.
 
 The landing page is `/`, current research terms are `/terms`, and intake is `/research`.
 See [Onboarding setup and verification](03_documents/06%20Onboarding%20Setup%20and%20Verification.md)

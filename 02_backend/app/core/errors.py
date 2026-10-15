@@ -86,6 +86,7 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             headers={"WWW-Authenticate": "Bearer"},
         )
     messages = {
+        "stale_retrieval": "Your reviewed facts changed. Run the search again before generating an answer.",
         "facts_not_ready": "Extract facts before confirming them.",
         "facts_already_confirmed": "These facts are already confirmed. Start a new request to extract again.",
         "invalid_fact_id": "Confirm only facts from this request’s current extracted list.",
