@@ -41,6 +41,7 @@ export default function ResearchPage() {
   );
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [answering, setAnswering] = useState(false);
+  const [flagged, setFlagged] = useState(false);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -147,6 +148,7 @@ export default function ResearchPage() {
     if (!saved || answering) return;
     setAnswering(true);
     setError("");
+    setFlagged(false);
     try {
       const result: Answer = await apiRequest(
         `/intake/${encodeURIComponent(saved.query_id)}/answer`,
@@ -155,11 +157,14 @@ export default function ResearchPage() {
       );
       setAnswer(result);
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Unable to generate an answer. Try again.",
-      );
+      if (e instanceof ApiError && e.code === "advice_language_detected")
+        setFlagged(true);
+      else
+        setError(
+          e instanceof Error
+            ? e.message
+            : "Unable to generate an answer. Try again.",
+        );
     } finally {
       setAnswering(false);
     }
@@ -171,7 +176,7 @@ export default function ResearchPage() {
         Jurix
       </Link>
       <h1 className="text-3xl font-bold">Start your research</h1>
-      <DisclaimerBanner />
+      {!answer && <DisclaimerBanner />}
       {error && (
         <p role="alert" className="text-red-700 dark:text-red-300">
           {error}
@@ -355,6 +360,20 @@ export default function ResearchPage() {
               </button>
             </div>
           )}
+          {flagged && (
+            <section
+              role="alert"
+              aria-label="Answer flagged"
+              className="space-y-1 border-l-4 border-red-700 bg-red-50 p-4 text-red-950 dark:bg-red-950/30 dark:text-red-50"
+            >
+              <h3 className="font-bold">Answer flagged and held back</h3>
+              <p>
+                Jurix's check found wording that tells the reader what to do, so
+                this answer was not shown. Jurix explains what the law says and
+                does not give directions. You can try again.
+              </p>
+            </section>
+          )}
           {answer && (
             <section className="space-y-4" aria-label="Answer">
               <h3 className="text-lg font-semibold">Answer</h3>
@@ -365,7 +384,6 @@ export default function ResearchPage() {
                 answer={answer.answer}
                 citations={answer.citations}
               />
-              <p className="text-sm">{answer.disclaimer}</p>
             </section>
           )}
           <button
@@ -378,6 +396,7 @@ export default function ResearchPage() {
               setFactsLoaded(false);
               setConfirmed(false);
               setError("");
+              setFlagged(false);
             }}
           >
             Start another request
