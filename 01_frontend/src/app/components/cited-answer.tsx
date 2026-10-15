@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SourceQuote } from "./source-quote";
 import type { Corpus } from "./corpus-stamp";
+import { DisclaimerBanner } from "./disclaimer-banner";
 
 export type Citation = {
   marker: number; // the N in "[N]" inside the answer text
@@ -23,6 +24,7 @@ export function CitedAnswer({
 
   return (
     <div className="space-y-6">
+      <DisclaimerBanner />
       <p className="whitespace-pre-wrap">
         {parts.map((part, i) => {
           const match = part.match(/^\[(\d+)\]$/);

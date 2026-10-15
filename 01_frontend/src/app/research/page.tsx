@@ -15,8 +15,19 @@ type Intake = {
 };
 type Fact = { fact_id: string; text: string };
 
-type Extraction = { query_id: string; status: "ready_for_review" | "needs_detail"; facts: Fact[]; clarifying_questions: string[]; disclaimer: string };
-type Confirmation = { query_id: string; facts: Fact[]; facts_status: "confirmed"; facts_revision: number };
+type Extraction = {
+  query_id: string;
+  status: "ready_for_review" | "needs_detail";
+  facts: Fact[];
+  clarifying_questions: string[];
+  disclaimer: string;
+};
+type Confirmation = {
+  query_id: string;
+  facts: Fact[];
+  facts_status: "confirmed";
+  facts_revision: number;
+};
 
 export default function ResearchPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
@@ -39,6 +50,9 @@ export default function ResearchPage() {
   const valid = Boolean(
     jurisdiction && category && length >= 20 && length <= 2000,
   );
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [answering, setAnswering] = useState(false);
+  const [flagged, setFlagged] = useState(false);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -143,10 +157,36 @@ export default function ResearchPage() {
     }
   }
 
+  async function loadAnswer() {
+    if (!saved || answering) return;
+    setAnswering(true);
+    setError("");
+    setFlagged(false);
+    try {
+      const result: Answer = await apiRequest(
+        `/intake/${encodeURIComponent(saved.query_id)}/answer`,
+        await getToken(),
+        { method: "POST" },
+      );
+      setAnswer(result);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "advice_language_detected")
+        setFlagged(true);
+      else
+        setError(
+          e instanceof Error
+            ? e.message
+            : "Unable to generate an answer. Try again.",
+        );
+    } finally {
+      setAnswering(false);
+    }
+  }
+
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
       <h1 className="text-3xl font-bold">Start your research</h1>
-      <DisclaimerBanner />
+      {!answer && <DisclaimerBanner />}
       {error && (
         <p role="alert" className="text-red-700 dark:text-red-300">
           {error}
@@ -263,7 +303,16 @@ export default function ResearchPage() {
               Retry extraction
             </button>
           )}
-          {questions.length > 0 && <div role="status"><p>Please add more detail in a new request:</p><ul className="list-disc pl-5">{questions.map(question => <li key={question}>{question}</li>)}</ul></div>}
+          {questions.length > 0 && (
+            <div role="status">
+              <p>Please add more detail in a new request:</p>
+              <ul className="list-disc pl-5">
+                {questions.map((question) => (
+                  <li key={question}>{question}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {facts.map((fact, index) => (
             <div key={fact.fact_id} className="space-y-2">
               <label
@@ -328,8 +377,36 @@ export default function ResearchPage() {
               <Link
                 href={`/research/results?query_id=${encodeURIComponent(saved.query_id)}`}
                 className="inline-block rounded-lg bg-blue-700 px-5 py-3 text-white"
-              >Search relevant law</Link>
+              >
+                Search relevant law
+              </Link>
             </div>
+          )}
+          {flagged && (
+            <section
+              role="alert"
+              aria-label="Answer flagged"
+              className="space-y-1 border-l-4 border-red-700 bg-red-50 p-4 text-red-950 dark:bg-red-950/30 dark:text-red-50"
+            >
+              <h3 className="font-bold">Answer flagged and held back</h3>
+              <p>
+                Jurix's check found wording that tells the reader what to do, so
+                this answer was not shown. Jurix explains what the law says and
+                does not give directions. You can try again.
+              </p>
+            </section>
+          )}
+          {answer && (
+            <section className="space-y-4" aria-label="Answer">
+              <h3 className="text-lg font-semibold">Answer</h3>
+              <p className="text-xs font-bold uppercase tracking-wide">
+                AI-generated summary, check it against the quoted sources
+              </p>
+              <CitedAnswer
+                answer={answer.answer}
+                citations={answer.citations}
+              />
+            </section>
           )}
           <button
             disabled={saving || extracting || confirming}
@@ -342,6 +419,7 @@ export default function ResearchPage() {
               setFactsLoaded(false);
               setConfirmed(false);
               setError("");
+              setFlagged(false);
             }}
           >
             Start another request
