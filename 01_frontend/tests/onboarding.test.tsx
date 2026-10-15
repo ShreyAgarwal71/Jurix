@@ -196,8 +196,7 @@ describe("intake form", () => {
     fireEvent.change(screen.getByLabelText("Fact 1"), { target: { value: "Moved out on October 1." } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
     await screen.findByText("Reviewed facts saved.");
-    expect(screen.getByRole("button", { name: "Get cited answer" }).hasAttribute("disabled")).toBe(true);
-    screen.getByText("Cited answers come once search is connected.");
+    expect(screen.getByRole("link", { name: "Search relevant law" }).getAttribute("href")).toBe("/research/results?query_id=query-test");
     expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-test/facts", "test-token", {
       method: "PUT", body: JSON.stringify({ facts: [{ fact_id: "move-out", text: "Moved out on October 1." }] }),
     });

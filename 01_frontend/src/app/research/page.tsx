@@ -6,9 +6,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
-import { CitedAnswer, type Citation } from "../components/cited-answer";
 
-type Answer = { answer: string; citations: Citation[]; disclaimer: string };
 type Intake = {
   query_id: string;
   jurisdiction: string;
@@ -41,8 +39,6 @@ export default function ResearchPage() {
   const valid = Boolean(
     jurisdiction && category && length >= 20 && length <= 2000,
   );
-  const [answer, setAnswer] = useState<Answer | null>(null);
-  const [answering, setAnswering] = useState(false);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -144,28 +140,6 @@ export default function ResearchPage() {
       );
     } finally {
       setConfirming(false);
-    }
-  }
-
-  async function loadAnswer() {
-    if (!saved || answering) return;
-    setAnswering(true);
-    setError("");
-    try {
-      const result: Answer = await apiRequest(
-        `/intake/${encodeURIComponent(saved.query_id)}/answer`,
-        await getToken(),
-        { method: "POST" },
-      );
-      setAnswer(result);
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Unable to generate an answer. Try again.",
-      );
-    } finally {
-      setAnswering(false);
     }
   }
 
@@ -348,38 +322,14 @@ export default function ResearchPage() {
               {confirming ? "Saving facts…" : "Confirm reviewed facts"}
             </button>
           )}
-          {confirmed && !answer && (
+          {confirmed && (
             <div className="space-y-3">
               <p role="status">Reviewed facts saved.</p>
-              {/* Disabled until search is connected: no backend route serves
-                  POST /intake/{query_id}/answer yet, so a click could only
-                  fail. When that route exists, `disabled` and the note go. */}
-              <button
-                type="button"
-                disabled
-                aria-describedby="answer-note"
-                className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
-                onClick={loadAnswer}
-              >
-                {answering ? "Searching sources…" : "Get cited answer"}
-              </button>
-              <p id="answer-note" className="text-sm">
-                Cited answers come once search is connected.
-              </p>
+              <Link
+                href={`/research/results?query_id=${encodeURIComponent(saved.query_id)}`}
+                className="inline-block rounded-lg bg-blue-700 px-5 py-3 text-white"
+              >Search relevant law</Link>
             </div>
-          )}
-          {answer && (
-            <section className="space-y-4" aria-label="Answer">
-              <h3 className="text-lg font-semibold">Answer</h3>
-              <p className="text-xs font-bold uppercase tracking-wide">
-                AI-generated summary, check it against the quoted sources
-              </p>
-              <CitedAnswer
-                answer={answer.answer}
-                citations={answer.citations}
-              />
-              <p className="text-sm">{answer.disclaimer}</p>
-            </section>
           )}
           <button
             disabled={saving || extracting || confirming}
@@ -388,7 +338,6 @@ export default function ResearchPage() {
               setSaved(null);
               setQuestions([]);
               setNeedsDetail(false);
-              setAnswer(null);
               setFacts([]);
               setFactsLoaded(false);
               setConfirmed(false);

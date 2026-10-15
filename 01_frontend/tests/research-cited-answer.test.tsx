@@ -1,6 +1,5 @@
 import "@testing-library/jest-dom/vitest";
 import {
-  act,
   cleanup,
   fireEvent,
   render,
@@ -60,7 +59,7 @@ beforeEach(() => {
 });
 
 describe("ResearchPage cited answer", () => {
-  it("offers Get cited answer only as a disabled button with a note once the facts are confirmed", async () => {
+  it("links confirmed facts to the real retrieval page", async () => {
     render(<ResearchPage />);
 
     fireEvent.change(await screen.findByLabelText("Jurisdiction"), {
@@ -81,17 +80,8 @@ describe("ResearchPage cited answer", () => {
       screen.getByRole("button", { name: "Confirm reviewed facts" }),
     );
 
-    const button = await screen.findByRole("button", {
-      name: "Get cited answer",
-    });
-    expect(button).toBeDisabled();
-    expect(
-      screen.getByText("Cited answers come once search is connected."),
-    ).toBeInTheDocument();
-
-    fireEvent.click(button);
-    // Lets the click's async handler run before the check, so the check could catch a request.
-    await act(async () => {});
+    const link = await screen.findByRole("link", { name: "Search relevant law" });
+    expect(link).toHaveAttribute("href", "/research/results?query_id=q1");
     const paths = vi.mocked(apiRequest).mock.calls.map(([path]) => path);
     expect(paths).not.toContain("/intake/q1/answer");
   });

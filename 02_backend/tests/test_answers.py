@@ -357,8 +357,8 @@ def test_db_generate_drafts_from_the_snapshot_with_local_ids(client, fake, monke
     assert "source_id: 999001\n" in fake.prompts[0]  # the model read the id it was given
 
 
-def test_an_unknown_retrieval_is_404_before_the_model_is_asked(client_without_db, fake):
-    response = client_without_db.post(PATH, json={"retrieval_id": "ret_unknown"})
+def test_db_an_unknown_retrieval_is_404_before_the_model_is_asked(client, fake):
+    response = client.post(PATH, json={"retrieval_id": "ret_unknown"})
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "retrieval_not_found"
@@ -374,7 +374,7 @@ def test_a_retrieval_without_results_is_409(client_without_db, fake, monkeypatch
         facts=["A fact."],
         passages=[],
     )
-    monkeypatch.setattr(answers, "find_snapshot", lambda user_id, retrieval_id: empty)
+    monkeypatch.setattr(answers, "saved_snapshot", lambda db, user_id, retrieval_id: empty)
 
     response = client_without_db.post(PATH, json={"retrieval_id": "ret_empty"})
 

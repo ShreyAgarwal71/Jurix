@@ -6,16 +6,9 @@ without results, return the answer already stored for it, else draft one with th
 judged by the model, the 200-word limit, the citations numbered), store it and return it.
 
 What a reader must know:
-- Until retrieval stores snapshots, the only retrieval snapshot is the demo fixture
-  tests/fixtures/retrieval_security_deposit.json, served for its own id ret_demo_01 to every
-  signed-in research user; every other id is 404 retrieval_not_found. The fixture's source ids
-  are those of the database it was copied from, so with_local_ids looks each citation up in the
-  database the request runs against before a new answer is written. When Rachel's
-  POST /research/retrieve stores snapshots (T-24 to T-27), replace find_snapshot with a lookup
-  of that table by user and id (another user's id gets the same 404 as an unknown one) and delete
-  with_local_ids (a stored snapshot's ids are this database's already), add the contract's
-  409 stale_retrieval there (a facts_revision older than the query's), and add the foreign keys
-  of app.answers. Nothing else here changes.
+- Ordinary requests load owned database retrieval snapshots and reject stale facts revisions.
+  The named ret_demo_01 fixture remains available for the standalone generation demo only;
+  real snapshots already carry local source IDs and never use fixture ID remapping.
 - A provider failure is the contract's 503 or 504 and a reply malformed twice its 502, as
   codes app/core/errors.py turns into messages. Nothing the model wrote is logged.
 - A failure while the model judges the sentences (T-39: a timeout, the service down, a reply
@@ -40,6 +33,8 @@ from sqlalchemy.orm import Session
 from app.ai.client import AiClient, ModelTimeoutError, ModelUnavailableError
 from app.ai.purdue_genai import client_from_settings
 from app.models.answer import Answer
+from app.models.research_query import ResearchQuery
+from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
 from app.schemas.generation import AnswerSentence, GenerateRequest, GenerateResponse
 from app.services.generation import (
@@ -118,16 +113,49 @@ def generation_client() -> AiClient:
     return client_from_settings()
 
 
+def saved_snapshot(db: Session, user_id: str, retrieval_id: str) -> RetrievalSnapshot | None:
+    """Load owned evidence and refuse to generate from an outdated facts revision."""
+    retrieval = db.scalar(
+        select(Retrieval).where(Retrieval.id == retrieval_id, Retrieval.user_id == user_id)
+    )
+    if retrieval is None:
+        return None
+    query = db.scalar(
+        select(ResearchQuery).where(
+            ResearchQuery.id == retrieval.query_id, ResearchQuery.user_id == user_id
+        )
+    )
+    if query is None:
+        return None
+    if query.facts_revision != retrieval.facts_revision:
+        raise HTTPException(409, detail="stale_retrieval")
+    return RetrievalSnapshot(
+        retrieval_id=retrieval.id,
+        query_id=query.id,
+        facts_revision=retrieval.facts_revision,
+        status=retrieval.status,
+        facts=[fact["text"] for fact in query.confirmed_facts or []],
+        passages=retrieval.hits,
+    )
+
+
 def generate_answer(db: Session, user_id: str, request: GenerateRequest) -> GenerateResponse:
     """The stored answer for this user and retrieval, or a new one, drafted, finished and stored."""
-    snapshot = find_snapshot(user_id, request.retrieval_id)
+    # Keep the explicitly named demo usable; ordinary requests always use owned DB snapshots.
+    demo = request.retrieval_id == "ret_demo_01"
+    snapshot = (
+        find_snapshot(user_id, request.retrieval_id)
+        if demo
+        else saved_snapshot(db, user_id, request.retrieval_id)
+    )
     if snapshot is None:
         raise HTTPException(404, detail="retrieval_not_found")
     if snapshot.status == "no_relevant_results":
         raise HTTPException(409, detail="no_retrieval_results")
     answer = stored_answer(db, user_id, snapshot)
     if answer is None:
-        snapshot = with_local_ids(db, snapshot)  # the ids matter only to a new answer
+        if demo:
+            snapshot = with_local_ids(db, snapshot)
         answer = store_answer(db, user_id, snapshot, answer_sentences(snapshot))
     return response_for(answer)
 
