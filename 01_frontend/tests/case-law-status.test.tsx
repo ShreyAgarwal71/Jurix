@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CaseLawStatusPage from "../src/app/admin/case-law-status/page";
 
@@ -56,6 +56,7 @@ const STATUS = {
       citation: "State of Indiana v. Augustine Armando Gomez, Jr., No. 25S-CR-14 (Ind. June 30, 2026)",
       court_name: "Indiana Supreme Court",
       decision_date: "2026-06-30",
+      source_url: "https://www.courtlistener.com/opinion/190040/state-v-gomez/",
     },
     {
       source_id: "4577879",
@@ -64,6 +65,29 @@ const STATUS = {
       citation: "113 N.E.3d 611",
       court_name: "Indiana Supreme Court",
       decision_date: "2018-12-28",
+      source_url: "https://www.courtlistener.com/opinion/4577879/lisa-livingston-v-state-of-indiana/",
+    },
+  ],
+  recent_runs: [
+    {
+      run_id: 331,
+      corpus_type: "case_law",
+      source_name: "courtlistener",
+      status: "succeeded",
+      started_at: "2026-10-18T14:04:00Z",
+      finished_at: "2026-10-18T14:05:00Z",
+      records_added: 5,
+      records_skipped: 0,
+    },
+    {
+      run_id: 330,
+      corpus_type: "case_law",
+      source_name: "courtlistener",
+      status: "succeeded",
+      started_at: "2026-10-11T14:48:25Z",
+      finished_at: "2026-10-11T14:52:24Z",
+      records_added: 20,
+      records_skipped: 3,
     },
   ],
   disclaimer: "Research, not legal advice.",
@@ -79,6 +103,44 @@ const EMPTY_STATUS = {
   last_run_at: null,
   jurisdictions: [],
   samples: [],
+  recent_runs: [],
+};
+
+// What the ingestion check's routes answer (shapes of GET /admin/case-law-status/check*).
+const SAMPLES = {
+  samples: [
+    { id: "no-date", label: "Malformed: no decision date" },
+    { id: "valid-aegean", label: "Valid: Aegean LLC v. Taggart" },
+  ],
+};
+const SKIPPED = {
+  sample_id: "no-date",
+  label: "Malformed: no decision date",
+  status: "skipped",
+  reason: "malformed",
+  detail: "missing decision date",
+  case_name: null,
+  chunks: [],
+};
+const SAVED = {
+  sample_id: "valid-aegean",
+  label: "Valid: Aegean LLC v. Taggart",
+  status: "would_save",
+  reason: null,
+  detail: null,
+  case_name: "Aegean LLC v. Taggart",
+  chunks: [
+    {
+      chunk_index: 0,
+      tokens: 412,
+      jurisdiction: "US-IN",
+      court_name: "Indiana Court of Appeals",
+      decision_date: "2025-05-30",
+      citation: "Aegean LLC v. Taggart, No. 24A-PL-2270 (Ind. Ct. App. May 30, 2025)",
+      source_url: "https://www.courtlistener.com/opinion/11062224/aegean/",
+      preview: "Opinion text",
+    },
+  ],
 };
 
 // What GET /auth/me answers for an administrator (test data, not a real account).
@@ -94,6 +156,28 @@ function answer(status: object) {
   mocks.apiRequest.mockImplementation(async (path: string) => {
     if (path === "/auth/me") return ADMIN;
     if (path === "/admin/case-law-status") return status;
+    if (path === "/admin/case-law-status/check-samples") return SAMPLES;
+    if (path === "/admin/case-law-status/check?sample_id=no-date") return SKIPPED;
+    if (path === "/admin/case-law-status/check-all") {
+      return { results: [SKIPPED, SAVED], checked: 2, skipped: 1, would_save: 1 };
+    }
+    if (path.startsWith("/admin/case-law-status/search?q=")) {
+      return {
+        query: "rent",
+        hits: [
+          {
+            source_id: "1",
+            title: "Hunter Warfield, Inc. v. Alexandra Mai",
+            citation: "Hunter Warfield, Inc. v. Alexandra Mai, No. 25A-CT-48 (Ind. Ct. App. Sept. 30, 2026)",
+            court_name: "Indiana Court of Appeals",
+            decision_date: "2026-09-30",
+            source_url: "https://www.courtlistener.com/opinion/1/hunter-warfield/",
+            words_matched: 2,
+            excerpt: "Excerpt",
+          },
+        ],
+      };
+    }
     throw new Error(`Unexpected request: ${path}`);
   });
 }
@@ -181,5 +265,49 @@ describe("case-law status page", () => {
     await screen.findByText("No cases stored yet.");
     screen.getByText("None yet"); // the jurisdictions line
     screen.getByText("not finished yet"); // the last-run line
+  });
+
+  it("links each sample case to its opinion", async () => {
+    render(<CaseLawStatusPage />);
+    await screen.findByRole("heading", { name: "Sample cases" });
+    const links = screen.getAllByRole("link", { name: "CourtListener ↗" });
+    expect(links[0].getAttribute("href")).toBe(STATUS.samples[0].source_url);
+  });
+
+  it("lists the recent runs with what each saved and skipped", async () => {
+    render(<CaseLawStatusPage />);
+    await screen.findByRole("heading", { name: "Recent ingestion runs" });
+    screen.getByText("#331");
+    screen.getByText("#330");
+    const rows = screen.getAllByRole("row");
+    const cells = Array.from(rows[2].querySelectorAll("td"), (cell) => cell.textContent);
+    expect(cells.slice(-2)).toEqual(["20", "3"]); // run 330 saved 20 and skipped 3
+  });
+
+  it("runs the test query on the case law and lists what it found", async () => {
+    render(<CaseLawStatusPage />);
+    const box = await screen.findByLabelText("Words to search for");
+    fireEvent.change(box, { target: { value: "unpaid rent" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findByText("Hunter Warfield, Inc. v. Alexandra Mai");
+    expect(mocks.apiRequest).toHaveBeenCalledWith(
+      "/admin/case-law-status/search?q=unpaid%20rent",
+      "test-token",
+    );
+  });
+
+  it("shows a malformed sample skipped, with its reason", async () => {
+    render(<CaseLawStatusPage />);
+    await screen.findByRole("option", { name: "Malformed: no decision date" });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    await screen.findByText(/Skipped: malformed \(missing decision date\)/);
+  });
+
+  it("checks every sample and carries on past the skipped one", async () => {
+    render(<CaseLawStatusPage />);
+    await screen.findByRole("option", { name: "Malformed: no decision date" });
+    fireEvent.click(screen.getByRole("button", { name: "Check all samples" }));
+    await screen.findByText("2 checked · 1 skipped · 1 would be saved");
+    screen.getByText(/Would save 1 chunk of Aegean LLC v. Taggart/);
   });
 });
