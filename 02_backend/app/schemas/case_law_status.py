@@ -54,6 +54,22 @@ class SampleCase(BaseModel):
     citation: str  # "113 N.E.3d 611", or the docket-number fallback for newer opinions
     court_name: str
     decision_date: date  # never null: opinions without a date are skipped at ingestion
+    source_url: str  # the opinion on courtlistener.com
+
+
+# One ingestion run of the case-law corpus, from law.corpus_runs (acceptance criteria 3 and 6).
+# Used in: CaseLawStatusResponse.recent_runs
+class RecentRun(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: int
+    corpus_type: str  # always "case_law" here
+    source_name: str
+    status: str  # "running", "succeeded" or "failed"
+    started_at: Timestamp
+    finished_at: Timestamp  # null while running
+    records_added: int  # opinions saved, re-saved ones included
+    records_skipped: int  # documents skipped (malformed, no text...)
 
 
 # The whole response: the totals, one entry per jurisdiction, and the newest opinions.
@@ -66,6 +82,95 @@ class CaseLawStatusResponse(BaseModel):
     last_run_at: Timestamp  # the newest of the courts' last runs
     jurisdictions: list[JurisdictionStatus]
     samples: list[SampleCase]
+    recent_runs: list[RecentRun]  # newest first
+    disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
+    case_treatment_notice: Literal[
+        "Jurix does not verify whether a cited case has been overruled or superseded."
+    ] = "Jurix does not verify whether a cited case has been overruled or superseded."
+
+
+# ---- The ingestion check (acceptance criterion 2): app/ingestion/case_law/check.py ----------
+
+
+# One stored sample opinion, for the page's dropdown.
+class IngestionCheckSample(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    label: str
+
+
+# The response of GET /admin/case-law-status/check-samples.
+class IngestionCheckSamplesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    samples: list[IngestionCheckSample]
+    disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
+
+
+# One chunk a real run would save, without its embedding.
+class ChunkPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chunk_index: int
+    tokens: int  # what the embedding model would read, heading included
+    jurisdiction: str
+    court_name: str
+    decision_date: date
+    citation: str
+    source_url: str
+    preview: str  # the first characters of the chunk's text
+
+
+# What a real run would do with one sample: skip it (reason, detail) or save it (chunks).
+class IngestionCheckResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sample_id: str
+    label: str
+    status: Literal["skipped", "would_save"]
+    reason: str | None = None  # a skip reason of records.py, e.g. "no_text"
+    detail: str | None = None  # what the reason means
+    case_name: str | None = None
+    chunks: list[ChunkPreview] = []
+    disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
+
+
+# Every sample checked in order, like a run: GET /admin/case-law-status/check-all.
+class IngestionCheckAllResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    results: list[IngestionCheckResult]
+    checked: int
+    skipped: int
+    would_save: int
+    skip_reasons: dict[str, int]  # reason -> how many
+    disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
+
+
+# ---- The test query (acceptance criterion 5): GET /admin/case-law-status/search ---------------
+
+
+# One opinion the test query found.
+class CaseLawSearchHit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_id: str  # the best-matching chunk
+    title: str
+    citation: str
+    court_name: str
+    decision_date: date
+    source_url: str
+    words_matched: int  # how many different query words the chunk contains
+    excerpt: str  # the start of the best-matching chunk
+
+
+# The response of GET /admin/case-law-status/search.
+class CaseLawSearchResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str
+    hits: list[CaseLawSearchHit]
     disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
     case_treatment_notice: Literal[
         "Jurix does not verify whether a cited case has been overruled or superseded."

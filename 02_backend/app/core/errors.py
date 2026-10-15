@@ -95,6 +95,8 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
         "description_needs_detail": "Add concrete details about what happened, then submit a new request.",
         "intake_not_found": "Research request not found.",
         "retrieval_not_found": "Retrieval not found.",
+        "query_not_found": "Research request not found.",
+        "facts_not_confirmed": "Confirm the facts of this request before searching.",
         "no_retrieval_results": (
             "No relevant sources were found, so there is nothing to answer from."
         ),

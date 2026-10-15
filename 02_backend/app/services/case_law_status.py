@@ -17,19 +17,32 @@
 from collections import defaultdict
 from collections.abc import Sequence
 
-from sqlalchemy import Row, distinct, func, select
+from sqlalchemy import Row, cast, distinct, func, select
+from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
+from app.ingestion.case_law.ingest import CORPUS_TYPE
 from app.models import CaseLawChunk, CorpusRun
+from app.retrieval.keyword import ENGLISH, best_matches, query_words, quoted
+from app.retrieval.scope import SEARCH_JURISDICTIONS
 from app.schemas.case_law_status import (
+    CaseLawSearchHit,
+    CaseLawSearchResponse,
     CaseLawStatusResponse,
     CourtStatus,
     JurisdictionStatus,
+    RecentRun,
     SampleCase,
 )
 
 # what acceptance criterion 4 asks for: "five sample case titles"
 SAMPLE_COUNT = 5
+# how many case-law runs the "Recent ingestion runs" table shows
+RECENT_RUN_COUNT = 5
+# how many opinions the test query lists, and how many matching chunks it reads to find them
+SEARCH_HIT_COUNT = 5
+SEARCH_POOL = 50
+EXCERPT_CHARACTERS = 300
 
 
 # Builds the response of GET /admin/case-law-status from the database as it is right now.
@@ -75,8 +88,22 @@ def case_law_status(db: Session) -> CaseLawStatusResponse:
                 citation=row.citation,
                 court_name=row.court_name,
                 decision_date=row.decision_date,
+                source_url=row.source_url,
             )
             for row in sample_rows(db)
+        ],
+        recent_runs=[
+            RecentRun(
+                run_id=run.id,
+                corpus_type=run.corpus_type,
+                source_name=run.source_name,
+                status=run.status,
+                started_at=run.started_at,
+                finished_at=run.finished_at,
+                records_added=run.records_added,
+                records_skipped=run.records_skipped,
+            )
+            for run in recent_runs(db)
         ],
     )
 
@@ -108,7 +135,7 @@ def court_rows(db: Session) -> Sequence[Row]:
 # The first chunk of the SAMPLE_COUNT most recently decided opinions (chunk 0 = one row per
 # opinion). Ties on the date go to the newer id, so the list is the same on every load.
 # Input: db
-# Output: rows of (id, jurisdiction, title, citation, court_name, decision_date)
+# Output: rows of (id, jurisdiction, title, citation, court_name, decision_date, source_url)
 # Used in: case_law_status
 def sample_rows(db: Session) -> Sequence[Row]:
     statement = (
@@ -119,9 +146,75 @@ def sample_rows(db: Session) -> Sequence[Row]:
             CaseLawChunk.citation,
             CaseLawChunk.court_name,
             CaseLawChunk.decision_date,
+            CaseLawChunk.source_url,
         )
         .where(CaseLawChunk.chunk_index == 0)
         .order_by(CaseLawChunk.decision_date.desc(), CaseLawChunk.id.desc())
         .limit(SAMPLE_COUNT)
     )
     return db.execute(statement).all()
+
+
+# The latest case-law runs from law.corpus_runs, every status included, so a re-run that saved
+# opinions already stored shows up next to an unchanged opinion count (criteria 3 and 6).
+# Input: db
+# Output: up to RECENT_RUN_COUNT CorpusRun rows, newest first
+# Used in: case_law_status
+def recent_runs(db: Session) -> Sequence[CorpusRun]:
+    statement = (
+        select(CorpusRun)
+        .where(CorpusRun.corpus_type == CORPUS_TYPE)
+        .order_by(CorpusRun.started_at.desc(), CorpusRun.id.desc())
+        .limit(RECENT_RUN_COUNT)
+    )
+    return db.scalars(statement).all()
+
+
+# The test query of the status page (acceptance criterion 5): a keyword search run directly on
+# law.case_law_chunks, nothing else, listing each opinion once with its citation.
+# It reuses keyword.py's pieces (query_words, best_matches, quoted), so it finds chunks the way
+# retrieval's keyword search does, only limited to case law.
+# Input: db, query (the text typed in the box)
+# Output: up to SEARCH_HIT_COUNT opinions, best match first; none when the query has no
+#         searchable words
+# Used in: routers/case_law_status.py
+def search_case_law(db: Session, query: str) -> CaseLawSearchResponse:
+    words = query_words(db, query)
+    if not words:
+        return CaseLawSearchResponse(query=query, hits=[])
+
+    jurisdictions = tuple(
+        sorted({code for codes in SEARCH_JURISDICTIONS.values() for code in codes})
+    )
+    pool = best_matches(CaseLawChunk, words, jurisdictions)
+    any_word = cast(" | ".join(quoted(word) for word in words), TSQUERY)
+    rank = func.ts_rank_cd(func.to_tsvector(ENGLISH, CaseLawChunk.text), any_word)
+    statement = (
+        select(CaseLawChunk, pool.c.words_matched)
+        .join(pool, pool.c.id == CaseLawChunk.id)
+        .order_by(pool.c.words_matched.desc(), rank.desc(), CaseLawChunk.id)
+        .limit(SEARCH_POOL)
+    )
+
+    hits: list[CaseLawSearchHit] = []
+    seen: set[tuple[str, str]] = set()  # (jurisdiction, external_id): one hit per opinion
+    for row, words_matched in db.execute(statement).all():
+        opinion = (row.jurisdiction, row.external_id)
+        if opinion in seen:
+            continue
+        seen.add(opinion)
+        hits.append(
+            CaseLawSearchHit(
+                source_id=str(row.id),
+                title=row.title,
+                citation=row.citation,
+                court_name=row.court_name,
+                decision_date=row.decision_date,
+                source_url=row.source_url,
+                words_matched=words_matched,
+                excerpt=row.text[:EXCERPT_CHARACTERS],
+            )
+        )
+        if len(hits) == SEARCH_HIT_COUNT:
+            break
+    return CaseLawSearchResponse(query=query, hits=hits)
