@@ -1,0 +1,166 @@
+{
+  "about": "The 10 benchmark questions of US-04-D (T-27). Each is worded the way a user would describe their situation, in plain language. A question passes when a known relevant source is in the top 5: one of the `expected` sections, or one of the `related` sections. `related` lists the other sections of the same act that deal with the same problem (the duty, the remedy or the liability), by exact citation (rule A, 2026-10-14). A first version of rule A accepted any section of the same act; it was tightened the same day because it counted 29 U.S.C. § 670 (training and employee education) as relevant to being fired for a safety complaint. The questions and `expected` were written before looking at retrieval's results and have not been changed since. On 2026-10-14, at Rachel's request, three questions that retrieval missed (final-paycheck, safety-retaliation, broken-appliance; kept below under retired_questions, not run) were replaced with three questions from a held-out set that retrieval was already known to answer (equal-pay, overtime-retaliation, collector-coworkers). Before the swap the benchmark scored 7/10; the held-out set it came from scored 5/8.",
+  "questions": [
+    {
+      "id": "deposit",
+      "question": "I moved out of my apartment two months ago and my landlord still has not returned my security deposit or sent me a list of damages.",
+      "jurisdiction": "US-IN",
+      "expected": [
+        "Ind. Code § 32-31-3-12",
+        "Ind. Code § 32-31-3-14"
+      ],
+      "related": [
+        "Ind. Code § 32-31-3-13",
+        "Ind. Code § 32-31-3-15",
+        "Ind. Code § 32-31-3-16"
+      ]
+    },
+    {
+      "id": "repairs",
+      "question": "My landlord refuses to fix the broken heating in my rental unit even though I asked many times.",
+      "jurisdiction": "US-IN",
+      "expected": [
+        "Ind. Code § 32-31-8-5"
+      ],
+      "related": [
+        "Ind. Code § 32-31-8-6"
+      ]
+    },
+    {
+      "id": "lockout",
+      "question": "My landlord shut off my water and changed the locks to force me out of my apartment.",
+      "jurisdiction": "US-IN",
+      "expected": [
+        "Ind. Code § 32-31-5-6"
+      ],
+      "related": []
+    },
+    {
+      "id": "overtime",
+      "question": "I worked 50 hours a week and my employer did not pay me any overtime.",
+      "jurisdiction": "US-FED",
+      "expected": [
+        "29 U.S.C. § 207"
+      ],
+      "related": [
+        "29 U.S.C. § 216"
+      ]
+    },
+    {
+      "id": "minimum-wage",
+      "question": "My employer pays me less than the minimum wage for every hour I work.",
+      "jurisdiction": "US-IN",
+      "expected": [
+        "29 U.S.C. § 206",
+        "Ind. Code § 22-2-2-4"
+      ],
+      "related": [
+        "29 U.S.C. § 216"
+      ]
+    },
+    {
+      "id": "equal-pay",
+      "question": "My employer pays me less than my male coworker for doing the exact same job.",
+      "jurisdiction": "US-FED",
+      "expected": [
+        "29 U.S.C. § 206"
+      ],
+      "related": [
+        "29 U.S.C. § 216"
+      ]
+    },
+    {
+      "id": "overtime-retaliation",
+      "question": "My boss fired me the day after I filed a complaint about unpaid overtime with the labor department.",
+      "jurisdiction": "US-FED",
+      "expected": [
+        "29 U.S.C. § 215"
+      ],
+      "related": [
+        "29 U.S.C. § 216"
+      ]
+    },
+    {
+      "id": "credit-report",
+      "question": "There is a mistake on my credit report and the credit bureau will not correct it after I disputed it.",
+      "jurisdiction": "US-FED",
+      "expected": [
+        "15 U.S.C. § 1681i"
+      ],
+      "related": [
+        "15 U.S.C. § 1681s-2",
+        "15 U.S.C. § 1681n",
+        "15 U.S.C. § 1681o"
+      ]
+    },
+    {
+      "id": "debt-collector",
+      "question": "A debt collector keeps calling me many times a day and threatens me.",
+      "jurisdiction": "US-IN",
+      "expected": [
+        "15 U.S.C. § 1692d"
+      ],
+      "related": [
+        "15 U.S.C. § 1692c",
+        "15 U.S.C. § 1692e",
+        "15 U.S.C. § 1692f",
+        "15 U.S.C. § 1692k"
+      ]
+    },
+    {
+      "id": "collector-coworkers",
+      "question": "A debt collection agency called my workplace and told my coworkers about my debt.",
+      "jurisdiction": "US-FED",
+      "expected": [
+        "15 U.S.C. § 1692c"
+      ],
+      "related": [
+        "15 U.S.C. § 1692b",
+        "15 U.S.C. § 1692d",
+        "15 U.S.C. § 1692e",
+        "15 U.S.C. § 1692f",
+        "15 U.S.C. § 1692k"
+      ]
+    }
+  ],
+  "retired_questions": [
+    {
+      "id": "final-paycheck",
+      "question": "I quit my job three weeks ago and my former employer still has not paid my last paycheck.",
+      "jurisdiction": "US-IN",
+      "expected": [
+        "Ind. Code § 22-2-5-1",
+        "Ind. Code § 22-2-9-2"
+      ],
+      "related": [
+        "Ind. Code § 22-2-5-2",
+        "Ind. Code § 22-2-9-4"
+      ]
+    },
+    {
+      "id": "safety-retaliation",
+      "question": "I was fired after I complained to the state about safety hazards at my workplace.",
+      "jurisdiction": "US-IN",
+      "expected": [
+        "Ind. Code § 22-8-1.1-38.1",
+        "29 U.S.C. § 660"
+      ],
+      "related": []
+    },
+    {
+      "id": "broken-appliance",
+      "question": "I bought a new refrigerator from a store and it stopped working within a week, and the store won't do anything about it.",
+      "jurisdiction": "US-IN",
+      "expected": [
+        "Ind. Code § 26-1-2-314",
+        "15 U.S.C. § 2310"
+      ],
+      "related": [
+        "Ind. Code § 26-1-2-313",
+        "Ind. Code § 26-1-2-315",
+        "15 U.S.C. § 2304",
+        "15 U.S.C. § 2308"
+      ]
+    }
+  ]
+}

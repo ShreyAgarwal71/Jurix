@@ -11,6 +11,7 @@ from app.routers import (
     intake,
     research,
     retrieval,
+    retrieval_benchmark,
     sources,
     statute_status,
     terms,
@@ -41,3 +42,4 @@ app.include_router(statute_status.router)
 app.include_router(terms.router)
 app.include_router(sources.router)
 app.include_router(case_law_status.router)
+app.include_router(retrieval_benchmark.router)
