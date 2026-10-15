@@ -16,6 +16,7 @@ from app.routers import (
     statute_status,
     terms,
 )
+from app.core.advice_middleware import AdviceLanguageMiddleware
 
 app = FastAPI(title="Jurix API")
 app.add_exception_handler(RequestValidationError, validation_error_handler)
@@ -32,6 +33,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(AdviceLanguageMiddleware)
 
 app.include_router(health.router)
 app.include_router(auth.router)
