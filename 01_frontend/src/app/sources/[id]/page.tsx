@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
@@ -38,6 +38,8 @@ const JURISDICTIONS: Record<string, string> = {
 
 export default function SourcePage() {
   const { id } = useParams<{ id: string }>();
+  // Set only when an answer's citation link opened this page.
+  const retrievalId = useSearchParams().get("retrieval_id");
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [source, setSource] = useState<Source | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -81,6 +83,14 @@ export default function SourcePage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
+      {retrievalId && (
+        <Link
+          className="underline"
+          href={`/research/answer?retrieval_id=${encodeURIComponent(retrievalId)}`}
+        >
+          ← Back to the answer
+        </Link>
+      )}
       <DisclaimerBanner />
       {error && (
         <p role="alert" className="text-red-700 dark:text-red-300">
@@ -102,7 +112,7 @@ export default function SourcePage() {
         <section role="alert" className="space-y-3 rounded-lg border p-5">
           <h1 className="text-2xl font-bold">Source not found</h1>
           <p>
-            We couldn't find a source with this ID. The link may be wrong, or
+            We couldn&apos;t find a source with this ID. The link may be wrong, or
             the source may have been removed from the corpus.
           </p>
           <Link href="/research" className="underline">
@@ -130,7 +140,7 @@ export default function SourcePage() {
                   ·{" "}
                 </>
               )}
-              {source.statute && <>{source.statute.title_name} · </>}
+              {source.statute && <>Title {source.statute.code_title} ({source.statute.title_name}) · Section {source.statute.section} · </>}
               {source.date
                 ? `${dateLabel} ${source.date}`
                 : "No effective date stated by the source"}

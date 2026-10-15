@@ -7,12 +7,16 @@ const mocks = vi.hoisted(() => ({
   getToken: vi.fn(async () => "test-token"),
   apiRequest: vi.fn(),
   id: "1637", // the [id] segment of the page's address
+  search: "", // the query string of the page's address
 }));
 
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }),
 }));
-vi.mock("next/navigation", () => ({ useParams: () => ({ id: mocks.id }) }));
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ id: mocks.id }),
+  useSearchParams: () => new URLSearchParams(mocks.search),
+}));
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
@@ -41,6 +45,7 @@ const STATUTE = {
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.search = "";
 });
 
 describe("source page", () => {
@@ -68,5 +73,29 @@ describe("source page", () => {
     await screen.findByText("Source not found");
     const back = screen.getByRole("link", { name: "Back to research" });
     expect(back.getAttribute("href")).toBe("/research");
+  });
+
+  it("leads back to the answer it was opened from", async () => {
+    mocks.search = "retrieval_id=ret_abc"; // as the answer page's citation links open it
+    mocks.apiRequest.mockResolvedValue(STATUTE);
+    render(<SourcePage />);
+    await screen.findByRole("heading", { name: STATUTE.title });
+    const back = screen.getByRole("link", { name: "← Back to the answer" });
+    expect(back.getAttribute("href")).toBe("/research/answer?retrieval_id=ret_abc");
+  });
+
+  it("has no link back to an answer when opened directly", async () => {
+    mocks.apiRequest.mockResolvedValue(STATUTE);
+    render(<SourcePage />);
+    await screen.findByRole("heading", { name: STATUTE.title });
+    expect(screen.queryByRole("link", { name: "← Back to the answer" })).toBeNull();
+  });
+
+  it("shows a statute's code title and section number in the header", async () => {
+    mocks.apiRequest.mockResolvedValue(STATUTE);
+    render(<SourcePage />);
+    await screen.findByRole("heading", { name: STATUTE.title });
+    const header = document.querySelector("header")!;
+    expect(header.textContent).toContain("Title 32 (PROPERTY) · Section 32-31-3-12");
   });
 });

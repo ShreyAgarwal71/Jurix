@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AnswerPage from "../src/app/research/answer/page";
 
@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   apiRequest: vi.fn(),
   signedIn: true,
   search: "retrieval_id=ret_demo_01", // the query string of the page's address
+  searchPending: false, // true: reading the query string suspends, so the page shows its fallback
 }));
 
 vi.mock("@clerk/nextjs", () => ({
@@ -15,7 +16,13 @@ vi.mock("@clerk/nextjs", () => ({
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.search) }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => {
+    // A promise that never settles keeps the page in its Suspense fallback.
+    if (mocks.searchPending) throw new Promise(() => {});
+    return new URLSearchParams(mocks.search);
+  },
+}));
 vi.mock("../src/lib/api", () => ({ apiRequest: mocks.apiRequest }));
 
 // What POST /research/generate answers for the demo retrieval when the model replies with the
@@ -80,12 +87,15 @@ const ANSWER = {
   case_treatment_notice:
     "Jurix does not verify whether a cited case has been overruled or superseded.",
 };
+// The label of a listed source whose citations all passed the server's checks.
+const CHECKED = "Checked: supports the cited sentence";
 
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.signedIn = true;
   mocks.search = "retrieval_id=ret_demo_01";
+  mocks.searchPending = false;
   mocks.apiRequest.mockImplementation(async (path: string) => {
     if (path === "/research/generate") return ANSWER;
     throw new Error(`Unexpected request: ${path}`);
@@ -93,6 +103,16 @@ beforeEach(() => {
 });
 
 describe("answer page", () => {
+  it("shows the heading and the disclaimer while it loads", () => {
+    // A production build's first HTML is the Suspense fallback, shown before the page can read
+    // the query string.
+    mocks.searchPending = true;
+    render(<AnswerPage />);
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    screen.getByRole("heading", { name: "What the law says" });
+    screen.getByText("Research, not legal advice.");
+  });
+
   it("shows the sentences with numbered markers and the sources, each a link", async () => {
     render(<AnswerPage />);
     await screen.findByRole("heading", { name: "Sources" });
@@ -103,16 +123,36 @@ describe("answer page", () => {
     screen.getByRole("link", { name: "Source 2: Ind. Code § 32-31-3-14" });
     screen.getByRole("link", { name: "Source 3: Ind. Code § 32-31-3-15" });
     screen.getByText(/within 45 days after the rental agreement ends/);
+    screen.getByText("62 words");
     const items = screen.getAllByRole("listitem").map((item) => item.textContent);
     expect(items).toEqual([
-      "Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability",
-      "Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits",
-      "Ind. Code § 32-31-3-15 · Remittance of full deposit",
+      `Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability ${CHECKED}`,
+      `Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits ${CHECKED}`,
+      `Ind. Code § 32-31-3-15 · Remittance of full deposit ${CHECKED}`,
     ]);
+    expect(screen.getAllByText(CHECKED)).toHaveLength(3); // once per listed source
     expect(mocks.apiRequest).toHaveBeenCalledWith("/research/generate", "test-token", {
       method: "POST",
       body: JSON.stringify({ retrieval_id: "ret_demo_01" }),
     });
+  });
+
+  it("shows no check label for a source with a citation that did not pass the checks", async () => {
+    // Sentence 1's citation of § 32-31-3-12 did not pass, sentence 2's did. The list keeps
+    // sentence 2's, so the page must look at every citation of the source to leave the label out.
+    const [first, second] = ANSWER.sentences;
+    mocks.apiRequest.mockResolvedValue({
+      ...ANSWER,
+      sentences: [{ ...first, citations: [{ ...first.citations[0], validated: false }] }, second],
+    });
+    render(<AnswerPage />);
+    await screen.findByRole("heading", { name: "Sources" });
+    const items = screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(items).toEqual([
+      "Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability",
+      `Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits ${CHECKED}`,
+      `Ind. Code § 32-31-3-15 · Remittance of full deposit ${CHECKED}`,
+    ]);
   });
 
   it("shows the message of an answer without support and no sources", async () => {
@@ -127,6 +167,7 @@ describe("answer page", () => {
     render(<AnswerPage />);
     await screen.findByText(message);
     expect(screen.queryByRole("heading", { name: "Sources" })).toBeNull();
+    expect(screen.queryByText(/\d+ words/)).toBeNull();
   });
 
   it("asks a signed-out visitor to sign in and calls nothing", async () => {
@@ -148,12 +189,24 @@ describe("answer page", () => {
     expect(mocks.getToken).not.toHaveBeenCalled();
   });
 
-  it("shows the API's message when generation fails", async () => {
+  it("shows the API's message when generation fails, and tries again on a click", async () => {
     const message = "Answer generation timed out. Try again.";
     mocks.apiRequest.mockRejectedValue(new Error(message));
     render(<AnswerPage />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(message);
     expect(screen.queryByRole("heading", { name: "Sources" })).toBeNull();
+    const link = screen.getByRole("link", { name: "Your confirmed searches" });
+    expect(link.getAttribute("href")).toBe("/research/results");
+
+    mocks.apiRequest.mockResolvedValue(ANSWER); // the second POST succeeds
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(/within 45 days after the rental agreement ends/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    // One POST on load and one for the click.
+    expect(mocks.apiRequest.mock.calls.map(([path]) => path)).toEqual([
+      "/research/generate",
+      "/research/generate",
+    ]);
   });
 });

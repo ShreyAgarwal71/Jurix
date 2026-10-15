@@ -14,6 +14,9 @@ import { DisclaimerBanner } from "../../components/disclaimer-banner";
 type Citation = {
   citation_number: number; // in order of first appearance; a source cited again keeps its number
   source_id: string; // the source page is /sources/{source_id}
+  // True when the server's checks (existence and support, 02_backend/app/services/generation.py)
+  // passed for this citation.
+  validated: boolean;
   citation: string; // for example "Ind. Code § 32-31-3-12"
   title: string; // the section's heading, or the case name
 };
@@ -31,6 +34,7 @@ type Answer = {
   retrieval_id: string; // the search results the answer was written from
   status: "answered" | "insufficient_support";
   sentences: Sentence[];
+  word_count: number; // counted by the server after the checks; the limit is 200
   message: string | null; // only with insufficient_support
   case_treatment_notice: string; // a fixed sentence about cited cases, shown under the sources
 };
@@ -39,9 +43,22 @@ type Answer = {
 // inside a Suspense boundary; the fallback shows until the browser renders with the real one.
 export default function AnswerPage() {
   return (
-    <Suspense fallback={<p role="status">Loading…</p>}>
+    <Suspense fallback={<AnswerLoading />}>
       <AnswerForRetrieval />
     </Suspense>
+  );
+}
+
+// The fallback: AnswerView's top, its heading and the disclaimer, above a loading line. A
+// production build sends it as the page's first HTML, and every research view shows the
+// disclaimer without scrolling.
+function AnswerLoading() {
+  return (
+    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
+      <h1 className="text-3xl font-bold">What the law says</h1>
+      <DisclaimerBanner />
+      <p role="status">Loading…</p>
+    </main>
   );
 }
 
@@ -58,7 +75,9 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
+  // attempt is a dependency only so that a "Try again" click re-runs the load.
   useEffect(() => {
     if (!isLoaded || !isSignedIn || !retrievalId) return;
     let active = true;
@@ -79,7 +98,7 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
     return () => {
       active = false;
     };
-  }, [getToken, isLoaded, isSignedIn, retrievalId]);
+  }, [attempt, getToken, isLoaded, isSignedIn, retrievalId]);
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
@@ -101,7 +120,22 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
         </p>
       )}
       {isSignedIn && error && (
-        <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>
+        <>
+          <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>
+          <div className="flex gap-4">
+            <button
+              type="button"
+              className="underline"
+              onClick={() => {
+                setError("");
+                setAttempt(attempt + 1);
+              }}
+            >
+              Try again
+            </button>
+            <Link className="underline" href="/research/results">Your confirmed searches</Link>
+          </div>
+        </>
       )}
       {isSignedIn && retrievalId && !answer && !error && (
         <p role="status">Writing your answer…</p>
@@ -111,26 +145,32 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
   );
 }
 
-// The contract's citation link; the source page ignores the query parameter today.
+// The contract's citation link; the source page reads retrieval_id for its "← Back to the answer" link.
 function sourceHref(citation: Citation, retrievalId: string) {
   return `/sources/${citation.source_id}?retrieval_id=${encodeURIComponent(retrievalId)}`;
 }
 
 // Each cited source once, for the list under the answer. The numbers are given in order of
 // first appearance and a Map keeps insertion order, so the list below is already 1, 2, 3, …
-// and matches the markers.
+// and matches the markers. A source cited by several sentences has a citation in each; its
+// entry here counts as validated only when every one of them passed the server's checks.
 function sources(answer: Answer): Citation[] {
   const byNumber = new Map<number, Citation>();
   for (const sentence of answer.sentences) {
     for (const citation of sentence.citations) {
-      byNumber.set(citation.citation_number, citation); // a repeat is equal: the last one wins
+      const listed = byNumber.get(citation.citation_number);
+      byNumber.set(citation.citation_number, {
+        ...citation,
+        validated: (listed?.validated ?? true) && citation.validated,
+      });
     }
   }
   return [...byNumber.values()];
 }
 
-// The answer: one paragraph with each sentence's numbered markers, then the sources by number
-// and the case-treatment notice. An answer without support shows its message and nothing else.
+// The answer: one paragraph with each sentence's numbered markers, its word count, then the
+// sources by number and the case-treatment notice. An answer without support shows its message
+// and nothing else.
 function AnswerReport({ answer }: { answer: Answer }) {
   if (answer.status === "insufficient_support") return <p>{answer.message}</p>;
   return (
@@ -153,6 +193,7 @@ function AnswerReport({ answer }: { answer: Answer }) {
           </span>
         ))}
       </p>
+      <p className="text-sm text-right">{answer.word_count} words</p>
       <section aria-labelledby="sources" className="space-y-2">
         <h2 id="sources" className="text-xl font-bold">Sources</h2>
         <ol className="list-decimal pl-6">
@@ -162,6 +203,14 @@ function AnswerReport({ answer }: { answer: Answer }) {
                 {citation.citation}
               </Link>{" "}
               · {citation.title}
+              {citation.validated && (
+                <>
+                  {" "}
+                  <span className="text-sm text-green-700 dark:text-green-300">
+                    Checked: supports the cited sentence
+                  </span>
+                </>
+              )}
             </li>
           ))}
         </ol>
