@@ -229,6 +229,7 @@ def test_db_samples_are_the_newest_opinions_first_and_at_most_five(admin_client,
 def test_empty_corpus_gives_zeros_and_empty_lists(monkeypatch):
     monkeypatch.setattr(service, "court_rows", lambda db: [])
     monkeypatch.setattr(service, "sample_rows", lambda db: [])
+    monkeypatch.setattr(service, "recent_runs", lambda db: [])
 
     status = service.case_law_status(db=None)
 
@@ -237,6 +238,7 @@ def test_empty_corpus_gives_zeros_and_empty_lists(monkeypatch):
     assert status.last_run_at is None
     assert status.jurisdictions == []
     assert status.samples == []
+    assert status.recent_runs == []
 
 
 @pytest.mark.parametrize(
@@ -253,7 +255,99 @@ def test_schema_rejects_bad_responses(change):
         "last_run_at": None,
         "jurisdictions": [],
         "samples": [],
+        "recent_runs": [],
     }
 
     with pytest.raises(ValidationError):
         CaseLawStatusResponse(**{**valid, **change})
+
+
+# ---- Run history, test query and ingestion check (acceptance criteria 1, 2, 3, 5, 6) -------
+
+
+def test_db_samples_link_to_their_opinion(admin_client, session):
+    external_id = add_opinion(session, add_run(session))
+
+    sample = get_status(admin_client)["samples"][0]
+
+    assert sample["source_url"] == f"https://www.courtlistener.com/opinion/{external_id}/"
+
+
+def test_db_a_new_run_is_listed_first_with_its_saved_and_skipped_counts(admin_client, session):
+    run = add_run(session)
+    run.records_added, run.records_skipped = 3, 2
+    session.flush()
+
+    newest = get_status(admin_client)["recent_runs"][0]
+
+    assert newest["run_id"] == run.id
+    assert newest["corpus_type"] == "case_law"
+    assert (newest["records_added"], newest["records_skipped"]) == (3, 2)
+    assert newest["finished_at"] == FUTURE_WRITTEN
+
+
+def test_db_a_rerun_of_stored_opinions_adds_a_run_but_not_an_opinion(admin_client, session):
+    external_id = add_opinion(session, add_run(session), chunks=2)
+    before = get_status(admin_client)
+
+    rerun = add_run(session)  # what save_opinion's upsert does: same rows, moved to the new run
+    session.execute(
+        CaseLawChunk.__table__.update()
+        .where(CaseLawChunk.external_id == external_id)
+        .values(corpus_run_id=rerun.id)
+    )
+    after = get_status(admin_client)
+
+    assert after["opinion_count"] == before["opinion_count"]
+    assert after["chunk_count"] == before["chunk_count"]
+    assert after["recent_runs"][0]["run_id"] == rerun.id
+
+
+def test_db_the_test_query_finds_an_opinion_by_its_words(admin_client, session):
+    run = add_run(session)
+    external_id = add_opinion(session, run)
+    session.execute(
+        CaseLawChunk.__table__.update()
+        .where(CaseLawChunk.external_id == external_id)
+        .values(text="The quokka trespassed into the zygomorphic orchard of the appellant.")
+    )
+
+    response = admin_client.get(f"{PATH}/search", params={"q": "quokka zygomorphic orchard"})
+
+    assert response.status_code == 200
+    hits = response.json()["hits"]
+    assert hits[0]["citation"] == f"Test v. Case, No. {external_id} (Ind. 2100)"
+    assert hits[0]["words_matched"] == 3
+
+
+def test_db_the_test_query_lists_each_opinion_once(admin_client, session):
+    external_id = add_opinion(session, add_run(session), chunks=3)
+    session.execute(
+        CaseLawChunk.__table__.update()
+        .where(CaseLawChunk.external_id == external_id)
+        .values(text="A quokka appeal about a zygomorphic orchard.")
+    )
+
+    hits = admin_client.get(f"{PATH}/search", params={"q": "quokka zygomorphic"}).json()["hits"]
+
+    citations = [hit["citation"] for hit in hits]
+    assert citations.count(f"Test v. Case, No. {external_id} (Ind. 2100)") == 1
+
+
+def test_db_a_query_without_searchable_words_finds_nothing(admin_client):
+    response = admin_client.get(f"{PATH}/search", params={"q": "the and of"})
+
+    assert response.status_code == 200
+    assert response.json()["hits"] == []
+
+
+def test_db_the_ingestion_check_routes_answer_for_an_admin(admin_client):
+    samples = admin_client.get(f"{PATH}/check-samples").json()["samples"]
+    one = admin_client.get(f"{PATH}/check", params={"sample_id": "no-date"}).json()
+    every = admin_client.get(f"{PATH}/check-all").json()
+    unknown = admin_client.get(f"{PATH}/check", params={"sample_id": "nope"})
+
+    assert len(samples) == 6
+    assert (one["status"], one["detail"]) == ("skipped", "missing decision date")
+    assert (every["checked"], every["skipped"], every["would_save"]) == (6, 4, 2)
+    assert unknown.status_code == 404
