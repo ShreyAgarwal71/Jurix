@@ -84,12 +84,31 @@ describe("retrieval benchmark page", () => {
   it("lists the questions and their expected sources before running", async () => {
     render(<RetrievalBenchmarkPage />);
     await screen.findByText("My landlord kept my security deposit.");
+    // The layout's site header has the Jurix link, so the page must not add its own.
+    expect(screen.queryByRole("link", { name: "Jurix" })).toBeNull();
     screen.getByText("Ind. Code § 32-31-3-12");
     screen.getByText("also: Ind. Code § 32-31-3-14"); // a related section counts too
     expect(mocks.apiRequest).not.toHaveBeenCalledWith(
       "/admin/retrieval-benchmark/run",
       "test-token",
     );
+  });
+
+  it("says the questions are loading until they arrive", async () => {
+    // the test resolves this promise itself, so the questions request stays pending until then
+    const questions = Promise.withResolvers<{ questions: typeof QUESTIONS }>();
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return { role: "admin" };
+      if (path === "/admin/retrieval-benchmark") return questions.promise;
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    render(<RetrievalBenchmarkPage />);
+    const loading = await screen.findByText("Loading the benchmark questions…");
+    expect(loading.getAttribute("role")).toBe("status");
+
+    questions.resolve({ questions: QUESTIONS });
+    await screen.findByText("My landlord kept my security deposit.");
+    expect(screen.queryByText("Loading the benchmark questions…")).toBeNull();
   });
 
   it("runs the benchmark and shows each rank, pass or fail, and the total", async () => {

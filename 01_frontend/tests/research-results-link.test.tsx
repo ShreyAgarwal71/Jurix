@@ -1,10 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ getToken: vi.fn(async () => "token") }));
@@ -58,8 +53,8 @@ beforeEach(() => {
   });
 });
 
-describe("ResearchPage cited answer", () => {
-  it("links confirmed facts to the real retrieval page", async () => {
+describe("ResearchPage results link", () => {
+  it("links to the search results for the request once the facts are confirmed", async () => {
     render(<ResearchPage />);
 
     fireEvent.change(await screen.findByLabelText("Jurisdiction"), {
@@ -80,9 +75,12 @@ describe("ResearchPage cited answer", () => {
       screen.getByRole("button", { name: "Confirm reviewed facts" }),
     );
 
-    const link = await screen.findByRole("link", { name: "Search relevant law" });
+    const link = await screen.findByRole("link", {
+      name: "Search for relevant law →",
+    });
     expect(link).toHaveAttribute("href", "/research/results?query_id=q1");
-    const paths = vi.mocked(apiRequest).mock.calls.map(([path]) => path);
-    expect(paths).not.toContain("/intake/q1/answer");
+    expect(
+      screen.queryByRole("button", { name: "Get cited answer" }),
+    ).not.toBeInTheDocument();
   });
 });

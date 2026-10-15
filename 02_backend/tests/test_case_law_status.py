@@ -351,3 +351,12 @@ def test_db_the_ingestion_check_routes_answer_for_an_admin(admin_client):
     assert (one["status"], one["detail"]) == ("skipped", "missing decision date")
     assert (every["checked"], every["skipped"], every["would_save"]) == (6, 4, 2)
     assert unknown.status_code == 404
+
+
+# Clients handle errors by their code (API contract), so an unknown sample needs its own.
+def test_db_an_unknown_sample_has_its_own_code_and_message(admin_client):
+    response = admin_client.get(f"{PATH}/check", params={"sample_id": "nope"})
+
+    assert response.status_code == 404
+    error = response.json()["error"]
+    assert (error["code"], error["message"]) == ("sample_not_found", "Sample opinion not found.")

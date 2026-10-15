@@ -18,7 +18,7 @@ class StatuteDetails(BaseModel):
 
 
 class CorpusInfo(BaseModel):
-    source_name: str | None  # corpus_runs.source_name of the run that last wrote the chunk
+    source_name: str | None  # the court or the code: source_name() in app/services/sources.py
     last_refreshed: dt.datetime | None  # None when no qualifying run is recorded
 
 

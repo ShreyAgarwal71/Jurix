@@ -94,7 +94,6 @@ export default function RetrievalBenchmarkPage() {
 
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">Jurix</Link>
       <h1 className="text-3xl font-bold">Retrieval benchmark</h1>
       <DisclaimerBanner />
       {!isLoaded && <p role="status">Loading…</p>}
@@ -109,6 +108,9 @@ export default function RetrievalBenchmarkPage() {
           {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
           {role === null && !error && <p role="status">Checking your account…</p>}
           {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
+          {role === "admin" && !questions && !error && (
+            <p role="status">Loading the benchmark questions…</p>
+          )}
           {role === "admin" && questions && (
             <>
               <p>

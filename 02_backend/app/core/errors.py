@@ -114,6 +114,7 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             "free it."
         ),
         "admin_required": "You don't have permission to do that.",
+        "sample_not_found": "Sample opinion not found.",
     }
     if isinstance(exc.detail, str) and exc.detail in messages:
         response = error_response(

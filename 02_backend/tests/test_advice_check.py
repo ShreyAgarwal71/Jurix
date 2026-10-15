@@ -43,10 +43,17 @@ def test_neutral_text_passes(text):
 
 def test_flag_reports_the_matched_phrase_and_field():
     (flag,) = check_text("Landlords vary. You should file a claim.", field="answer")
-    assert (flag.field, flag.rule, flag.phrase.lower()) == ("answer", "second_person_directive", "you should")
+    assert (flag.field, flag.rule, flag.phrase.lower()) == (
+        "answer",
+        "second_person_directive",
+        "you should",
+    )
 
 
 def test_check_payload_scans_only_the_named_fields():
-    payload = {"answer": "The deposit is due in 45 days [1].", "excerpt": "You should file a claim."}
+    payload = {
+        "answer": "The deposit is due in 45 days [1].",
+        "excerpt": "You should file a claim.",
+    }
     assert check_payload(payload, ("answer",)) == []
     assert check_payload(payload, ("answer", "excerpt")) != []

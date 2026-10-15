@@ -1,6 +1,6 @@
 """Specification of POST /research/generate (app/routers/research.py, app/services/answers.py).
 
-Tests named test_db_* need the Docker database running and migrated (the app.answers table).
+Tests named test_db_* need the Docker database running and migrated (app.answers, app.retrievals).
 Each one runs inside a transaction that is rolled back at the end, and the endpoint reads and
 writes through the same session, so it sees the test's rows and the dev database is left as it
 was. The other tests never touch the database. No test calls a real model: the model is always
@@ -23,16 +23,18 @@ from app.ai.embeddings import EMBEDDING_DIM
 from app.core.auth import require_research_user
 from app.core.db import engine, get_db
 from app.main import app
-from app.models import StatuteChunk
+from app.models import ResearchQuery, Retrieval, StatuteChunk
 from app.models.answer import Answer
+from app.schemas.retrieval import RetrievalHit
 from app.services import answers
 from app.services.answers import RetrievalSnapshot
 from app.services.generation import NOT_SUPPORTED, SUPPORTED, finish_answer
 from tests.retrieval.helpers import add_run
-from tests.test_generation import GOOD_DRAFT, GOOD_REPLY, ApprovingJudge, FakeAiClient
+from tests.test_generation import GOOD_DRAFT, GOOD_REPLY, ApprovingJudge, FakeAiClient, load_fixture
 
 PATH = "/research/generate"
-# The demo fixture's retrieval, the only one find_snapshot serves for now.
+# The demo fixture's retrieval, which find_snapshot serves to every research user until
+# Sprint 2. Retrievals stored in app.retrievals have their own tests (add_retrieval below).
 REQUEST = {"retrieval_id": "ret_demo_01"}
 # The research user every request comes from, unless a test signs in someone else.
 OWNER = "test-answer-owner"
@@ -280,7 +282,7 @@ def test_db_a_judge_failure_is_503_and_stores_nothing(client, session, fake, fai
 
 
 def test_db_a_second_store_for_the_same_retrieval_returns_the_first_row(session):
-    snapshot = answers.find_snapshot(OWNER, "ret_demo_01")
+    snapshot = answers.demo_snapshot()
     passages = snapshot.passages
     first = answers.store_answer(
         session, OWNER, snapshot, finish_answer(GOOD_DRAFT, passages, ApprovingJudge())
@@ -319,7 +321,7 @@ def add_section(session: Session, citation: str) -> StatuteChunk:
 
 def fixture_with_one_passage(source_id: str, citation: str) -> RetrievalSnapshot:
     """The demo snapshot cut to its first passage, renamed to `citation` with `source_id`."""
-    snapshot = answers.find_snapshot(OWNER, "ret_demo_01")
+    snapshot = answers.demo_snapshot()
     passage = snapshot.passages[0].model_copy(update={"source_id": source_id, "citation": citation})
     return snapshot.model_copy(update={"passages": [passage]})
 
@@ -342,19 +344,124 @@ def test_db_with_local_ids_keeps_the_id_of_a_citation_this_database_lacks(sessio
     assert passage.source_id == "7"
 
 
+def renumber_first_passage(db: Session, snapshot: RetrievalSnapshot) -> RetrievalSnapshot:
+    """A with_local_ids stand-in that gives the first passage the id 999001, which no hit has."""
+    first = snapshot.passages[0].model_copy(update={"source_id": "999001"})
+    return snapshot.model_copy(update={"passages": [first, *snapshot.passages[1:]]})
+
+
 def test_db_generate_drafts_from_the_snapshot_with_local_ids(client, fake, monkeypatch):
     # The stand-in renumbers the first passage; GOOD_REPLY then cites no hit of the snapshot,
     # so the answer is insufficient_support and the judge is never asked.
-    def local_ids(db, snapshot):
-        first = snapshot.passages[0].model_copy(update={"source_id": "999001"})
-        return snapshot.model_copy(update={"passages": [first, *snapshot.passages[1:]]})
-
-    monkeypatch.setattr(answers, "with_local_ids", local_ids)
+    monkeypatch.setattr(answers, "with_local_ids", renumber_first_passage)
 
     response = client.post(PATH, json=REQUEST)
 
     assert response.status_code == 200
     assert "source_id: 999001\n" in fake.prompts[0]  # the model read the id it was given
+
+
+# The confirmed facts of add_retrieval's research request, worded unlike the fixture's.
+STORED_FACTS = [
+    "I moved out on August 31 and gave my landlord my new address in writing.",
+    "Six weeks later my landlord still had not returned my $1,200 security deposit.",
+]
+
+
+def add_retrieval(
+    session: Session, user_id: str = OWNER, status: str = "results_found"
+) -> Retrieval:
+    """Store a research request of `user_id` with confirmed facts (STORED_FACTS) and a retrieval
+    for it, as fact confirmation and POST /research/retrieve leave them, inside the test's
+    rolled-back transaction. Its hits are the fixture's own, checked against Rachel's RetrievalHit
+    so that a change to its shape breaks these tests; no_relevant_results has none.
+    """
+    query = ResearchQuery(
+        user_id=user_id,
+        jurisdiction="US-IN",
+        issue_category="housing",
+        description="My landlord kept my security deposit after I moved out of my apartment.",
+        facts_status="confirmed",
+        facts_revision=1,
+        confirmed_facts=[
+            {"fact_id": "fact-1", "text": STORED_FACTS[0]},
+            {"fact_id": "fact-2", "text": STORED_FACTS[1]},
+        ],
+    )
+    session.add(query)
+    session.flush()  # gives the request its id, which the retrieval refers to
+    hits = []  # a retrieval with no_relevant_results has no hits
+    if status == "results_found":
+        # Stored as JSON, the way POST /research/retrieve stores what it returned.
+        hits = [
+            RetrievalHit.model_validate(hit).model_dump(mode="json")
+            for hit in load_fixture()["retrieval"]["hits"]
+        ]
+    retrieval = Retrieval(
+        query_id=query.id,
+        user_id=user_id,
+        facts_revision=1,
+        status=status,
+        jurisdiction="US-IN",
+        issue_category="housing",
+        search_text=query.description,
+        hits=hits,
+    )
+    session.add(retrieval)
+    session.flush()
+    return retrieval
+
+
+def test_db_a_stored_retrieval_is_answered_from_its_hits_and_its_requests_facts(
+    client, session, fake
+):
+    retrieval = add_retrieval(session)
+
+    response = client.post(PATH, json={"retrieval_id": retrieval.id})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "answered"
+    assert body["sentences"] == FINISHED  # GOOD_REPLY cites the fixture's ids, which the hits keep
+    assert (body["retrieval_id"], body["query_id"]) == (retrieval.id, retrieval.query_id)
+    assert session.get(Answer, body["answer_id"]).retrieval_id == retrieval.id
+    # The model read the facts of the retrieval's research request.
+    assert STORED_FACTS[0] in fake.prompts[0]
+    assert STORED_FACTS[1] in fake.prompts[0]
+
+
+def test_db_a_stored_retrievals_ids_reach_the_model_unchanged(client, session, fake, monkeypatch):
+    # Were with_local_ids applied to a stored retrieval, the model would read 999001 for its
+    # first hit; a stored retrieval's ids are this database's already.
+    monkeypatch.setattr(answers, "with_local_ids", renumber_first_passage)
+    retrieval = add_retrieval(session)
+
+    response = client.post(PATH, json={"retrieval_id": retrieval.id})
+
+    assert response.status_code == 200
+    assert "source_id: 1637\n" in fake.prompts[0]  # the stored first hit's own id
+    assert "source_id: 999001\n" not in fake.prompts[0]
+
+
+def test_db_a_stored_retrieval_without_results_is_409(client, session, fake):
+    retrieval = add_retrieval(session, status="no_relevant_results")
+
+    response = client.post(PATH, json={"retrieval_id": retrieval.id})
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "no_retrieval_results"
+    assert fake.prompts == []
+
+
+def test_db_another_users_retrieval_is_404(client, session, fake):
+    retrieval = add_retrieval(session, user_id="another-owner")
+
+    response = client.post(PATH, json={"retrieval_id": retrieval.id})
+
+    # The same answer as for an unknown id (next test), so a 404 never tells that an id exists.
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "retrieval_not_found"
+    assert fake.prompts == []
 
 
 def test_db_an_unknown_retrieval_is_404_before_the_model_is_asked(client, fake):
@@ -374,7 +481,7 @@ def test_a_retrieval_without_results_is_409(client_without_db, fake, monkeypatch
         facts=["A fact."],
         passages=[],
     )
-    monkeypatch.setattr(answers, "saved_snapshot", lambda db, user_id, retrieval_id: empty)
+    monkeypatch.setattr(answers, "find_snapshot", lambda db, user_id, retrieval_id: empty)
 
     response = client_without_db.post(PATH, json={"retrieval_id": "ret_empty"})
 
@@ -408,15 +515,15 @@ def test_unverified_request_is_denied_before_database_access():
         app.dependency_overrides.pop(get_db, None)
 
 
-def test_find_snapshot_serves_the_fixture_for_its_own_id_only():
-    snapshot = answers.find_snapshot(OWNER, "ret_demo_01")
+def test_demo_snapshot_is_the_fixtures_retrieval():
+    snapshot = answers.demo_snapshot()
 
+    assert snapshot.retrieval_id == answers.DEMO_RETRIEVAL_ID
     ids = [passage.source_id for passage in snapshot.passages]
     assert ids == ["1637", "1640", "1641", "1638", "54684"]
     assert len(snapshot.facts) == 2
     assert snapshot.status == "results_found"
     assert snapshot.facts_revision == 1
-    assert answers.find_snapshot(OWNER, "ret_demo_02") is None
 
 
 def test_a_missing_key_is_model_unavailable_before_the_judge(monkeypatch):
@@ -427,7 +534,7 @@ def test_a_missing_key_is_model_unavailable_before_the_judge(monkeypatch):
     monkeypatch.setattr(answers, "generation_client", client_without_a_key)
 
     with pytest.raises(HTTPException) as caught:
-        answers.answer_sentences(answers.find_snapshot(OWNER, "ret_demo_01"))
+        answers.answer_sentences(answers.demo_snapshot())
 
     assert (caught.value.status_code, caught.value.detail) == (503, "model_unavailable")
 
@@ -436,7 +543,7 @@ def test_a_judge_failure_is_validation_unavailable(fake):
     fake.verdicts = [ModelUnavailableError("down")]
 
     with pytest.raises(HTTPException) as caught:
-        answers.answer_sentences(answers.find_snapshot(OWNER, "ret_demo_01"))
+        answers.answer_sentences(answers.demo_snapshot())
 
     # From the writer this error is model_unavailable; from the judge, the check could not run.
     assert (caught.value.status_code, caught.value.detail) == (503, "validation_unavailable")

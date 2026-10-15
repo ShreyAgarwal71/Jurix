@@ -4,7 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import { CorpusStamp } from "../../components/corpus-stamp";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 
@@ -63,14 +63,21 @@ type ConfirmedQuery = {
   created_at: string | null;
 };
 
-// How a "Run again" compared with the run before it.
-type Comparison = { same: boolean; moved: Set<string> };
+// How a "Run again" compared with the run before it: how many hits each run found, and which
+// hits are at a different rank.
+type Comparison = { before: number; after: number; moved: Set<string> };
+
+// A failed request, as its alert shows it.
+type Failure = { message: string; needsTerms: boolean };
 
 const SCOPES: Partial<Record<string, string>> = {
   "US-IN": "Indiana + federal law",
   "US-FED": "Federal law only",
 };
-const JURISDICTIONS: Partial<Record<string, string>> = { "US-IN": "IN", "US-FED": "Federal" };
+// A hit's jurisdiction in the words its source page uses (JURISDICTIONS in
+// src/app/sources/[id]/page.tsx). Retrieval returns only these two codes
+// (02_backend/app/retrieval/scope.py).
+const JURISDICTIONS: Partial<Record<string, string>> = { "US-IN": "Indiana", "US-FED": "Federal" };
 const CATEGORIES: Partial<Record<string, string>> = {
   housing: "Housing",
   employment: "Employment",
@@ -82,9 +89,22 @@ const EXCERPT_CHARACTERS = 300;
 // The page reads the query string, which a prerendered page may do only inside Suspense.
 export default function ResultsPage() {
   return (
-    <Suspense fallback={<p role="status">Loading…</p>}>
+    <Suspense fallback={<ResultsLoading />}>
       <ResultsForQuery />
     </Suspense>
+  );
+}
+
+// The fallback: ResultsView's top, its heading and the disclaimer, above a loading line. A
+// production build sends it as the page's first HTML, and every research view shows the
+// disclaimer without scrolling.
+function ResultsLoading() {
+  return (
+    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
+      <h1 className="text-3xl font-bold">Research results</h1>
+      <DisclaimerBanner />
+      <p role="status">Loading…</p>
+    </main>
   );
 }
 
@@ -99,7 +119,6 @@ function ResultsView({ queryId }: { queryId: string | null }) {
   const { isLoaded, isSignedIn } = useAuth();
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">Jurix</Link>
       <h1 className="text-3xl font-bold">Research results</h1>
       <DisclaimerBanner />
       {!isLoaded && <p role="status">Loading…</p>}
@@ -120,52 +139,76 @@ function Results({ queryId }: { queryId: string }) {
   const [retrieval, setRetrieval] = useState<Retrieval | null>(null);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<Failure | null>(null);
 
-  const retrieve = useCallback(async (): Promise<Retrieval> => {
-    return apiRequest("/research/retrieve", await getToken(), {
+  const retrieve = useCallback(async (token: string | null): Promise<Retrieval> => {
+    return apiRequest("/research/retrieve", token, {
       method: "POST",
       body: JSON.stringify({ query_id: queryId }),
     });
-  }, [getToken, queryId]);
+  }, [queryId]);
 
   useEffect(() => {
     let active = true;
     async function load() {
       try {
-        const loaded = await retrieve();
+        const token = await getToken();
+        // Checked before the POST, not only after it: development's Strict Mode runs this
+        // effect twice, and one visit must store one retrieval.
+        if (!active) return;
+        const loaded = await retrieve(token);
         if (active) setRetrieval(loaded);
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to find sources.");
+        if (active) setFailure(toFailure(e, "Unable to find sources."));
       }
     }
     load();
     return () => {
       active = false;
     };
-  }, [retrieve]);
+  }, [getToken, retrieve]);
 
+  // "Run again" beside the results, and "Try again" after a failed first load: one POST per
+  // click. A failure leaves the results on screen under its alert, so Run again stays usable.
   async function runAgain() {
-    if (!retrieval || running) return;
+    if (running) return;
     setRunning(true);
-    setError("");
+    setFailure(null);
     try {
-      const again = await retrieve();
-      setComparison(compare(retrieval.hits, again.hits));
+      const again = await retrieve(await getToken());
+      if (retrieval) setComparison(compare(retrieval.hits, again.hits));
       setRetrieval(again);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to find sources.");
+      setFailure(toFailure(e, "Unable to find sources."));
     } finally {
       setRunning(false);
     }
   }
 
-  if (error) return <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>;
-  if (!retrieval) return <p role="status">Finding the most relevant law…</p>;
+  if (!retrieval) {
+    if (!failure) return <p role="status">Finding the most relevant law…</p>;
+    // Nothing loaded, so the alert alone would be a dead end: retry, or open another search.
+    return (
+      <>
+        <FailureAlert failure={failure} />
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className="rounded border px-3 py-1 font-semibold"
+            onClick={runAgain}
+          >
+            Try again
+          </button>
+          <Link className="underline" href="/research/results">Your confirmed searches</Link>
+        </div>
+      </>
+    );
+  }
 
   const found = retrieval.status === "results_found";
   return (
     <>
+      {failure && <FailureAlert failure={failure} />}
       <p className="text-lg">
         {SCOPES[retrieval.jurisdiction] ?? retrieval.jurisdiction} ·{" "}
         {CATEGORIES[retrieval.issue_category] ?? retrieval.issue_category}
@@ -179,7 +222,7 @@ function Results({ queryId }: { queryId: string }) {
         >
           {running ? "Running…" : "↻ Run again"}
         </button>
-        {comparison && <ComparisonNote comparison={comparison} count={retrieval.hits.length} />}
+        {comparison && <ComparisonNote comparison={comparison} />}
       </div>
       {found ? (
         <>
@@ -189,7 +232,6 @@ function Results({ queryId }: { queryId: string }) {
               <HitCard
                 key={hit.source_id}
                 hit={hit}
-                retrievalId={retrieval.retrieval_id}
                 moved={comparison?.moved.has(hit.source_id) ?? false}
               />
             ))}
@@ -216,26 +258,37 @@ function compare(before: Hit[], after: Hit[]): Comparison {
   const moved = new Set(
     after.filter((hit) => rankBefore.get(hit.source_id) !== hit.rank).map((hit) => hit.source_id),
   );
-  return { same: moved.size === 0 && before.length === after.length, moved };
+  return { before: before.length, after: after.length, moved };
 }
 
-function ComparisonNote({ comparison, count }: { comparison: Comparison; count: number }) {
-  if (comparison.same) {
-    return (
-      <p role="status" className="font-semibold text-green-700 dark:text-green-400">
-        ✓ Same order as the last run ({count} of {count} hits)
-      </p>
-    );
+function ComparisonNote({ comparison }: { comparison: Comparison }) {
+  const { before, after, moved } = comparison;
+  const amber = "text-amber-700 dark:text-amber-400";
+  let text: string;
+  let tone = "";
+  if (before === 0 && after === 0) {
+    // Both runs found nothing, so there is no order to compare.
+    text = "No relevant results either time";
+  } else if (moved.size > 0) {
+    text = `⚠ ${moved.size} ${moved.size === 1 ? "hit" : "hits"} changed position`;
+    tone = amber;
+  } else if (before !== after) {
+    // No hit moved, but the last ones dropped out: "0 hits changed position" would hide that.
+    text = `⚠ The number of hits changed (${before} → ${after})`;
+    tone = amber;
+  } else {
+    text = `✓ Same order as the last run (${after} of ${after} hits)`;
+    tone = "text-green-700 dark:text-green-400";
   }
   return (
-    <p role="status" className="font-semibold text-amber-700 dark:text-amber-400">
-      ⚠ {comparison.moved.size} {comparison.moved.size === 1 ? "hit" : "hits"} changed position
+    <p role="status" className={`font-semibold ${tone}`.trim()}>
+      {text}
     </p>
   );
 }
 
 // One hit: rank, title, citation, badges, score, how it was found, excerpt, source and date.
-function HitCard({ hit, retrievalId, moved }: { hit: Hit; retrievalId: string; moved: boolean }) {
+function HitCard({ hit, moved }: { hit: Hit; moved: boolean }) {
   const excerpt =
     hit.excerpt.length > EXCERPT_CHARACTERS
       ? `${hit.excerpt.slice(0, EXCERPT_CHARACTERS).trimEnd()}…`
@@ -255,13 +308,14 @@ function HitCard({ hit, retrievalId, moved }: { hit: Hit; retrievalId: string; m
         <span>Score {hit.score.toFixed(4)}</span>
       </div>
       <FoundBy hit={hit} />
-      <p className="text-sm">&ldquo;{excerpt}&rdquo;</p>
+      {/* A URL in an opinion is one long word; without the break it widens a phone screen. */}
+      <p className="text-sm wrap-break-word">&ldquo;{excerpt}&rdquo;</p>
       <CorpusStamp
         corpus={{ source_name: hit.source_name, last_refreshed: hit.corpus_refreshed_at }}
       />
       <Link
         className="text-sm underline"
-        href={`/sources/${hit.source_id}?retrieval_id=${encodeURIComponent(retrievalId)}`}
+        href={`/sources/${hit.source_id}`}
       >
         Open source →
       </Link>
@@ -292,11 +346,34 @@ function FoundBy({ hit }: { hit: Hit }) {
   );
 }
 
+// The API refuses a research request from a user who has not accepted the current terms with
+// the code terms_acceptance_required (02_backend/app/core/auth.py); the alert then links to them.
+function toFailure(e: unknown, fallback: string): Failure {
+  return {
+    message: e instanceof Error ? e.message : fallback,
+    needsTerms: e instanceof ApiError && e.code === "terms_acceptance_required",
+  };
+}
+
+function FailureAlert({ failure }: { failure: Failure }) {
+  return (
+    <p role="alert" className="text-red-700 dark:text-red-300">
+      {failure.message}
+      {failure.needsTerms && (
+        <>
+          {" "}
+          <Link className="underline" href="/terms">Open the research terms</Link>
+        </>
+      )}
+    </p>
+  );
+}
+
 // Lists the user's confirmed requests to open their results.
 function QueryPicker() {
   const { getToken } = useAuth();
   const [queries, setQueries] = useState<ConfirmedQuery[] | null>(null);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -308,7 +385,7 @@ function QueryPicker() {
         );
         if (active) setQueries(loaded.queries);
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load your searches.");
+        if (active) setFailure(toFailure(e, "Unable to load your searches."));
       }
     }
     load();
@@ -317,7 +394,7 @@ function QueryPicker() {
     };
   }, [getToken]);
 
-  if (error) return <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>;
+  if (failure) return <FailureAlert failure={failure} />;
   if (!queries) return <p role="status">Loading your searches…</p>;
   if (queries.length === 0) {
     return (
@@ -340,6 +417,13 @@ function QueryPicker() {
             >
               {SCOPES[query.jurisdiction] ?? query.jurisdiction} ·{" "}
               {CATEGORIES[query.issue_category] ?? query.issue_category}
+              {/* The date tells apart a user's several searches with the same scope. */}
+              {query.created_at && (
+                <>
+                  {" "}
+                  · <time dateTime={query.created_at}>{localTime(query.created_at)}</time>
+                </>
+              )}
             </Link>
             <p className="text-sm">{query.description}</p>
           </li>
@@ -347,4 +431,10 @@ function QueryPicker() {
       </ul>
     </section>
   );
+}
+
+// The API sends times in UTC; the reader sees them in their own time zone, as
+// components/corpus-stamp.tsx and the admin status pages show them.
+function localTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { timeZoneName: "short" });
 }

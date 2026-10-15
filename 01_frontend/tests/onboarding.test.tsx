@@ -102,6 +102,37 @@ function failExtraction(error: Error) {
     return usual(path);
   });
 }
+type Step = "review" | "needs detail" | "confirmed";
+// Saves a request with this description and waits for the step: "review" shows the extracted
+// facts, "needs detail" shows the model's question with no Confirm or Retry button, and
+// "confirmed" is review after the facts are confirmed.
+async function reachStep(step: Step, description: string) {
+  if (step === "needs detail") {
+    const usual = mocks.apiRequest.getMockImplementation()!;
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/intake/query-test/extract") return {
+        query_id: "query-test", status: "needs_detail", facts: [],
+        clarifying_questions: ["What happened with your landlord?"], disclaimer: "Research, not legal advice.",
+      };
+      return usual(path);
+    });
+  }
+  const button = await openResearch();
+  fillScope();
+  fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: description } });
+  fireEvent.click(button);
+  if (step === "needs detail") {
+    await screen.findByText("What happened with your landlord?");
+    expect(screen.queryByRole("button", { name: "Confirm reviewed facts" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry extraction" })).toBeNull();
+    return;
+  }
+  await screen.findByLabelText("Fact 1");
+  if (step === "confirmed") {
+    fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
+    await screen.findByText("Reviewed facts saved.");
+  }
+}
 
 describe("intake form", () => {
   it("recovers from an extraction timeout without creating another intake", async () => {
@@ -157,25 +188,46 @@ describe("intake form", () => {
     });
     expect(mocks.apiRequest.mock.calls.filter(([path]) => path === "/intake")).toHaveLength(1);
   });
-  it("shows clarification questions and preserves the description for a new request", async () => {
+  const steps: Step[] = ["review", "needs detail", "confirmed"];
+  it.each(steps)("Edit details keeps the jurisdiction, category and description (%s)", async (step) => {
+    const description = "My landlord kept my deposit after I moved out.";
+    await reachStep(step, description);
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    expect((screen.getByLabelText("Jurisdiction") as HTMLSelectElement).value).toBe("US-IN");
+    expect((screen.getByLabelText("Issue category") as HTMLSelectElement).value).toBe("housing");
+    expect((screen.getByLabelText("Describe your situation") as HTMLTextAreaElement).value).toBe(description);
+  });
+  it.each(steps)("Restart clears the jurisdiction, category and description (%s)", async (step) => {
+    await reachStep(step, "My landlord kept my deposit after I moved out.");
+    fireEvent.click(screen.getByRole("button", { name: "Restart" }));
+    expect((screen.getByLabelText("Jurisdiction") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("Issue category") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("Describe your situation") as HTMLTextAreaElement).value).toBe("");
+  });
+  it("shows a repeated clarifying question twice without a duplicate-key error", async () => {
+    // React reports duplicate keys with console.error, which brings back next dev's red Issue pill.
+    const consoleError = vi.spyOn(console, "error");
     const usual = mocks.apiRequest.getMockImplementation()!;
+    const question = "What happened with your landlord?";
     mocks.apiRequest.mockImplementation(async (path: string) => {
       if (path === "/intake/query-test/extract") return {
         query_id: "query-test", status: "needs_detail", facts: [],
-        clarifying_questions: ["What happened with your landlord?"],
+        clarifying_questions: [question, question], disclaimer: "Research, not legal advice.",
       };
       return usual(path);
     });
     const button = await openResearch();
     fillScope();
-    const description = "Please help with my landlord situation.";
-    fireEvent.change(screen.getByLabelText("Describe your situation"), { target: { value: description } });
+    fireEvent.change(screen.getByLabelText("Describe your situation"), {
+      target: { value: "Please help with my landlord situation." },
+    });
     fireEvent.click(button);
-    await screen.findByText("What happened with your landlord?");
-    expect(screen.queryByRole("button", { name: "Confirm reviewed facts" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry extraction" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Start another request" }));
-    expect((screen.getByLabelText("Describe your situation") as HTMLTextAreaElement).value).toBe(description);
+    expect(await screen.findAllByText(question)).toHaveLength(2);
+    const duplicateKeyErrors = consoleError.mock.calls.filter(([message]) =>
+      String(message).includes("Encountered two children with the same key"),
+    );
+    consoleError.mockRestore();
+    expect(duplicateKeyErrors).toEqual([]);
   });
   it("loads mock facts from the saved intake and allows edits and deletion", async () => {
     const button = await openResearch();
@@ -188,6 +240,10 @@ describe("intake form", () => {
     fireEvent.click(button);
     const first = await screen.findByLabelText("Fact 1") as HTMLTextAreaElement;
     expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-test/extract", "test-token", { method: "POST" });
+    // The mock saves "housing"; the scope line shows the dropdown's label for it.
+    const scope = screen.getByText(/Scope:/).textContent;
+    expect(scope).toContain("· Housing");
+    expect(scope).not.toContain("· housing");
     fireEvent.change(first, { target: { value: "The landlord kept $800." } });
     expect(first.value).toBe("The landlord kept $800.");
     fireEvent.click(screen.getByRole("button", { name: "Delete fact 1" }));
@@ -196,10 +252,18 @@ describe("intake form", () => {
     fireEvent.change(screen.getByLabelText("Fact 1"), { target: { value: "Moved out on October 1." } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
     await screen.findByText("Reviewed facts saved.");
-    expect(screen.getByRole("link", { name: "Search relevant law" }).getAttribute("href")).toBe("/research/results?query_id=query-test");
+    expect(screen.getByRole("link", { name: "Search for relevant law →" }).getAttribute("href")).toBe("/research/results?query_id=query-test");
     expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-test/facts", "test-token", {
       method: "PUT", body: JSON.stringify({ facts: [{ fact_id: "move-out", text: "Moved out on October 1." }] }),
     });
+  });
+  it("stops each fact at the server's 500-character limit and says so", async () => {
+    // The server answers a longer fact with only "Check the submitted fields.", naming no fact.
+    await reachStep("review", "My landlord kept my deposit after I moved out.");
+    const textareas = screen.getAllByLabelText(/^Fact \d+$/) as HTMLTextAreaElement[];
+    expect(textareas).toHaveLength(2);
+    for (const textarea of textareas) expect(textarea.maxLength).toBe(500);
+    screen.getByText("Each fact can be up to 500 characters.");
   });
   it("requires both scope fields even with a valid description", async () => {
     const button = await openResearch();
@@ -266,23 +330,6 @@ describe("intake form", () => {
     render(<ResearchPage />);
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/terms"));
     expect(screen.queryByLabelText("Jurisdiction")).toBeNull();
-  });
-
-  it("asks for more detail instead of a retry when extraction answers 422", async () => {
-    // The backend's description_needs_detail message: only a new request can fix it.
-    const message = "Add concrete details about what happened, then submit a new request.";
-    failExtraction(new ApiError(message, 422));
-    const button = await openResearch();
-    fillScope();
-    fireEvent.change(screen.getByLabelText("Describe your situation"), {
-      target: { value: "My landlord kept my deposit after I moved out." },
-    });
-    fireEvent.click(button);
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(message);
-    expect(screen.queryByRole("button", { name: "Retry extraction" })).toBeNull();
-    expect(screen.queryByText(/These statements were extracted/)).toBeNull();
-    screen.getByRole("button", { name: "Start another request" });
   });
 
   it("offers Retry extraction when extraction fails for another reason", async () => {

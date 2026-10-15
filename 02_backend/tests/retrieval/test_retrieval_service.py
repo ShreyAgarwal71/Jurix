@@ -50,13 +50,15 @@ def client(session: Session) -> Iterator[TestClient]:
         app.dependency_overrides.pop(require_research_user, None)
 
 
-# Stores a research request the way Shrey's intake and fact confirmation leave it.
+# Stores a research request the way Shrey's intake and fact confirmation leave it. A confirmed
+# request's facts_revision is 1 after the first confirmation, raised by each change to the facts.
 def add_query(
     session: Session,
     description: str = IGUANA_QUERY,
     user_id: str = USER,
     jurisdiction: str = "US-IN",
     confirmed: bool = True,
+    facts_revision: int = 1,
 ) -> ResearchQuery:
     query = ResearchQuery(
         user_id=user_id,
@@ -65,6 +67,7 @@ def add_query(
         description=description,
         facts_status="confirmed" if confirmed else "not_extracted",
         confirmed_facts=[{"id": "fact_1", "text": description}] if confirmed else None,
+        facts_revision=facts_revision if confirmed else 0,
     )
     session.add(query)
     session.flush()
@@ -181,6 +184,15 @@ def test_db_retrieve_stores_the_snapshot_it_returns(client, session):
     assert snapshot.status == "results_found"
     assert snapshot.hits == body["hits"]
     assert IGUANA_QUERY in snapshot.search_text
+
+
+def test_db_retrieve_stores_and_returns_the_requests_facts_revision(client, session):
+    query = add_query(session, facts_revision=2)  # the user has changed the facts once
+
+    body = retrieve(client, query.id).json()
+
+    assert body["facts_revision"] == 2
+    assert session.get(Retrieval, body["retrieval_id"]).facts_revision == 2
 
 
 def test_db_nothing_relevant_gives_no_relevant_results_and_still_stores_it(client, session):

@@ -11,7 +11,10 @@ vi.mock("@clerk/nextjs", () => ({
     isSignedIn: true,
   }),
 }));
-vi.mock("next/navigation", () => ({ useParams: () => ({ id: "42" }) }));
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ id: "42" }),
+  useSearchParams: () => new URLSearchParams(), // no retrieval_id: the source opened directly
+}));
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
   return { ...actual, apiRequest: vi.fn() };

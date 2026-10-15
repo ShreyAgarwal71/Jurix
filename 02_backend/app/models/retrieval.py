@@ -4,7 +4,8 @@
 # scope, keyed by retrieval_id. It is the input to generation and preserves evidence even if
 # ingestion later updates a passage." So the hits are stored whole, excerpts included, exactly
 # as the response returned them, and never re-read from the chunk tables.
-# Noah's app/services/answers.py reads it in place of the ret_demo_01 fixture.
+# Noah's app/services/answers.py reads it for every retrieval except the demo fixture's id
+# ret_demo_01, which it still answers from the fixture until Sprint 2.
 
 from datetime import datetime
 from uuid import uuid4
@@ -22,7 +23,7 @@ def new_retrieval_id() -> str:
 
 
 # One stored retrieval: its scope, its status, and its hits.
-# Used in: services/retrieval.py (writes), app/services/answers.py (reads, once Noah switches)
+# Used in: services/retrieval.py (writes), app/services/answers.py (reads)
 class Retrieval(Base):
     __tablename__ = "retrievals"
     __table_args__ = {"schema": APP_SCHEMA}
@@ -33,7 +34,8 @@ class Retrieval(Base):
     )
     # The Clerk user id, as research_queries and answers store it: the retrieval belongs to them.
     user_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    # The confirmed facts revision at search time; generation rejects stale snapshots.
+    # The research request's facts_revision at retrieval time (Shrey's research_queries);
+    # generation refuses the snapshot once the request's facts are confirmed again (409).
     facts_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     # "results_found" or "no_relevant_results"
     status: Mapped[str] = mapped_column(String(32), nullable=False)
