@@ -1,10 +1,12 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ getToken: vi.fn(async () => "token") }));
 
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
-    getToken: async () => "token",
+    getToken: mocks.getToken,
     isLoaded: true,
     isSignedIn: true,
   }),
@@ -38,18 +40,34 @@ const source = {
   },
 };
 
+const REFRESHED = "2026-10-02T12:00:00Z";
+// The time shown depends on the machine's time zone and locale, so the
+// expected text comes from the same call the component makes. Its spaces are
+// made plain, as toHaveTextContent does with the page text, since some Node
+// versions put a narrow no-break space before AM/PM.
+const shown = new Date(REFRESHED)
+  .toLocaleString(undefined, { timeZoneName: "short" })
+  .replace(/\s+/g, " ");
+
+afterEach(cleanup);
+
 describe("SourcePage corpus stamp", () => {
-  beforeEach(() => vi.mocked(apiRequest).mockReset());
+  // Braces on purpose: a function returned from beforeEach runs as a cleanup after each test.
+  beforeEach(() => {
+    vi.mocked(apiRequest).mockReset();
+  });
 
   it("shows the source name and the latest refresh date", async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       ...source,
-      corpus: { source_name: "uscode", last_refreshed: "2026-10-02T12:00:00Z" },
+      corpus: { source_name: "uscode", last_refreshed: REFRESHED },
     });
     const { container } = render(<SourcePage />);
     await screen.findByRole("heading", { name: "Sales or use tax" });
     expect(screen.getByText("uscode")).toBeInTheDocument();
-    expect(container).toHaveTextContent("Corpus last refreshed Oct 2, 2026");
+    expect(container).toHaveTextContent(`Corpus last refreshed on ${shown}`);
+    const time = container.querySelector("time");
+    expect(time).toHaveAttribute("datetime", REFRESHED);
   });
 
   it("shows fallback text when no run is recorded", async () => {
@@ -60,7 +78,7 @@ describe("SourcePage corpus stamp", () => {
     render(<SourcePage />);
     await screen.findByRole("heading", { name: "Sales or use tax" });
     expect(
-      screen.getByText(/Corpus refresh date not recorded/),
+      screen.getByText(/Refresh date unavailable/),
     ).toBeInTheDocument();
   });
 });

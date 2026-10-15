@@ -179,6 +179,8 @@ describe("intake form", () => {
   });
   it("loads mock facts from the saved intake and allows edits and deletion", async () => {
     const button = await openResearch();
+    // The layout's site header has the Jurix link, so the page must not add its own.
+    expect(screen.queryByRole("link", { name: "Jurix" })).toBeNull();
     fillScope();
     fireEvent.change(screen.getByLabelText("Describe your situation"), {
       target: { value: "My landlord kept my deposit after I moved out." },
@@ -194,6 +196,8 @@ describe("intake form", () => {
     fireEvent.change(screen.getByLabelText("Fact 1"), { target: { value: "Moved out on October 1." } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
     await screen.findByText("Reviewed facts saved.");
+    expect(screen.getByRole("button", { name: "Get cited answer" }).hasAttribute("disabled")).toBe(true);
+    screen.getByText("Cited answers come once search is connected.");
     expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-test/facts", "test-token", {
       method: "PUT", body: JSON.stringify({ facts: [{ fact_id: "move-out", text: "Moved out on October 1." }] }),
     });

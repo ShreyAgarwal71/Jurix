@@ -135,14 +135,6 @@ export default function SourcePage() {
                 ? `${dateLabel} ${source.date}`
                 : "No effective date stated by the source"}
             </p>
-            <a
-              href={source.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm underline"
-            >
-              Open original source
-            </a>
             <CorpusStamp corpus={source.corpus} />
           </header>
 

@@ -2,9 +2,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.case_law_chunk import CaseLawChunk
-from app.models.statute_chunk import StatuteChunk
 from app.models.corpus_run import CorpusRun
-
+from app.models.statute_chunk import StatuteChunk
 
 
 def _chunks_of_source(db: Session, model, source_id: int):
@@ -37,6 +36,8 @@ def get_source(db: Session, source_id: int) -> dict | None:
         "source_url": first.source_url,
         "full_text": "\n\n".join(c.text for c in chunks),
         "chunk_count": len(chunks),
+        # Statutes and cases both carry their corpus line (T-12); the response model requires it
+        "corpus": corpus_info(db, first.corpus_run_id),
     }
     if statute_chunks:
         result |= {
@@ -58,9 +59,9 @@ def get_source(db: Session, source_id: int) -> dict | None:
                 "court_name": first.court_name,
                 "docket_number": first.docket_number,
             },
-            "corpus": corpus_info(db, first.corpus_run_id),
         }
     return result
+
 
 def corpus_info(db: Session, corpus_run_id: int) -> dict:
     """Source name and last-refreshed time for the corpus a chunk was ingested from.

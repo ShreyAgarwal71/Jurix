@@ -171,9 +171,6 @@ export default function ResearchPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">
-        Jurix
-      </Link>
       <h1 className="text-3xl font-bold">Start your research</h1>
       <DisclaimerBanner />
       {error && (
@@ -272,12 +269,16 @@ export default function ResearchPage() {
             · {saved.issue_category}
           </p>
           <p>{saved.description}</p>
-          {!needsDetail && <h3 className="text-lg font-semibold">Review extracted facts</h3>}
-          {!needsDetail && <p>
-            These statements were extracted from your description and may
-            contain mistakes. Edit or delete rows, then confirm to save your
-            reviewed facts. No search has run.
-          </p>}
+          {!needsDetail && (
+            <>
+              <h3 className="text-lg font-semibold">Review extracted facts</h3>
+              <p>
+                These statements were extracted from your description and may
+                contain mistakes. Edit or delete rows, then confirm to save your
+                reviewed facts. No search has run.
+              </p>
+            </>
+          )}
           {extracting && <p role="status">Extracting facts…</p>}
           {!factsLoaded && !extracting && !needsDetail && (
             <button
@@ -350,14 +351,21 @@ export default function ResearchPage() {
           {confirmed && !answer && (
             <div className="space-y-3">
               <p role="status">Reviewed facts saved.</p>
+              {/* Disabled until search is connected: no backend route serves
+                  POST /intake/{query_id}/answer yet, so a click could only
+                  fail. When that route exists, `disabled` and the note go. */}
               <button
                 type="button"
-                disabled={answering}
+                disabled
+                aria-describedby="answer-note"
                 className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
                 onClick={loadAnswer}
               >
                 {answering ? "Searching sources…" : "Get cited answer"}
               </button>
+              <p id="answer-note" className="text-sm">
+                Cited answers come once search is connected.
+              </p>
             </div>
           )}
           {answer && (
