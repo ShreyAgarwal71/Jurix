@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException
 
+from app.core.advice_middleware import AdviceLanguageMiddleware
 from app.core.errors import UnhandledErrorMiddleware, http_error_handler, validation_error_handler
 from app.routers import (
     auth,
@@ -16,7 +17,6 @@ from app.routers import (
     statute_status,
     terms,
 )
-from app.core.advice_middleware import AdviceLanguageMiddleware
 
 app = FastAPI(title="Jurix API")
 app.add_exception_handler(RequestValidationError, validation_error_handler)

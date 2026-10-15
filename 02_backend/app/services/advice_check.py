@@ -15,19 +15,42 @@ _START = r"(?:^|[.!?:;]\s+|\b(?:then|first|next|now|also|please|finally)\b,?\s+)
 _FILING = r"(?:file|bring|submit|serve|send) (?:a|an|your|the) (?:claim|lawsuit|suit|complaint|motion|petition|demand letter|notice of claim)"
 
 RULES: list[tuple[str, re.Pattern[str]]] = [
-    ("second_person_directive", re.compile(
-        r"\byou(?: (?:should|must|need to|ought to|have to|had better|would be wise to)"
-        r"|'d (?:be wise to|better))\b", re.I)),
-    ("recommendation", re.compile(
-        r"\b(?:i|we)(?: (?:strongly |would )?|'d )(?:recommend|advise|suggest|urge)\b"
-        r"|\bmy (?:advice|recommendation|suggestion) is\b", re.I)),
-    ("best_course", re.compile(
-        r"\bthe (?:best|safest|wisest|smartest) (?:course of action|option|move|step|approach) (?:is|would be)\b"
-        r"|\bit(?: is|'s| would be) (?:best|advisable|wise|recommended)\b", re.I)),
-    ("legal_action_imperative", re.compile(
-        _START + rf"(?:{_FILING}|sue (?:your|the|him|her|them))\b", re.I)),
-    ("prohibition_imperative", re.compile(
-        _START + r"(?:do not|don't|never|stop) (?:sign|pay|ignore|admit|withhold|move out|talk|speak)\b", re.I)),
+    (
+        "second_person_directive",
+        re.compile(
+            r"\byou(?: (?:should|must|need to|ought to|have to|had better|would be wise to)"
+            r"|'d (?:be wise to|better))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "recommendation",
+        re.compile(
+            r"\b(?:i|we)(?: (?:strongly |would )?|'d )(?:recommend|advise|suggest|urge)\b"
+            r"|\bmy (?:advice|recommendation|suggestion) is\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "best_course",
+        re.compile(
+            r"\bthe (?:best|safest|wisest|smartest) (?:course of action|option|move|step|approach) (?:is|would be)\b"
+            r"|\bit(?: is|'s| would be) (?:best|advisable|wise|recommended)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "legal_action_imperative",
+        re.compile(_START + rf"(?:{_FILING}|sue (?:your|the|him|her|them))\b", re.IGNORECASE),
+    ),
+    (
+        "prohibition_imperative",
+        re.compile(
+            _START
+            + r"(?:do not|don't|never|stop) (?:sign|pay|ignore|admit|withhold|move out|talk|speak)\b",
+            re.IGNORECASE,
+        ),
+    ),
 ]
 
 

@@ -16,10 +16,12 @@ COVERED = [
     ("POST", re.compile(r"^/advice-check/preview$"), ("answer",)),
 ]
 
-FLAGGED_ERROR = {"error": {
-    "code": "advice_language_detected",
-    "message": "This answer was flagged for advice-style wording and held back.",
-}}
+FLAGGED_ERROR = {
+    "error": {
+        "code": "advice_language_detected",
+        "message": "This answer was flagged for advice-style wording and held back.",
+    }
+}
 
 
 class AdviceLanguageMiddleware(BaseHTTPMiddleware):
@@ -43,8 +45,11 @@ class AdviceLanguageMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         fields = self._fields_for(request)
         response = await call_next(request)
-        if (fields is None or response.status_code != 200
-                or "application/json" not in response.headers.get("content-type", "")):
+        if (
+            fields is None
+            or response.status_code != 200
+            or "application/json" not in response.headers.get("content-type", "")
+        ):
             return response
 
         body = b"".join([chunk async for chunk in response.body_iterator])
@@ -62,5 +67,9 @@ class AdviceLanguageMiddleware(BaseHTTPMiddleware):
             return Response(content=body, status_code=200, headers=headers)
 
         # Rule names only: the phrases come from text that may echo the user's situation.
-        logger.warning("advice language held back on %s: %s", request.url.path, sorted({f.rule for f in flags}))
-        return JSONResponse(status_code=502, content=FLAGGED_ERROR, headers={"X-Advice-Check": "flagged"})
+        logger.warning(
+            "advice language held back on %s: %s", request.url.path, sorted({f.rule for f in flags})
+        )
+        return JSONResponse(
+            status_code=502, content=FLAGGED_ERROR, headers={"X-Advice-Check": "flagged"}
+        )
