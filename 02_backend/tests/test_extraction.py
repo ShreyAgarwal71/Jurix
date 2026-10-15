@@ -139,3 +139,32 @@ def test_corrected_retry_can_request_more_detail():
     assert result.facts == []
     assert result.clarifying_questions == ["When did this happen?"]
     assert len(client.prompts) == 2
+
+
+def test_dog_bite_retry_explains_that_facts_must_not_include_questions():
+    description = "Got bit by an unleashed dog on my morning run. I suffered major injuries and want compensation."
+    facts = [
+        "The user reports being bitten by an unleashed dog during a morning run.",
+        "The user reports major injuries.",
+    ]
+    client = FakeClient(
+        json.dumps({"facts": facts, "clarifying_questions": ["When did this happen?"]}),
+        json.dumps({"facts": facts, "clarifying_questions": []}),
+    )
+    result = extract_facts(client, description)
+    assert result.facts == facts
+    assert result.clarifying_questions == []
+    assert len(client.prompts) == 2
+    assert "even when additional details are unknown" in client.prompts[0]
+    assert "Never populate both lists or leave both empty" in client.prompts[1]
+
+
+def test_facts_and_questions_on_both_attempts_are_still_rejected():
+    reply = json.dumps(
+        {"facts": ["The user reports a dog bite."], "clarifying_questions": ["When?"]}
+    )
+    client = FakeClient(reply, reply)
+    with pytest.raises(HTTPException) as error:
+        extract_facts(client, "An unleashed dog bit me on my morning run.")
+    assert error.value.status_code == 502
+    assert len(client.prompts) == 2
