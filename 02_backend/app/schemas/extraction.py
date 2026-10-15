@@ -7,6 +7,9 @@ FactText = Annotated[
 ]
 Identifier = Annotated[str, StringConstraints(min_length=1, strict=True)]
 
+# The server's own question for a model reply with neither facts nor questions.
+DEFAULT_CLARIFYING_QUESTION = "What happened, when, and who was involved?"
+
 
 class ExtractedFact(BaseModel):
     """One reported fact that the user can review and edit."""
@@ -62,6 +65,11 @@ class ModelFacts(BaseModel):
 
     @model_validator(mode="after")
     def facts_or_questions(self) -> Self:
-        if bool(self.facts) == bool(self.clarifying_questions):
-            raise ValueError("Return facts or clarifying questions, never both or neither.")
+        # A reply with both or neither is settled here, not rejected: a retry at temperature 0
+        # would likely get the same reply and end in a 502. Facts win over questions, and a
+        # reply with neither gets the server's own question.
+        if self.facts:
+            self.clarifying_questions = []
+        elif not self.clarifying_questions:
+            self.clarifying_questions = [DEFAULT_CLARIFYING_QUESTION]
         return self

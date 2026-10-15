@@ -4,7 +4,10 @@ import pytest
 from fastapi import HTTPException
 
 from app.ai.client import ModelTimeoutError, ModelUnavailableError
-from app.services.extraction import extract_facts
+from app.models.research_query import ResearchQuery
+from app.schemas.extraction import DEFAULT_CLARIFYING_QUESTION
+from app.services import extraction
+from app.services.extraction import extract_facts, extract_intake_facts
 
 
 class FakeClient:
@@ -18,6 +21,31 @@ class FakeClient:
         if isinstance(reply, Exception):
             raise reply
         return reply
+
+
+class FakeSession:
+    """Stands in for the database: finds the one saved request and accepts the commit."""
+
+    def __init__(self, query):
+        self.query = query
+
+    def scalar(self, statement):
+        return self.query
+
+    def commit(self):
+        pass
+
+
+def extract_intake(monkeypatch, client):
+    """Runs the service behind POST /intake/{query_id}/extract on one saved request."""
+    monkeypatch.setattr(extraction, "extraction_client", lambda: client)
+    query = ResearchQuery(
+        id="query-1",
+        user_id="owner",
+        description="A situation description.",
+        facts_status="not_extracted",
+    )
+    return extract_intake_facts(FakeSession(query), "owner", "query-1")
 
 
 @pytest.mark.parametrize(
@@ -67,8 +95,6 @@ def test_representative_descriptions_and_valid_responses(description, expected):
         '{"clarifying_questions":[],"facts":["A fact"],"extra":true}',
         json.dumps({"facts": ["x" * 501], "clarifying_questions": []}),
         json.dumps({"facts": ["A fact"] * 21, "clarifying_questions": []}),
-        '{"facts":[],"clarifying_questions":[]}',
-        '{"facts":["A fact"],"clarifying_questions":["What happened?"]}',
         json.dumps({"facts": [], "clarifying_questions": ["What happened?"] * 4}),
         '{"facts":["A fact"]}',
     ],
@@ -141,14 +167,38 @@ def test_corrected_retry_can_request_more_detail():
     assert len(client.prompts) == 2
 
 
-def test_dog_bite_retry_explains_that_facts_must_not_include_questions():
+def test_reply_with_facts_and_questions_keeps_only_the_facts(monkeypatch):
+    reply = '{"facts":["The user moved out."],"clarifying_questions":["When did you move out?"]}'
+    # Twice, because a retry at temperature 0 would likely get the same reply.
+    client = FakeClient(reply, reply)
+    response = extract_intake(monkeypatch, client)
+    assert response.status == "ready_for_review"
+    assert [fact.text for fact in response.facts] == ["The user moved out."]
+    assert response.clarifying_questions == []
+    assert len(client.prompts) == 1
+
+
+def test_reply_with_neither_asks_the_server_question(monkeypatch):
+    reply = '{"facts":[],"clarifying_questions":[]}'
+    client = FakeClient(reply, reply)
+    response = extract_intake(monkeypatch, client)
+    assert response.status == "needs_detail"
+    assert response.facts == []
+    assert response.clarifying_questions == [DEFAULT_CLARIFYING_QUESTION]
+    assert len(client.prompts) == 1
+
+
+def test_retry_note_states_the_reply_shape():
+    """Shrey's prompt wording of 10/15 (PR #26). His tests expected a reply with both facts
+    and questions to be refused and retried; this branch settles such a reply on the facts
+    (the two tests above), so the retry here comes from an over-long fact instead."""
     description = "Got bit by an unleashed dog on my morning run. I suffered major injuries and want compensation."
     facts = [
         "The user reports being bitten by an unleashed dog during a morning run.",
         "The user reports major injuries.",
     ]
     client = FakeClient(
-        json.dumps({"facts": facts, "clarifying_questions": ["When did this happen?"]}),
+        json.dumps({"facts": ["x" * 501], "clarifying_questions": []}),
         json.dumps({"facts": facts, "clarifying_questions": []}),
     )
     result = extract_facts(client, description)
@@ -157,14 +207,3 @@ def test_dog_bite_retry_explains_that_facts_must_not_include_questions():
     assert len(client.prompts) == 2
     assert "even when additional details are unknown" in client.prompts[0]
     assert "Never populate both lists or leave both empty" in client.prompts[1]
-
-
-def test_facts_and_questions_on_both_attempts_are_still_rejected():
-    reply = json.dumps(
-        {"facts": ["The user reports a dog bite."], "clarifying_questions": ["When?"]}
-    )
-    client = FakeClient(reply, reply)
-    with pytest.raises(HTTPException) as error:
-        extract_facts(client, "An unleashed dog bit me on my morning run.")
-    assert error.value.status_code == 502
-    assert len(client.prompts) == 2
