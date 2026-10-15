@@ -4,7 +4,7 @@ from fastapi import APIRouter
 
 from app.core.auth import ResearchUser
 from app.core.db import DbSession
-from app.schemas.extraction import ConfirmFactsRequest, ExtractionResponse
+from app.schemas.extraction import ConfirmationResponse, ConfirmFactsRequest, ExtractionResponse
 from app.schemas.intake import IntakeRequest, IntakeResponse, IssueCategory, Jurisdiction
 from app.services.extraction import confirm_facts, extract_intake_facts
 from app.services.intake import create_intake
@@ -12,10 +12,10 @@ from app.services.intake import create_intake
 router = APIRouter(tags=["intake"])
 
 
-@router.put("/intake/{query_id}/facts", response_model=ExtractionResponse)
+@router.put("/intake/{query_id}/facts", response_model=ConfirmationResponse)
 def put_facts(
     query_id: str, request: ConfirmFactsRequest, user_id: ResearchUser, db: DbSession
-) -> ExtractionResponse:
+) -> ConfirmationResponse:
     return confirm_facts(db, user_id, query_id, request)
 
 

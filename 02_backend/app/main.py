@@ -10,6 +10,8 @@ from app.routers import (
     health,
     intake,
     research,
+    retrieval,
+    retrieval_benchmark,
     sources,
     statute_status,
     terms,
@@ -37,7 +39,9 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(intake.router)
 app.include_router(research.router)
+app.include_router(retrieval.router)
 app.include_router(statute_status.router)
 app.include_router(terms.router)
 app.include_router(sources.router)
 app.include_router(case_law_status.router)
+app.include_router(retrieval_benchmark.router)

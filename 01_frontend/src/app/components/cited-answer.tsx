@@ -1,4 +1,3 @@
-import "@testing-library/jest-dom/vitest";
 import Link from "next/link";
 import { SourceQuote } from "./source-quote";
 import type { Corpus } from "./corpus-stamp";

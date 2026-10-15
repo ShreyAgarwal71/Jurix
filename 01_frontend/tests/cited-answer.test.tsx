@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { CitedAnswer, type Citation } from "./cited-answer";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { CitedAnswer, type Citation } from "@/app/components/cited-answer";
 
 const citations: Citation[] = [
   {
@@ -19,6 +19,8 @@ const citations: Citation[] = [
     excerpt: "Excerpt two.",
   },
 ];
+
+afterEach(cleanup);
 
 describe("CitedAnswer", () => {
   it("links each marker to its source id", () => {

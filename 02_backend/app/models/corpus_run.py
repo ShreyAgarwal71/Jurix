@@ -17,5 +17,7 @@ class CorpusRun(Base):
     source_name: Mapped[str] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(16))  # "running" | "succeeded" | "failed"
     records_added: Mapped[int] = mapped_column(Integer, default=0)
+    # documents the run skipped as malformed, without text, etc. (migration 0012; 0 by default)
+    records_skipped: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -1,10 +1,12 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ getToken: vi.fn(async () => "token") }));
 
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
-    getToken: async () => "token",
+    getToken: mocks.getToken,
     isLoaded: true,
     isSignedIn: true,
   }),
@@ -16,7 +18,7 @@ vi.mock("@/lib/api", async () => {
 });
 
 import { ApiError, apiRequest } from "@/lib/api";
-import SourcePage from "./page";
+import SourcePage from "@/app/sources/[id]/page";
 
 const base = {
   id: 42,
@@ -41,8 +43,13 @@ const statute = {
   },
 };
 
+afterEach(cleanup);
+
 describe("SourcePage", () => {
-  beforeEach(() => vi.mocked(apiRequest).mockReset());
+  // Braces on purpose: a function returned from beforeEach runs as a cleanup after each test.
+  beforeEach(() => {
+    vi.mocked(apiRequest).mockReset();
+  });
 
   it("requests the source by id and shows text and statute metadata", async () => {
     vi.mocked(apiRequest).mockResolvedValue(statute);
@@ -56,7 +63,9 @@ describe("SourcePage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Effective 2024-07-01/)).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Open original source" }),
+      screen.getByRole("link", {
+        name: "Open the full statute section at its original source",
+      }),
     ).toHaveAttribute("href", base.source_url);
   });
 

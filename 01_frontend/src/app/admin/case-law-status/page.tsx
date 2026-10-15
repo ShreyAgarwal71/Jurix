@@ -8,6 +8,9 @@ import { DisclaimerBanner } from "../../components/disclaimer-banner";
 
 // The admin page for the case-law corpus (US-01-D, T-20). It has the same structure as
 // admin/statute-status/page.tsx, so the two admin pages behave the same way.
+// Below the report it has the page's demo tools, one per acceptance criterion a report alone
+// can't show: the recent runs (criteria 3 and 6), the test query (criterion 5) and the
+// ingestion check (criterion 2).
 
 // The types below mirror the response of GET /admin/case-law-status, whose schema is
 // 02_backend/app/schemas/case_law_status.py. A time is a UTC string such as
@@ -38,6 +41,19 @@ type SampleCase = {
   citation: string; // "113 N.E.3d 611", or the docket-number fallback for newer opinions
   court_name: string;
   decision_date: string; // "2025-05-30"
+  source_url: string; // the opinion on courtlistener.com
+};
+
+// One ingestion run of the case-law corpus, from law.corpus_runs.
+type RecentRun = {
+  run_id: number;
+  corpus_type: string; // "case_law"
+  source_name: string;
+  status: string; // "running", "succeeded" or "failed"
+  started_at: string | null;
+  finished_at: string | null; // null while running
+  records_added: number; // opinions saved, re-saved ones included
+  records_skipped: number; // documents skipped as malformed, without text...
 };
 
 // The whole response: the totals, one entry per jurisdiction, and the newest opinions.
@@ -47,6 +63,7 @@ type CaseLawStatus = {
   last_run_at: string | null; // the newest of the courts' last runs
   jurisdictions: JurisdictionStatus[];
   samples: SampleCase[];
+  recent_runs: RecentRun[]; // newest first
   disclaimer: string; // always "Research, not legal advice."
   case_treatment_notice: string; // required wherever cases are shown (API contract)
 };
@@ -148,7 +165,14 @@ export default function CaseLawStatusPage() {
           {role === "admin" && !status && !error && (
             <p role="status">Loading the case-law status…</p>
           )}
-          {status && <StatusReport status={status} />}
+          {status && (
+            <>
+              <StatusReport status={status} />
+              <RecentRuns runs={status.recent_runs ?? []} />
+              <TestQuery getToken={getToken} />
+              <IngestionCheck getToken={getToken} />
+            </>
+          )}
         </>
       )}
     </main>
@@ -205,12 +229,315 @@ function StatusReport({ status }: { status: CaseLawStatus }) {
             {status.samples.map((sample) => (
               <li key={sample.source_id}>
                 <span className="font-semibold">{sample.title}</span>, {sample.citation} (
-                {sample.court_name}, <DecisionDate date={sample.decision_date} />)
+                {sample.court_name}, <DecisionDate date={sample.decision_date} />,{" "}
+                {sample.jurisdiction})
+                {sample.source_url && (
+                  <>
+                    {" "}
+                    <a className="underline" href={sample.source_url} target="_blank" rel="noreferrer">
+                      CourtListener ↗
+                    </a>
+                  </>
+                )}
               </li>
             ))}
           </ol>
         )}
       </section>
     </>
+  );
+}
+
+// Clerk's getToken, handed to the tools so each can call the API on its own.
+type GetToken = () => Promise<string | null>;
+
+// The latest case-law runs (acceptance criteria 3 and 6): when each ran, what it saved and what
+// it skipped. A re-run of opinions already stored shows here as a new row while the opinion
+// count above stays the same.
+function RecentRuns({ runs }: { runs: RecentRun[] }) {
+  return (
+    <section aria-labelledby="runs" className="space-y-2">
+      <h2 id="runs" className="text-xl font-bold">Recent ingestion runs</h2>
+      {runs.length === 0 ? (
+        <p>No runs recorded yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b">
+                <th className="py-1 pr-3">Run</th>
+                <th className="py-1 pr-3">Finished</th>
+                <th className="py-1 pr-3">Type</th>
+                <th className="py-1 pr-3">Status</th>
+                <th className="py-1 pr-3 text-right">Saved</th>
+                <th className="py-1 text-right">Skipped</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((run) => (
+                <tr key={run.run_id} className="border-b last:border-0">
+                  <td className="py-1 pr-3">#{run.run_id}</td>
+                  <td className="py-1 pr-3"><RunTime at={run.finished_at} /></td>
+                  <td className="py-1 pr-3">{run.corpus_type}</td>
+                  <td className="py-1 pr-3">{run.status}</td>
+                  <td className="py-1 pr-3 text-right">{formatCount(run.records_added)}</td>
+                  <td className="py-1 text-right">{formatCount(run.records_skipped)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// One opinion the test query found (GET /admin/case-law-status/search).
+type SearchHit = {
+  source_id: string;
+  title: string;
+  citation: string;
+  court_name: string;
+  decision_date: string;
+  source_url: string;
+  words_matched: number;
+  excerpt: string;
+};
+
+// The test query (acceptance criterion 5): a keyword search run directly on the case-law table,
+// listing each opinion it finds with its citation.
+function TestQuery({ getToken }: { getToken: GetToken }) {
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState("");
+
+  async function search(e: React.FormEvent) {
+    e.preventDefault();
+    if (!query.trim() || searching) return;
+    setSearching(true);
+    setError("");
+    try {
+      const token = await getToken();
+      const result: { hits: SearchHit[] } = await apiRequest(
+        `/admin/case-law-status/search?q=${encodeURIComponent(query.trim())}`,
+        token,
+      );
+      setHits(result.hits);
+    } catch (e) {
+      setHits(null);
+      setError(e instanceof Error ? e.message : "Unable to search the case law.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="test-query" className="space-y-2">
+      <h2 id="test-query" className="text-xl font-bold">Test a query (case law only)</h2>
+      <form onSubmit={search} className="flex gap-2">
+        <label htmlFor="case-law-query" className="sr-only">Words to search for</label>
+        <input
+          id="case-law-query"
+          className="flex-1 rounded border px-2 py-1"
+          value={query}
+          maxLength={500}
+          placeholder="e.g. debt collection apartment rent"
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button type="submit" className="rounded border px-3 py-1 font-semibold" disabled={searching || !query.trim()}>
+          {searching ? "Searching…" : "Search"}
+        </button>
+      </form>
+      {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+      {hits && hits.length === 0 && <p>No stored opinion contains those words.</p>}
+      {hits && hits.length > 0 && (
+        <ol className="list-decimal space-y-2 pl-6">
+          {hits.map((hit) => (
+            <li key={hit.source_id}>
+              <span className="font-semibold">{hit.title}</span>
+              <br />
+              <span className="text-sm">
+                {hit.citation} · {hit.court_name} · <DecisionDate date={hit.decision_date} /> ·{" "}
+                {hit.words_matched} {hit.words_matched === 1 ? "word" : "words"} matched ·{" "}
+                <a className="underline" href={hit.source_url} target="_blank" rel="noreferrer">
+                  CourtListener ↗
+                </a>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+// A stored sample opinion of the ingestion check.
+type CheckSample = { id: string; label: string };
+
+// One chunk a real run would save.
+type ChunkPreview = {
+  chunk_index: number;
+  tokens: number;
+  jurisdiction: string;
+  court_name: string;
+  decision_date: string;
+  citation: string;
+  source_url: string;
+  preview: string;
+};
+
+// What a real run would do with one sample (GET /admin/case-law-status/check).
+type CheckResult = {
+  sample_id: string;
+  label: string;
+  status: "skipped" | "would_save";
+  reason: string | null;
+  detail: string | null;
+  case_name: string | null;
+  chunks: ChunkPreview[];
+};
+
+// Every sample checked in order (GET /admin/case-law-status/check-all).
+type CheckAll = {
+  results: CheckResult[];
+  checked: number;
+  skipped: number;
+  would_save: number;
+};
+
+// The ingestion check (acceptance criterion 2): runs stored sample opinions through the real
+// parser and chunker without saving anything, so a skip can be seen happening.
+function IngestionCheck({ getToken }: { getToken: GetToken }) {
+  const [samples, setSamples] = useState<CheckSample[]>([]);
+  const [sampleId, setSampleId] = useState("");
+  const [result, setResult] = useState<CheckResult | null>(null);
+  const [all, setAll] = useState<CheckAll | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const loaded: { samples: CheckSample[] } = await apiRequest(
+          "/admin/case-law-status/check-samples",
+          await getToken(),
+        );
+        if (!active) return;
+        setSamples(loaded.samples);
+        setSampleId(loaded.samples[0]?.id ?? "");
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "Unable to load the samples.");
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [getToken]);
+
+  async function run<T>(path: string, show: (body: T) => void) {
+    if (checking) return;
+    setChecking(true);
+    setError("");
+    try {
+      show((await apiRequest(path, await getToken())) as T);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to run the check.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  function checkOne() {
+    if (!sampleId) return;
+    run<CheckResult>(`/admin/case-law-status/check?sample_id=${encodeURIComponent(sampleId)}`, (body) => {
+      setAll(null);
+      setResult(body);
+    });
+  }
+
+  function checkAll() {
+    run<CheckAll>("/admin/case-law-status/check-all", (body) => {
+      setResult(null);
+      setAll(body);
+    });
+  }
+
+  return (
+    <section aria-labelledby="ingestion-check" className="space-y-3">
+      <h2 id="ingestion-check" className="text-xl font-bold">Ingestion check (nothing is saved)</h2>
+      <p className="text-sm">
+        Runs a stored sample opinion through the same parsing and chunking a real ingestion run
+        uses, and shows what the run would do with it.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="check-sample" className="font-semibold">Sample opinion</label>
+        <select
+          id="check-sample"
+          className="rounded border px-2 py-1"
+          value={sampleId}
+          onChange={(e) => setSampleId(e.target.value)}
+        >
+          {samples.map((sample) => (
+            <option key={sample.id} value={sample.id}>{sample.label}</option>
+          ))}
+        </select>
+        <button type="button" className="rounded border px-3 py-1 font-semibold" onClick={checkOne} disabled={checking || !sampleId}>
+          Check
+        </button>
+        <button type="button" className="rounded border px-3 py-1 font-semibold" onClick={checkAll} disabled={checking || samples.length === 0}>
+          Check all samples
+        </button>
+      </div>
+      {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+      {result && <CheckOutcome result={result} />}
+      {all && (
+        <div className="space-y-3">
+          <p className="font-semibold">
+            {all.checked} checked · {all.skipped} skipped · {all.would_save} would be saved
+          </p>
+          {all.results.map((each) => (
+            <CheckOutcome key={each.sample_id} result={each} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// One sample's outcome: the skip and its reason, or the chunks with their metadata.
+function CheckOutcome({ result }: { result: CheckResult }) {
+  if (result.status === "skipped") {
+    return (
+      <div className="rounded border border-red-300 p-3 dark:border-red-800">
+        <p className="text-sm">{result.label}</p>
+        <p className="font-semibold">
+          ✗ Skipped: {result.reason} ({result.detail})
+        </p>
+        <p className="text-sm">Logged and skipped; the rest of the run continues.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded border border-green-300 p-3 dark:border-green-800">
+      <p className="text-sm">{result.label}</p>
+      <p className="font-semibold">
+        ✓ Would save {result.chunks.length} {result.chunks.length === 1 ? "chunk" : "chunks"} of{" "}
+        {result.case_name}
+      </p>
+      <ol className="mt-1 space-y-1 text-sm">
+        {result.chunks.map((chunk) => (
+          <li key={chunk.chunk_index}>
+            #{chunk.chunk_index} · {chunk.tokens} tokens · {chunk.court_name} ·{" "}
+            <DecisionDate date={chunk.decision_date} /> · {chunk.jurisdiction} · {chunk.citation} ·{" "}
+            <a className="underline" href={chunk.source_url} target="_blank" rel="noreferrer">
+              CourtListener ↗
+            </a>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

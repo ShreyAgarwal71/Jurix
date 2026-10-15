@@ -55,6 +55,11 @@ describe("source page", () => {
     expect(quote.textContent).toBe("Test full text.");
     // compareDocumentPosition sets the FOLLOWING bit when the link comes after the quote.
     expect(quote.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Just this one link opens the source; a merge once put a second one back in the header.
+    const sourceLinks = screen.getAllByRole("link").filter(
+      (a) => a.getAttribute("href") === "https://example.test/section",
+    );
+    expect(sourceLinks).toHaveLength(1);
   });
 
   it("says the source was not found when the API answers 404", async () => {

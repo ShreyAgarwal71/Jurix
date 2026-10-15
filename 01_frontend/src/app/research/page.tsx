@@ -6,18 +6,28 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
-import { CitedAnswer, type Citation } from "../components/cited-answer";
 
-type Answer = { answer: string; citations: Citation[]; disclaimer: string };
 type Intake = {
   query_id: string;
   jurisdiction: string;
   issue_category: string;
   description: string;
 };
-type Fact = { id: string; text: string };
+type Fact = { fact_id: string; text: string };
 
-type Extraction = { query_id: string; facts: Fact[]; disclaimer: string };
+type Extraction = {
+  query_id: string;
+  status: "ready_for_review" | "needs_detail";
+  facts: Fact[];
+  clarifying_questions: string[];
+  disclaimer: string;
+};
+type Confirmation = {
+  query_id: string;
+  facts: Fact[];
+  facts_status: "confirmed";
+  facts_revision: number;
+};
 
 export default function ResearchPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
@@ -30,6 +40,7 @@ export default function ResearchPage() {
   const [facts, setFacts] = useState<Fact[]>([]);
   const [extracting, setExtracting] = useState(false);
   const [factsLoaded, setFactsLoaded] = useState(false);
+  const [questions, setQuestions] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -99,6 +110,8 @@ export default function ResearchPage() {
         { method: "POST" },
       );
       setFacts(result.facts);
+      setQuestions(result.clarifying_questions);
+      setNeedsDetail(result.status === "needs_detail");
       setFactsLoaded(true);
     } catch (e) {
       // 422: the description was too vague for facts (description_needs_detail). The message
@@ -123,7 +136,7 @@ export default function ResearchPage() {
     setConfirming(true);
     setError("");
     try {
-      const result: Extraction = await apiRequest(
+      const result: Confirmation = await apiRequest(
         `/intake/${encodeURIComponent(saved.query_id)}/facts`,
         await getToken(),
         {
@@ -172,9 +185,6 @@ export default function ResearchPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
-      <Link href="/" className="font-bold">
-        Jurix
-      </Link>
       <h1 className="text-3xl font-bold">Start your research</h1>
       {!answer && <DisclaimerBanner />}
       {error && (
@@ -273,14 +283,18 @@ export default function ResearchPage() {
             · {saved.issue_category}
           </p>
           <p>{saved.description}</p>
-          <h3 className="text-lg font-semibold">Review extracted facts</h3>
-          <p>
-            These statements were extracted from your description and may
-            contain mistakes. Edit or delete rows, then confirm to save your
-            reviewed facts. No search has run.
-          </p>
+          {!needsDetail && (
+            <>
+              <h3 className="text-lg font-semibold">Review extracted facts</h3>
+              <p>
+                These statements were extracted from your description and may
+                contain mistakes. Edit or delete rows, then confirm to save your
+                reviewed facts. No search has run.
+              </p>
+            </>
+          )}
           {extracting && <p role="status">Extracting facts…</p>}
-          {!factsLoaded && !extracting && (
+          {!factsLoaded && !extracting && !needsDetail && (
             <button
               type="button"
               className="underline"
@@ -289,23 +303,33 @@ export default function ResearchPage() {
               Retry extraction
             </button>
           )}
+          {questions.length > 0 && (
+            <div role="status">
+              <p>Please add more detail in a new request:</p>
+              <ul className="list-disc pl-5">
+                {questions.map((question) => (
+                  <li key={question}>{question}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {facts.map((fact, index) => (
-            <div key={fact.id} className="space-y-2">
+            <div key={fact.fact_id} className="space-y-2">
               <label
-                htmlFor={`fact-${fact.id}`}
+                htmlFor={`fact-${fact.fact_id}`}
                 className="block font-semibold"
               >
                 Fact {index + 1}
               </label>
               <textarea
-                id={`fact-${fact.id}`}
+                id={`fact-${fact.fact_id}`}
                 value={fact.text}
                 disabled={confirming || confirmed}
                 onChange={(e) => {
                   const text = e.target.value;
                   setFacts((current) =>
                     current.map((item) =>
-                      item.id === fact.id ? { ...item, text } : item,
+                      item.fact_id === fact.fact_id ? { ...item, text } : item,
                     ),
                   );
                 }}
@@ -319,7 +343,7 @@ export default function ResearchPage() {
                 className="underline disabled:opacity-50"
                 onClick={() => {
                   setFacts((current) =>
-                    current.filter((item) => item.id !== fact.id),
+                    current.filter((item) => item.fact_id !== fact.fact_id),
                   );
                 }}
               >
@@ -327,13 +351,13 @@ export default function ResearchPage() {
               </button>
             </div>
           ))}
-          {factsLoaded && facts.length === 0 && (
+          {factsLoaded && questions.length === 0 && facts.length === 0 && (
             <p>
               No facts remain. Start another request and add details about your
               situation.
             </p>
           )}
-          {factsLoaded && !confirmed && (
+          {factsLoaded && questions.length === 0 && !confirmed && (
             <button
               type="button"
               disabled={
@@ -347,17 +371,15 @@ export default function ResearchPage() {
               {confirming ? "Saving facts…" : "Confirm reviewed facts"}
             </button>
           )}
-          {confirmed && !answer && (
+          {confirmed && (
             <div className="space-y-3">
               <p role="status">Reviewed facts saved.</p>
-              <button
-                type="button"
-                disabled={answering}
-                className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
-                onClick={loadAnswer}
+              <Link
+                href={`/research/results?query_id=${encodeURIComponent(saved.query_id)}`}
+                className="inline-block rounded-lg bg-blue-700 px-5 py-3 text-white"
               >
-                {answering ? "Searching sources…" : "Get cited answer"}
-              </button>
+                Search relevant law
+              </Link>
             </div>
           )}
           {flagged && (
@@ -391,7 +413,8 @@ export default function ResearchPage() {
             className="underline disabled:opacity-50"
             onClick={() => {
               setSaved(null);
-              setDescription("");
+              setQuestions([]);
+              setNeedsDetail(false);
               setFacts([]);
               setFactsLoaded(false);
               setConfirmed(false);
