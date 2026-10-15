@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None):
         dry_run(chunked, skipped)
         return
     with SessionLocal() as session:
-        run = run_ingestion(session, chunked)
+        run = run_ingestion(session, chunked, skipped)
         print_summary(run, skipped)
 
 
@@ -150,11 +150,15 @@ def dry_run(chunked: Iterable[tuple[Opinion, list[CaseLawChunk]]], skipped: Coun
 # Embeds and saves every opinion's chunks, logging the run in law.corpus_runs.
 # Each opinion is committed as soon as it's saved, so if the run fails partway through,
 # everything saved before that is kept and the run is marked "failed".
-# Input: session (database session), chunked (from chunk_opinions)
-# Output: the CorpusRun row. records_added is the number of opinions saved.
+# Input: session (database session), chunked (from chunk_opinions), skipped (the Counter that
+#        iter_opinions and chunk_opinions fill while `chunked` is read; None counts nothing)
+# Output: the CorpusRun row. records_added is the number of opinions saved, records_skipped
+#         the number skipped (shown on /admin/case-law-status, acceptance criterion 2).
 # Used in: main
 def run_ingestion(
-    session: Session, chunked: Iterable[tuple[Opinion, list[CaseLawChunk]]]
+    session: Session,
+    chunked: Iterable[tuple[Opinion, list[CaseLawChunk]]],
+    skipped: Counter | None = None,
 ) -> CorpusRun:
     run = CorpusRun(
         corpus_type=CORPUS_TYPE, source_name=SOURCE_NAME, status=RUNNING, records_added=0
@@ -170,10 +174,10 @@ def run_ingestion(
             save_opinion(session, opinion, chunks, run.id)
             saved += 1
             log.info("Saved %s (%d chunks), %d so far", opinion.citation, len(chunks), saved)
-        finish_run(session, run, SUCCEEDED, saved)
+        finish_run(session, run, SUCCEEDED, saved, skipped)
     except BaseException:
         session.rollback()
-        finish_run(session, run, FAILED, saved)
+        finish_run(session, run, FAILED, saved, skipped)
         raise
     return run
 
@@ -234,12 +238,16 @@ def chunk_row(chunk: CaseLawChunk, vector: list[float], run_id: int) -> dict:
 
 
 # Records how a run ended.
-# Input: session, run, status (SUCCEEDED or FAILED), saved (number of opinions saved)
+# Input: session, run, status (SUCCEEDED or FAILED), saved (number of opinions saved),
+#        skipped (skip reasons counted so far, or None)
 # Output: none
 # Used in: run_ingestion
-def finish_run(session: Session, run: CorpusRun, status: str, saved: int):
+def finish_run(
+    session: Session, run: CorpusRun, status: str, saved: int, skipped: Counter | None = None
+):
     run.status = status
     run.records_added = saved
+    run.records_skipped = sum(skipped.values()) if skipped else 0
     run.finished_at = datetime.now(UTC)
     session.commit()
 
