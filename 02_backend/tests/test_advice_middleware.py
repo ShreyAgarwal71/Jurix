@@ -7,7 +7,9 @@ CLEAN = "A landlord has 45 days to return the deposit [1]."
 DIRECTIVE = "You should file a claim [1]."
 
 
-def make_client(covered=COVERED, answer=CLEAN, excerpt="You should file a claim.", sentences=(CLEAN,)):
+def make_client(
+    covered=COVERED, answer=CLEAN, excerpt="You should file a claim.", sentences=(CLEAN,)
+):
     app = FastAPI()
     app.add_middleware(AdviceLanguageMiddleware, covered=covered)
 

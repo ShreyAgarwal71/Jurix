@@ -93,7 +93,9 @@ def test_nested_path_ignores_other_keys_of_a_sentence():
         "sentences": [
             {
                 "text": "The deposit is due in 45 days.",
-                "citations": [{"title": "You should file a claim", "citation": "Sue your landlord"}],
+                "citations": [
+                    {"title": "You should file a claim", "citation": "Sue your landlord"}
+                ],
             }
         ],
         "case_treatment_notice": "You should check whether a case is still good law.",

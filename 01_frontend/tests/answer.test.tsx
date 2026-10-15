@@ -23,7 +23,7 @@ vi.mock("next/navigation", () => ({
     return new URLSearchParams(mocks.search);
   },
 }));
-vi.mock("../src/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+vi.mock("../src/lib/api", async () => ({ ...(await vi.importActual("../src/lib/api")), apiRequest: mocks.apiRequest }));
 
 // What POST /research/generate answers for the demo retrieval when the model replies with the
 // backend tests' GOOD_DRAFT: the second sentence cites § 32-31-3-12 again, so it reuses number 1.
