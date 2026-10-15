@@ -69,10 +69,27 @@ def check_text(text: str, field: str = "text") -> list[AdviceFlag]:
     return flags
 
 
+def _values(payload: dict, path: str) -> list:
+    """'answer' -> top-level value; 'sentences[].text' -> the text of each list item."""
+    nodes = [payload]
+    for part in path.split("."):
+        many = part.endswith("[]")
+        key = part[:-2] if many else part
+        nxt = []
+        for node in nodes:
+            value = node.get(key) if isinstance(node, dict) else None
+            if many and isinstance(value, list):
+                nxt.extend(value)
+            elif not many and value is not None:
+                nxt.append(value)
+        nodes = nxt
+    return nodes
+
+
 def check_payload(payload: dict, fields: tuple[str, ...]) -> list[AdviceFlag]:
     flags = []
     for field in fields:
-        value = payload.get(field)
-        if isinstance(value, str):
-            flags += check_text(value, field)
+        for value in _values(payload, field):
+            if isinstance(value, str):
+                flags += check_text(value, field)
     return flags

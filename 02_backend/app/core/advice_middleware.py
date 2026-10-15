@@ -14,14 +14,18 @@ logger = logging.getLogger(__name__)
 COVERED = [
     ("POST", re.compile(r"^/intake/[^/]+/answer$"), ("answer",)),
     ("POST", re.compile(r"^/advice-check/preview$"), ("answer",)),
+    ("POST", re.compile(r"^/research/generate$"), ("sentences[].text",)),
 ]
 
-FLAGGED_ERROR = {
-    "error": {
-        "code": "advice_language_detected",
-        "message": "This answer was flagged for advice-style wording and held back.",
+
+def _flagged_error(rules: list[str]) -> dict:
+    return {
+        "error": {
+            "code": "advice_language_detected",
+            "message": "This answer was flagged for advice-style wording and held back.",
+            "rules": rules,
+        }
     }
-}
 
 
 class AdviceLanguageMiddleware(BaseHTTPMiddleware):
@@ -29,7 +33,7 @@ class AdviceLanguageMiddleware(BaseHTTPMiddleware):
 
     Clean answer:   returned byte for byte; only an X-Advice-Check: clean header is added.
     Flagged answer: held back. The caller gets a 502 with error.code "advice_language_detected"
-                    in the {"error": {...}} shape the frontend's apiRequest reads.
+                    and error.rules in the {"error": {...}} shape the frontend's apiRequest reads.
     """
 
     def __init__(self, app, covered=COVERED):
@@ -66,10 +70,9 @@ class AdviceLanguageMiddleware(BaseHTTPMiddleware):
             headers["X-Advice-Check"] = "clean"
             return Response(content=body, status_code=200, headers=headers)
 
+        rules = sorted({f.rule for f in flags})
         # Rule names only: the phrases come from text that may echo the user's situation.
-        logger.warning(
-            "advice language held back on %s: %s", request.url.path, sorted({f.rule for f in flags})
-        )
+        logger.warning("advice language held back on %s: %s", request.url.path, rules)
         return JSONResponse(
-            status_code=502, content=FLAGGED_ERROR, headers={"X-Advice-Check": "flagged"}
+            status_code=502, content=_flagged_error(rules), headers={"X-Advice-Check": "flagged"}
         )

@@ -57,3 +57,60 @@ def test_check_payload_scans_only_the_named_fields():
     }
     assert check_payload(payload, ("answer",)) == []
     assert check_payload(payload, ("answer", "excerpt")) != []
+
+
+# --- nested paths, as in the sentences of POST /research/generate ---
+
+PATH = ("sentences[].text",)
+
+
+def sentences(*texts, **extra):
+    return {"sentences": [{"text": t, **extra} for t in texts]}
+
+
+def test_nested_path_flags_a_directive_sentence():
+    payload = sentences("The deposit is due in 45 days.", "You should file a claim.")
+    (flag,) = check_payload(payload, PATH)
+    assert (flag.field, flag.rule) == ("sentences[].text", "second_person_directive")
+
+
+def test_nested_path_scans_every_sentence():
+    payload = sentences("You should call a locksmith.", "Do not sign anything.")
+    rules = {f.rule for f in check_payload(payload, PATH)}
+    assert rules == {"second_person_directive", "prohibition_imperative"}
+
+
+def test_nested_path_passes_explanatory_sentences():
+    payload = sentences(
+        "Indiana law gives a landlord 45 days to return a security deposit.",
+        "A tenant may file a claim in small claims court.",
+    )
+    assert check_payload(payload, PATH) == []
+
+
+def test_nested_path_ignores_other_keys_of_a_sentence():
+    payload = {
+        "sentences": [
+            {
+                "text": "The deposit is due in 45 days.",
+                "citations": [{"title": "You should file a claim", "citation": "Sue your landlord"}],
+            }
+        ],
+        "case_treatment_notice": "You should check whether a case is still good law.",
+    }
+    assert check_payload(payload, PATH) == []
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"sentences": None},
+        {"sentences": "You should file a claim."},
+        {"sentences": []},
+        {"sentences": ["You should file a claim.", 3, None]},
+        {"sentences": [{"text": None}, {"text": 5}, {"other": "You should"}]},
+    ],
+)
+def test_nested_path_tolerates_missing_or_malformed_values(payload):
+    assert check_payload(payload, PATH) == []

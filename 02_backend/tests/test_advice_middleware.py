@@ -7,7 +7,7 @@ CLEAN = "A landlord has 45 days to return the deposit [1]."
 DIRECTIVE = "You should file a claim [1]."
 
 
-def make_client(covered=COVERED, answer=CLEAN, excerpt="You should file a claim."):
+def make_client(covered=COVERED, answer=CLEAN, excerpt="You should file a claim.", sentences=(CLEAN,)):
     app = FastAPI()
     app.add_middleware(AdviceLanguageMiddleware, covered=covered)
 
@@ -22,6 +22,30 @@ def make_client(covered=COVERED, answer=CLEAN, excerpt="You should file a claim.
     @app.get("/sources/{sid}")
     def source_route(sid: int):
         return {"full_text": "You should file a claim within two years."}
+
+    @app.post("/research/generate")
+    def generate_route():
+        return {
+            "retrieval_id": "r1",
+            "status": "answered" if sentences else "insufficient_support",
+            "sentences": [
+                {
+                    "sentence_id": f"sent_{i}",
+                    "text": text,
+                    "citations": [
+                        {
+                            "citation_number": 1,
+                            "citation": "Ind. Code § 32-31-3-12",
+                            "title": "You should file a claim",  # verbatim source text
+                        }
+                    ],
+                }
+                for i, text in enumerate(sentences, start=1)
+            ],
+            "word_count": 9,
+            "message": None if sentences else "Not enough support.",
+            "case_treatment_notice": "You should check whether a case is still good law.",
+        }
 
     return TestClient(app)
 
@@ -48,6 +72,12 @@ def test_flagged_answer_is_replaced_with_an_api_error():
     assert body["error"]["code"] == "advice_language_detected"
     assert "answer" not in body
     assert res.headers["x-advice-check"] == "flagged"
+
+
+def test_flagged_error_lists_the_rule_names_only():
+    body = make_client(answer=DIRECTIVE).post("/intake/q1/answer").json()
+    assert body["error"]["rules"] == ["second_person_directive"]
+    assert "You should" not in str(body)
 
 
 def test_warning_names_the_rule_not_the_phrase(caplog):
@@ -77,3 +107,38 @@ def test_empty_covered_list_scans_nothing():
     assert res.status_code == 200
     assert res.json()["answer"] == DIRECTIVE
     assert "x-advice-check" not in res.headers
+
+
+# --- POST /research/generate ---
+
+
+def test_generate_explanatory_answer_is_returned_unchanged():
+    res = make_client().post("/research/generate")
+    assert res.status_code == 200
+    assert res.headers["x-advice-check"] == "clean"
+    assert [s["text"] for s in res.json()["sentences"]] == [CLEAN]
+
+
+def test_generate_holds_back_an_answer_with_a_directive_sentence():
+    client = make_client(sentences=(CLEAN, DIRECTIVE))  # the directive is not the first sentence
+    res = client.post("/research/generate")
+    body = res.json()
+    assert res.status_code == 502
+    assert res.headers["x-advice-check"] == "flagged"
+    assert body["error"]["code"] == "advice_language_detected"
+    assert body["error"]["rules"] == ["second_person_directive"]
+    assert "sentences" not in body
+
+
+def test_generate_scans_sentence_text_but_not_citations_or_the_fixed_notice():
+    # every citation title and the case-treatment notice in the fake route say "you should"
+    res = make_client().post("/research/generate")
+    assert res.status_code == 200
+    assert res.headers["x-advice-check"] == "clean"
+
+
+def test_generate_answer_without_support_passes():
+    res = make_client(sentences=()).post("/research/generate")
+    assert res.status_code == 200
+    assert res.json()["status"] == "insufficient_support"
+    assert res.headers["x-advice-check"] == "clean"

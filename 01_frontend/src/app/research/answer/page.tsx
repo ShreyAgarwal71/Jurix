@@ -4,7 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, ApiError } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 
 // The types below are the parts of the response of POST /research/generate that the page
@@ -39,6 +39,21 @@ type Answer = {
   case_treatment_notice: string; // a fixed sentence about cited cases, shown under the sources
 };
 
+// The advice-language check (02_backend/app/middleware) holds a flagged answer back with a 502
+// and error.code "advice_language_detected"; rules are its rule names.
+const ADVICE_FLAGGED_CODE = "advice_language_detected";
+
+// The rule names the server sends, in words a reader can follow.
+const RULE_LABELS: Record<string, string> = {
+  second_person_directive: 'Tells the reader what they "should" or "must" do',
+  recommendation: 'Gives a personal recommendation ("I recommend…")',
+  best_course: 'Names a "best course of action"',
+  legal_action_imperative: "Tells the reader to file a claim or sue",
+  prohibition_imperative: 'Tells the reader what not to do ("do not sign…")',
+};
+
+type Flagged = { message: string; rules: string[] };
+
 // The page is prerendered, and a prerendered page may read the address's query string only
 // inside a Suspense boundary; the fallback shows until the browser renders with the real one.
 export default function AnswerPage() {
@@ -68,13 +83,35 @@ function AnswerLoading() {
 function AnswerForRetrieval() {
   const retrievalId = useSearchParams().get("retrieval_id");
   const { userId } = useAuth();
-  return <AnswerView key={`${userId}:${retrievalId}`} retrievalId={retrievalId} />;
+  return (
+    <AnswerView key={`${userId}:${retrievalId}`} retrievalId={retrievalId} />
+  );
+}
+
+// Whether the advice check passed or held the answer back.
+function AdviceBadge({ status }: { status: "passed" | "held_back" }) {
+  return status === "passed" ? (
+    <p
+      role="status"
+      className="inline-block rounded-lg border border-green-700 px-3 py-1 text-sm text-green-800 dark:text-green-300"
+    >
+      ✓ Advice check: not flagged
+    </p>
+  ) : (
+    <p
+      role="status"
+      className="inline-block rounded-lg border border-amber-600 px-3 py-1 text-sm text-amber-900 dark:text-amber-200"
+    >
+      ⚠ Advice check: flagged and held back
+    </p>
+  );
 }
 
 function AnswerView({ retrievalId }: { retrievalId: string | null }) {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [error, setError] = useState("");
+  const [flagged, setFlagged] = useState<Flagged | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   // attempt is a dependency only so that a "Try again" click re-runs the load.
@@ -91,7 +128,14 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
         });
         if (active) setAnswer(loaded);
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to write an answer.");
+        if (!active) return;
+        if (e instanceof ApiError && e.code === ADVICE_FLAGGED_CODE) {
+          setFlagged({ message: e.message, rules: e.rules });
+        } else {
+          setError(
+            e instanceof Error ? e.message : "Unable to write an answer.",
+          );
+        }
       }
     }
     load();
@@ -99,6 +143,14 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
       active = false;
     };
   }, [attempt, getToken, isLoaded, isSignedIn, retrievalId]);
+
+  // Clears the last result and writes the answer again.
+  function retry() {
+    setAnswer(null);
+    setError("");
+    setFlagged(null);
+    setAttempt((n) => n + 1);
+  }
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
@@ -119,26 +171,62 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
           with a retrieval_id in the address.
         </p>
       )}
+      {isSignedIn && flagged && (
+        <section
+          role="alert"
+          aria-labelledby="flagged-title"
+          className="space-y-3 rounded-lg border-2 border-amber-600 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950 dark:text-amber-50"
+        >
+          <AdviceBadge status="held_back" />
+          <h2 id="flagged-title" className="text-xl font-bold">
+            Answer held back
+          </h2>
+          <p>
+            The draft answer used advice-style wording, so it was not shown.
+            This tool explains what the law says; it does not tell you what to
+            do.
+          </p>
+          {flagged.rules.length > 0 && (
+            <div>
+              <p className="font-semibold">Why it was flagged:</p>
+              <ul className="list-disc pl-5">
+                {flagged.rules.map((rule) => (
+                  <li key={rule}>{RULE_LABELS[rule] ?? rule}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="flex gap-4">
+            <button type="button" className="underline" onClick={retry}>
+              Generate again
+            </button>
+            <Link className="underline" href="/research/results">
+              Your confirmed searches
+            </Link>
+          </div>
+        </section>
+      )}
       {isSignedIn && error && (
         <>
-          <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>
+          <p role="alert" className="text-red-700 dark:text-red-300">
+            {error}
+          </p>
           <div className="flex gap-4">
-            <button
-              type="button"
-              className="underline"
-              onClick={() => {
-                setError("");
-                setAttempt(attempt + 1);
-              }}
-            >
+            <button type="button" className="underline" onClick={retry}>
               Try again
             </button>
-            <Link className="underline" href="/research/results">Your confirmed searches</Link>
+            <Link className="underline" href="/research/results">
+              Your confirmed searches
+            </Link>
           </div>
         </>
       )}
-      {isSignedIn && retrievalId && !answer && !error && (
+      {isSignedIn && retrievalId && !answer && !error && !flagged && (
         <p role="status">Writing your answer…</p>
+      )}
+      {/* The server returns an answer only when its advice check passed. */}
+      {isSignedIn && answer && answer.status === "answered" && (
+        <AdviceBadge status="passed" />
       )}
       {isSignedIn && answer && <AnswerReport answer={answer} />}
     </main>
@@ -188,18 +276,22 @@ function AnswerReport({ answer }: { answer: Answer }) {
               >
                 [{citation.citation_number}]
               </Link>
-            ))}
-            {" "}
+            ))}{" "}
           </span>
         ))}
       </p>
       <p className="text-sm text-right">{answer.word_count} words</p>
       <section aria-labelledby="sources" className="space-y-2">
-        <h2 id="sources" className="text-xl font-bold">Sources</h2>
+        <h2 id="sources" className="text-xl font-bold">
+          Sources
+        </h2>
         <ol className="list-decimal pl-6">
           {sources(answer).map((citation) => (
             <li key={citation.citation_number}>
-              <Link href={sourceHref(citation, answer.retrieval_id)} className="underline">
+              <Link
+                href={sourceHref(citation, answer.retrieval_id)}
+                className="underline"
+              >
                 {citation.citation}
               </Link>{" "}
               · {citation.title}

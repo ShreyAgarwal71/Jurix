@@ -25,6 +25,7 @@ app.add_exception_handler(HTTPException, http_error_handler)
 # Added before CORSMiddleware on purpose: Starlette makes the middleware added last the
 # outermost, and the 500 envelope must be sent from inside the CORS layer to reach a page.
 # Any middleware that must run inside both goes above this line.
+app.add_middleware(AdviceLanguageMiddleware)
 app.add_middleware(UnhandledErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -33,7 +34,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(AdviceLanguageMiddleware)
 
 app.include_router(health.router)
 app.include_router(auth.router)
