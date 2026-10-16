@@ -16959,53 +16959,6 @@ Can you tell me what corresponds to what exact criteria. US-X and criteria #.
 
 Speakers at this step: Noah for the two dates (US-02-D 4), Rachel for the opinion (US-01-D 1), Khue for the labels, the 404 and the court/code details (US-03/07-D 6 and 7).
 
-===== USER [2026-10-16 20:56:16] =====
-@"/Users/npien/Downloads/retrospective.pdf" @"/Users/npien/Downloads/retrospective_virtucards.pdf" @"/Users/npien/Downloads/fall14_sprintretrospective_eavesdropper.pdf" @"/Users/npien/Downloads/fall17_retrospective_quillio.pdf"
-Can you work on this. Output it as a md doc. I attached some examples from the previous years but only take it as a rough guide as the grading rubric may have changed over the years.
-
-===== ASSISTANT [2026-10-16 20:56:36] =====
-I'll read the assignment first, then the three examples for structure, then draft the Jurix Sprint 1 retrospective.
-Three wording fixes before sending: the statute-run count, the GenAI outage phrasing, and the count of pull requests in the final 36 hours (seven, not six, plus our own direct push with the fixes).
-The draft is at [jurix-sprint1-retrospective.md](jurix-sprint1-retrospective.md), sent above (408 lines). It follows the rubric's three sections and the examples' shape: a title block with the project, Team 8 and the four names, then one block per user story with its task table (owner and planned hours from the planning document) and a dated discussion naming the pull requests.
-
-- **What went well** covers all twelve stories and the shared tasks, plus a short block on the integration work and the demo check, with the end-of-sprint numbers (28 PRs, 647 and 140 tests, the corpus sizes, the benchmark).
-- **What did not go well** opens with the general review (the integration crunch in the final 36 hours, the three times `main` broke as pushed, the two rounds of criteria rewording, the outside services) and then lists every unsuccessful or reduced item in the form the Sprint 2 planning document will use: US-03-D's refresh job, US-06-D's deeper validation, the readability target, US-01-H's late advice check and struck criterion, US-01-C's profile default, the category filter and the benchmark swap, the federal effective dates, the 100-opinion corpus, the crossed extraction implementations, the whole-section source view, and the untracked hours.
-- **How should you improve** gives seven concrete changes, each tied to a specific failure of this sprint: CI gates and branch protection, one migration owner, a current API contract, screen-first acceptance criteria agreed in week 1, external limits planned early, review etiquette, and hours tracking.
-
-Two `[fill in]` spots remain: the demo's outcome and reviewers' comments (line 232) and each member's actual hours from the weekly reports (line 353). Since it is a team document, two sentences deserve a teammate's nod before it goes out: the benchmark paragraph under US-04-D (Rachel; it states that three questions were swapped and the original score was 7 of 10, as the benchmark file itself records) and the US-01-H history (Khue). I kept both factual and unnamed.
-
-===== USER [2026-10-16 21:15:08] =====
-Edit the retrospective so that it is a lot more concise and shorter. Also, focus less on the what did not go well part, either gloss over it a little or don't be as expansive.
-
-===== ASSISTANT [2026-10-16 21:16:55] =====
-Rewritten and sent: [jurix-sprint1-retrospective.md](jurix-sprint1-retrospective.md) is now 153 lines and about 2,100 words, down from 408 lines and 5,200.
-
-- **What went well** is one table of the twelve stories with their tasks, planned hours and the PRs that merged them, then a three-sentence paragraph per story, so the rubric's "stories and tasks with discussion" still holds.
-- **What did not go well** is one short paragraph that names the integration crunch, the two rounds of criteria rewording and the outside services in a sentence each, then a table with one line per carried-over item and the Sprint 2 story it maps to. The blow-by-blow of the broken pushes is gone; the benchmark line now says only that the set was revised on 10/14.
-- **How should you improve** is four items instead of seven, each three or four sentences.
-
-The two `[fill in]` spots remain: the demo outcome in section 1 and the members' hours in the last table row. Secret count 0.
-
-===== USER [2026-10-16 21:20:08] =====
-when did main break?
-
-===== ASSISTANT [2026-10-16 21:20:41] =====
-Quick check of two timings before answering: when the migration graph had two heads, and when the format fix landed.
-Six times, if "broke" means the app or the migrations stopped working as pushed; two more if a red lint gate counts. All times EDT.
-
-| From | Until | What broke | Caused by | Fixed by |
-| --- | --- | --- | --- | --- |
-| 10/07 12:44 | 10/09 14:41 | Email sign-up | PR #8 (the admin role) | PR #11 |
-| 10/14 16:34 | 10/14 20:00 | Every statute source page and the research page; the PR's tests sat in a folder vitest never read | PR #19 (the corpus line, the answer section) | PR #21 |
-| 10/14 20:11 | 10/15 00:37 | Two Alembic heads (`0011_retrievals` from PR #22 beside PR #20's `0011_extraction_review_state`), so `alembic upgrade head` refused | PR #22 | Shrey's merge revision in PR #23 |
-| 10/15 01:07 | 10/15 05:55 | Two heads again (a second merge revision for the same pair) and an unescaped apostrophe failing `eslint` | direct push `a43591c` | PR #27 (the join migration `6c20cf7abb71`, `&apos;`) |
-| 10/15 01:11 | 10/15 05:55 | The API did not import (`advice-check.py`), so it could not start and 14 test files errored at collection | PR #25 | PR #27 (renamed to `advice_check.py`) |
-| 10/15 15:24 | 10/15 15:37 | App fine; `ruff format --check` failed on four files and one of our vitest tests failed (its api mock lacked `ApiError`) | direct push `b51ed22` | `e99d745` |
-
-Lint only, the app unaffected: `ruff check` failed on `main` from PR #11 (10/09) until PR #16 (10/12), and `eslint .` until PR #18 (10/13).
-
-Longest outage of the running app: the four hours and forty-four minutes on 10/15 before dawn, when the API could not start. The sign-up break was the longest on the calendar but left everything else usable.
-
 ===== USER [2026-10-16 21:36:44] =====
 /export-transcript
 
