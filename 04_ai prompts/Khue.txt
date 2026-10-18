@@ -1,0 +1,4437 @@
+Prompt:
+02_backend/app/
+  main.py        FastAPI app; register new routers here
+  core/          settings and database session
+  models/        SQLAlchemy models (import each one in models/__init__.py)
+  routers/       one file per feature area
+  services/      business logic
+  ingestion/     case_law/ and statutes/ ingestion scripts
+  ai/            AiClient interface (the only place that talks to the model provider)
+                 and embeddings.py (the shared embedding model, dimension, and chunk limit)
+if i want to make my user databases for authentication, where should i start
+
+Answer:
+Given this structure, I’d start with the database model + authentication router, then add the service layer. Since you want authentication handled by FastAPI and user data stored in PostgreSQL, a clean structure would be:
+02_backend/app/
+├── main.py
+├── core/
+│   ├── config.py
+│   ├── database.py
+│   └── security.py          # password hashing, JWT creation/validation
+├── models/
+│   ├── __init__.py
+│   └── user.py              # User SQLAlchemy model
+├── routers/
+│   ├── auth.py              # signup/login/logout/etc.
+│   └── ...
+├── services/
+│   └── auth_service.py      # authentication business logic
+├── schemas/
+│   └── auth.py              # Pydantic request/response schemas
+└── ...
+
+1. Start with the User database model
+Your first concrete step should be:
+models/user.py
+
+For example:
+from sqlalchemy import Boolean, DateTime, Stringfrom sqlalchemy.orm import Mapped, mapped_columnfrom datetime import datetimefrom app.core.database import Baseclass User(Base):    __tablename__ = "users"    id: Mapped[int] = mapped_column(primary_key=True, index=True)    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)    created_at: Mapped[datetime] = mapped_column(        DateTime, default=datetime.utcnow, nullable=False    )
+
+
+Then import it in:
+# models/__init__.pyfrom .user import User
+
+
+This is important because your migration system needs to know about the model.
+2. Set up your PostgreSQL connection
+Your core/database.py should be responsible for creating the SQLAlchemy engine/session.
+Conceptually:
+PostgreSQL
+    ↑
+SQLAlchemy
+    ↑
+core/database.py
+    ↑
+models/user.py
+
+You should also use an environment variable for the database URL rather than hardcoding credentials:
+DATABASE_URL=postgresql://...
+
+3. Add authentication security utilities
+I'd put authentication primitives in:
+core/security.py
+
+This would handle things like:
+- password hashing
+- password verification
+- JWT creation
+- JWT decoding
+- extracting the current user from a token
+For example, your architecture becomes:
+core/security.py
+        │
+        ├── hash_password()
+        ├── verify_password()
+        ├── create_access_token()
+        └── decode_access_token()
+
+Don't store plaintext passwords. Your users table should only contain the password hash.
+4. Create your Pydantic auth schemas
+I'd add:
+schemas/
+└── auth.py
+
+For example:
+from pydantic import BaseModel, EmailStrclass SignupRequest(BaseModel):    email: EmailStr    password: strclass LoginRequest(BaseModel):    email: EmailStr    password: strclass UserResponse(BaseModel):    id: int    email: EmailStr    email_verified: bool
+
+
+These are separate from your SQLAlchemy models.
+Think of it as:
+schemas/auth.py       → What the API accepts/returns
+models/user.py        → How the database stores users
+
+5. Then build auth_service.py
+This is where I'd put the actual signup/login logic:
+services/auth_service.py
+
+For example:
+signup()
+    ↓
+check email isn't already registered
+    ↓
+hash password
+    ↓
+create User
+    ↓
+save to PostgreSQL
+
+and:
+login()
+    ↓
+find User by email
+    ↓
+verify password
+    ↓
+create JWT
+    ↓
+return token
+
+That keeps your router relatively thin.
+6. Finally create routers/auth.py
+Your endpoints could initially be:
+POST /auth/signup
+POST /auth/login
+GET  /auth/me
+POST /auth/logout
+
+For your legal-access project, I'd probably start with these three:
+POST /auth/signup
+POST /auth/login
+GET  /auth/me
+
+You can add email verification and password reset afterward.
+Your architecture would then look like:
+                    ┌──────────────────┐
+                    │   auth router    │
+                    │ /auth/signup     │
+                    │ /auth/login      │
+                    │ /auth/me         │
+                    └────────┬─────────┘
+                             │
+                             ↓
+                    ┌──────────────────┐
+                    │  auth_service.py │
+                    └────────┬─────────┘
+                             │
+              ┌──────────────┴──────────────┐
+              ↓                             ↓
+       ┌──────────────┐             ┌──────────────┐
+       │   security   │             │  User model  │
+       │ JWT/password │             │  SQLAlchemy  │
+       └──────────────┘             └───────┬──────┘
+                                            ↓
+                                      PostgreSQL
+
+What I'd do first
+Don't try to implement all authentication at once. Build it in this order:
+1. core/database.py → verify PostgreSQL connection
+2. models/user.py → create users table
+3. schemas/auth.py → define signup/login data
+4. core/security.py → password hashing + JWT
+5. services/auth_service.py → signup/login logic
+6. routers/auth.py → expose API endpoints
+7. main.py → register auth router
+8. Test everything through /docs
+One important architectural point: don't put database operations directly inside auth.py. Since your project already has services/, use the router → service → model/database pattern. That will make the authentication system much easier to maintain as you add things like email verification, password reset, user profiles, saved legal matters, and permissions.
+
+Prompt:
+is it save to store my hash password
+
+Answer:
+Yes — storing a properly generated password hash in PostgreSQL is standard and safe, and it is much safer than storing the actual password.
+The important distinction is:
+User password
+     ↓
+Password hashing algorithm
+     ↓
+Password hash
+     ↓
+PostgreSQL
+
+You never store:
+password = "MyPassword123!"
+
+Instead, you store something like:
+$2b$12$LQv3c1yqBW1...
+
+For your FastAPI project
+I recommend using Argon2id for password hashing. It's specifically designed for password storage and is resistant to GPU-based cracking.
+Your database would have:
+class User(Base):    __tablename__ = "users"    id: Mapped[int] = mapped_column(primary_key=True)    email: Mapped[str] = mapped_column(unique=True, nullable=False)    password_hash: Mapped[str] = mapped_column(nullable=False)
+
+
+When signing up:
+password
+   ↓
+Argon2id
+   ↓
+password_hash
+   ↓
+PostgreSQL
+
+When logging in:
+entered password
+       ↓
+verify against stored hash
+       ↓
+      ✓ / ✗
+
+You don't decrypt the hash. A secure password hash is intentionally one-way.
+One important thing
+Don't implement the hashing algorithm yourself. Use a well-established library such as argon2-cffi and let it handle salts and appropriate parameters.
+Also, your database should never contain the user's plaintext password, and you should avoid logging passwords during signup/login.
+For your architecture, I'd put password hashing in:
+app/
+├── core/
+│   └── security.py       ← password hashing + JWT
+├── models/
+│   └── user.py           ← password_hash
+├── services/
+│   └── auth_service.py   ← signup/login logic
+└── routers/
+    └── auth.py           ← API endpoints
+
+So yes: password_hash in PostgreSQL is exactly what you want.
+
+Prompt:
+is there any 3rd party that would be more secure
+
+Answer:
+Yes. For your project, a third-party identity provider such as Clerk or Auth0 can be safer overall than implementing authentication yourself, especially for a student project or a small team.
+The key distinction is that the security advantage isn't simply "they hash passwords better." It's that they handle many things beyond password hashing.
+Your own FastAPI authentication
+You would be responsible for:
+- Password hashing
+- JWT/session management
+- Refresh tokens
+- Password reset
+- Email verification
+- MFA
+- Rate limiting / brute-force protection
+- Credential-stuffing protection
+- Session revocation
+- Secure cookies
+- CSRF protection
+- Account recovery
+- Detecting compromised passwords
+- Keeping authentication dependencies updated
+FastAPI itself recommends using a password-hashing library such as pwdlib with Argon2 for password storage. GitHub
+So self-hosted authentication can absolutely be secure, but you have to implement all those pieces correctly.
+With Clerk
+You could have:
+Next.js frontend
+       │
+       │ login
+       ↓
+     Clerk
+       │
+       │ verified identity
+       ↓
+FastAPI backend
+       │
+       ↓
+PostgreSQL
+
+Clerk handles things like password protection, sessions, MFA-related features, bot protection, breached-password detection, and other authentication protections. Clerk
+Your PostgreSQL database could then contain your application's user information, rather than being responsible for authenticating the password itself:
+users
+────────────────────────
+id
+clerk_user_id
+email
+created_at
+...
+
+For example:
+Clerk
+├── password
+├── authentication
+├── sessions
+├── email verification
+└── MFA
+
+Your PostgreSQL
+├── user_id
+├── legal matters
+├── saved cases
+├── preferences
+└── application data
+
+That's a pretty attractive architecture for your legal-access application.
+Clerk vs. building it yourself
+	Your FastAPI auth	Clerk
+Password hashing	You implement	Clerk
+Sessions	You implement	Clerk
+Email verification	You implement	Clerk
+Password reset	You implement	Clerk
+MFA	You implement	Built-in features
+Bot protection	You implement	Built-in
+Breached-password checks	You implement	Built-in
+PostgreSQL user data	You control	You control app data
+Authentication security maintenance	You	Clerk
+Learning value	⭐⭐⭐⭐⭐	⭐⭐⭐
+Development effort	Higher	Lower
+
+
+For your project
+Given your architecture:
+02_backend/
+├── app/
+│   ├── core/
+│   ├── models/
+│   ├── routers/
+│   ├── services/
+│   ├── ingestion/
+│   └── ai/
+
+I'd seriously consider:
+Frontend (Next.js)
+        │
+        ↓
+      Clerk
+        │
+        ↓
+FastAPI
+        │
+        ↓
+PostgreSQL
+
+Then your backend doesn't need a password_hash column at all:
+class User(Base):    __tablename__ = "users"    id: Mapped[int] = mapped_column(primary_key=True)    clerk_user_id: Mapped[str] = mapped_column(        unique=True,        index=True,        nullable=False    )    email: Mapped[str] = mapped_column(        unique=True,        index=True,        nullable=False    )    created_at: Mapped[datetime] = mapped_column(...)
+
+
+FastAPI verifies the Clerk authentication token, gets the user's clerk_user_id, and uses that ID to access your PostgreSQL data.
+One caveat: using Clerk doesn't automatically make the entire application secure. Your FastAPI backend still needs to properly verify authentication and perform authorization checks for every protected resource. Clerk explicitly notes that server-side validation remains your responsibility. Clerk
+For your legal application, where users may eventually have potentially sensitive legal matters and documents, I'd lean toward using a mature identity provider rather than writing password/session infrastructure yourself. If your primary goal is learning how authentication works, though, FastAPI + Argon2 is a perfectly reasonable implementation.
+
+Prompt:
+from collections.abc import Iterator 
+from typing import Annotated 
+ 
+from fastapi import Depends 
+from sqlalchemy import create_engine 
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker 
+ 
+from app.core.config import settings 
+ 
+# User-owned data lives in APP_SCHEMA; the read-only legal corpus lives in LAW_SCHEMA. 
+APP_SCHEMA = "app" 
+LAW_SCHEMA = "law" 
+ 
+engine = create_engine(settings.database_url, pool_pre_ping=True) 
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False) 
+ 
+ 
+class Base(DeclarativeBase): 
+    pass 
+ 
+ 
+def get_db() -> Iterator[Session]: 
+    """FastAPI dependency: one session per request.""" 
+    with SessionLocal() as session: 
+        yield session 
+ 
+ 
+DbSession = Annotated[Session, Depends(get_db)] 
+what are schemas in here
+
+Answer:
+Here, APP_SCHEMA and LAW_SCHEMA are PostgreSQL database schemas. They are not Pydantic schemas and not the same thing as your SQLAlchemy models.
+Think of a PostgreSQL database like this:
+PostgreSQL database
+│
+├── app schema
+│   ├── users
+│   ├── matters
+│   ├── saved_cases
+│   └── ...
+│
+└── law schema
+    ├── cases
+    ├── statutes
+    ├── citations
+    └── ...
+
+Your code:
+APP_SCHEMA = "app"LAW_SCHEMA = "law"
+
+
+is basically saying:
+"I want to separate my application's data from the legal corpus data."
+
+Why this is useful for your project
+Your application has two fundamentally different types of data.
+1. User/application data
+app.users
+app.matters
+app.documents
+app.saved_cases
+
+This is data your application creates and modifies.
+2. Legal corpus
+law.cases
+law.statutes
+law.citations
+
+This is the legal information you're ingesting and generally treating as a separate corpus.
+So instead of having:
+users
+matters
+cases
+statutes
+
+all in one namespace, PostgreSQL lets you organize them as:
+app.users
+app.matters
+
+law.cases
+law.statutes
+
+This is different from Pydantic schemas
+You may encounter another meaning of "schema" in your FastAPI code.
+For example:
+class UserCreate(BaseModel):    email: str    password: str
+
+
+That's a Pydantic schema. It describes the shape of data coming into or going out of your API.
+Your current code:
+APP_SCHEMA = "app"LAW_SCHEMA = "law"
+
+
+refers to PostgreSQL schemas, which are namespaces inside the database.
+So:
+Term	Purpose	Example
+PostgreSQL schema	Organize database tables	app.users
+SQLAlchemy model	Represent a database table in Python	class User(Base)
+Pydantic schema	Validate API input/output	UserCreate
+Database	Stores everything	PostgreSQL
+
+
+How you'd use APP_SCHEMA
+For example, your User model could explicitly use the app schema:
+from sqlalchemy import Stringfrom sqlalchemy.orm import Mapped, mapped_columnfrom app.core.database import Base, APP_SCHEMAclass User(Base):    __tablename__ = "users"    __table_args__ = {"schema": APP_SCHEMA}    id: Mapped[int] = mapped_column(primary_key=True)    email: Mapped[str] = mapped_column(String(255), unique=True)
+
+
+SQLAlchemy will then map this to:
+app.users
+
+rather than:
+public.users
+
+Similarly, a legal case model could use:
+class Case(Base):    __tablename__ = "cases"    __table_args__ = {"schema": LAW_SCHEMA}
+
+
+which maps to:
+law.cases
+
+One thing to be aware of
+PostgreSQL already has a default schema called public. So if you don't specify a schema, tables generally end up there.
+Your structure is deliberately creating:
+public     ← potentially unused/default
+app        ← your application's mutable data
+law        ← legal corpus
+
+That's actually a nice separation for your project, especially because you can later give the database roles different permissions—for example, allowing your application to write to app while restricting the law corpus to read-only access.
+And if you use Clerk for authentication, your app.users table could store the Clerk user ID and application-specific information, while Clerk handles the actual password/authentication infrastructure.
+
+Prompt:
+in this case would you recommend using clerk then store the clerk user id or store our own password hash
+
+Answer:
+For your legal-access application, I would lean toward Clerk + storing the Clerk user ID in your app.users table rather than implementing password authentication yourself.
+The main reason is that your application's core value is the legal-information/RAG system, not building an authentication system. Using an identity provider lets you spend your engineering effort on the parts that are unique to your project.
+Recommended architecture
+                    ┌──────────────┐
+                    │    Clerk     │
+                    │              │
+                    │ Password     │
+                    │ Sessions     │
+                    │ Verification │
+                    │ MFA, etc.    │
+                    └──────┬───────┘
+                           │
+                     authenticated
+                         user ID
+                           │
+                           ↓
+┌──────────────┐     ┌──────────────┐
+│   Next.js    │ ──→ │   FastAPI    │
+└──────────────┘     └──────┬───────┘
+                            │
+                            ↓
+                    ┌──────────────┐
+                    │  PostgreSQL  │
+                    │              │
+                    │ app.users    │
+                    │ app.matters  │
+                    │ app.documents│
+                    └──────────────┘
+
+Your app.users table might look like:
+class User(Base):    __tablename__ = "users"    __table_args__ = {"schema": APP_SCHEMA}    id: Mapped[int] = mapped_column(primary_key=True)    clerk_user_id: Mapped[str] = mapped_column(        String(255),        unique=True,        index=True,        nullable=False,    )    email: Mapped[str] = mapped_column(        String(255),        nullable=False,    )    created_at: Mapped[datetime] = mapped_column(...)
+
+
+Notice that there is no password_hash.
+Clerk owns:
+password
+password hash
+authentication session
+email verification
+password reset
+etc.
+
+Your database owns:
+clerk_user_id
+email
+matters
+documents
+saved cases
+user preferences
+etc.
+
+Why I'd choose this for your project
+You could absolutely build:
+FastAPI
+  ↓
+Argon2
+  ↓
+password_hash
+  ↓
+PostgreSQL
+
+and do it securely.
+But then you're responsible for the entire authentication lifecycle. For example:
+Signup
+Login
+Password hashing
+Password reset
+Email verification
+Sessions
+JWT expiration
+Token rotation
+Account recovery
+Brute-force protection
+MFA
+Credential stuffing
+Security updates
+
+With Clerk, much of that infrastructure is handled by the identity provider.
+The tradeoff is that you're introducing a dependency on an external service and giving up some control over authentication. For a class/project application, I think that tradeoff is reasonable.
+One particularly important design choice
+I wouldn't make the Clerk ID your primary key.
+I'd do:
+app.users
+
+id                ← your database PK
+clerk_user_id     ← unique Clerk identifier
+email
+created_at
+...
+
+Then your other tables reference your own users.id:
+users
+  id = 42
+  clerk_user_id = "user_2abc..."
+
+        ↓
+
+matters
+  id
+  user_id = 42
+
+That gives you an abstraction layer between your application and Clerk.
+If you ever decide to replace Clerk later, your entire database doesn't depend on Clerk IDs as foreign keys.
+One more consideration for your project
+Because you're building a legal information application, I'd be especially careful about separating:
+Authentication identity
+        ↓
+Application user
+        ↓
+Legal matters/documents
+
+For example:
+Clerk
+  user_123
+      ↓
+app.users
+  id = 42
+      ↓
+app.matters
+  user_id = 42
+      ↓
+app.documents
+  matter_id = ...
+
+That makes authorization much easier to reason about: authenticate with Clerk, identify the local user, then authorize access to that user's resources.
+So if you're deciding between the two for this project, I'd use Clerk + a local users table containing clerk_user_id, rather than storing passwords yourself.
+
+Prompt:
+if im using clerk, what is my next step after creating the model
+
+Answer:
+If you've decided on Clerk + PostgreSQL, then after creating your User SQLAlchemy model, I would not build password_hash, JWT creation, or password verification. Clerk handles the authentication side.
+Your next steps should be:
+1. Create the database migration
+You now have something like:
+models/user.py
+        ↓
+app.users
+
+Use your migration tool (likely Alembic) to create the app.users table.
+For example, the database should eventually contain:
+app.users
+├── id
+├── clerk_user_id  UNIQUE
+├── email
+└── created_at
+
+Also make sure the app schema itself exists.
+2. Set up Clerk on your frontend
+If you're using Next.js, install/configure Clerk there.
+The flow becomes:
+User
+ ↓
+Next.js
+ ↓
+Clerk login/signup
+ ↓
+Clerk authenticates user
+ ↓
+Next.js receives authenticated session
+
+You don't need to create your own /auth/signup endpoint in FastAPI.
+3. Connect Clerk authentication to FastAPI
+This is the next major backend step.
+Your FastAPI backend needs to be able to answer:
+"Who is making this request?"
+
+For example:
+GET /api/matters
+Authorization: Bearer <Clerk token>
+
+FastAPI verifies the Clerk token and obtains something like:
+clerk_user_id = "user_2abc123..."
+
+Then your backend can look up:
+app.users
+    clerk_user_id = "user_2abc123..."
+
+4. Create a current_user dependency
+This fits very nicely into the structure you already have.
+I'd add something like:
+app/
+├── core/
+│   ├── config.py
+│   ├── database.py
+│   └── auth.py          ← Clerk authentication
+├── models/
+│   └── user.py
+├── routers/
+│   └── auth.py          ← optional user/account endpoints
+└── services/
+    └── user_service.py
+
+Your auth.py would conceptually provide:
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+Then any protected endpoint can simply do:
+@router.get("/matters")def get_matters(user: CurrentUser, db: DbSession):    ...
+
+
+The dependency handles:
+Clerk token
+    ↓
+verify token
+    ↓
+get clerk_user_id
+    ↓
+find local User
+    ↓
+return User
+
+5. Automatically create your local User
+You need to decide when a Clerk user gets an app.users record.
+I'd recommend just-in-time creation:
+User signs up with Clerk
+        ↓
+First request to FastAPI
+        ↓
+FastAPI verifies Clerk identity
+        ↓
+Does app.users contain clerk_user_id?
+        │
+       ┌┴─────────┐
+      YES         NO
+       │           │
+       ↓           ↓
+ return User    create User
+                   ↓
+                return User
+
+This means Clerk remains your source of truth for authentication, while PostgreSQL is your source of truth for application data.
+6. Then build your actual application features
+Once this works, you can stop thinking about authentication for a while.
+Your architecture becomes:
+                    Clerk
+                      │
+                      ↓
+Next.js ────────→ FastAPI
+                      │
+                 current_user
+                      │
+                      ↓
+                 app.users
+                      │
+             ┌────────┴────────┐
+             ↓                 ↓
+        app.matters      app.documents
+             │
+             ↓
+       legal/RAG system
+             │
+             ↓
+          law schema
+
+So your immediate roadmap is
+I'd do these in this exact order:
+✓ 1. User SQLAlchemy model
+      ↓
+2. Alembic migration → app.users
+      ↓
+3. Set up Clerk in Next.js
+      ↓
+4. Configure Clerk → FastAPI authentication
+      ↓
+5. Implement get_current_user()
+      ↓
+6. Create/find local app.users record
+      ↓
+7. Test protected endpoint
+      ↓
+8. Build matters/documents/etc.
+
+The next thing I'd personally implement after your model is the Alembic migration, because you want to confirm that your app schema and users table are actually being created correctly before building the Clerk integration.
+
+Prompt:
+04 Sprint 1 Planning Document Group 8 • Jurix
+Gantt.pdf
+Team Members
+Shrey Agarwal, Khue Pham, Noah Pien, Rachel Rafik
+1. Sprint Overview
+Sprint 1 runs for three weeks, from 09/28/2026 to 10/19/2026. Our goal is one connected research flow, grounded in citations: a user signs up, accepts the "research, not legal advice" terms, picks a jurisdiction and issue category, describes their situation, and gets a plain-language answer whvose every sentence cites real, validated case law or statutes they can open.
+We build the core of that flow as four independent tracks, each owned end to end (backend + its own frontend page) by one person:
+Track	Owner	What it delivers by 10/19
+Accounts, source view, trust	Khue Pham	Sign up / log in / reset, source excerpt view, advice-language check, corpus refresh date
+Case law + retrieval	Rachel Rafik	Ingested case law, hybrid vector + keyword retrieval, results page
+Statutes + answer generation	Noah Pien	Ingested statutes, cited ≤200-word answer, citation validation, answer page
+Onboarding + intake	Shrey Agarwal	Landing page and terms, jurisdiction/category intake, LLM fact extraction
+Each person plans about 10 hours per week (30 hours for the sprint, 120 for the team). Jurix is planned as three 3-week sprints; Section 3 shows which backlog stories go to Sprint 2 and Sprint 3.
+Scrum master and meetings
+Scrum master (team leader): Rachel Rafik
+Standups: every Wednesday and Saturday, about 15 minutes: what each person finished, what's next, and any blockers
+Sprint planning: at the start of the sprint (09/28), including a kickoff where the team agrees on the shared API contracts (T-41)
+Sprint review and retrospective: at the end of the sprint (10/19), demoing the connected flow
+Risks and challenges
+LLM and API work is the hardest and least predictable. Ingestion, retrieval, answer generation, and fact extraction depend on outside data sources and model output. Each has a dedicated owner and the largest hour blocks.
+We depend on each other's output. To avoid blocking one another or causing merge conflicts, each person works in their own files, tables, and routes each week, and builds against agreed JSON contracts with mock data. Dependencies only cross from one week to the next. For example, Rachel's Week 2 retrieval uses the case law and statutes ingested in Week 1.
+One integration point. In the final days of Week 3, the mocks are swapped for the real services (extraction → retrieval → generation → source view), checked by the end-to-end test (T-53). A delay in one track can show up here, so we check on it at the Wednesday and Saturday standups.
+Data source limits. Public case law and statute sources can rate-limit or change format. Sprint 1 ingests one state plus federal law to keep this manageable.
+Reduced scope for two stories. US-03-D ships the refresh date display but not the monthly automatic refresh job, and US-06-D ships a basic citation check. The remaining work for both is in the Sprint 2 backlog.
+2. Current Sprint Detail
+2.1 User stories in this sprint
+ID	User Story	Priority	Owner(s)
+US-01-A	As a new or returning user, I would like to create an account with my email and password, verify my email, log in, reset a forgotten password, and log out, so that my research and matters are saved under my own profile and cannot be opened by anyone else on a shared device.	High	Khue
+US-01-B	As a new user, I would like the landing page to state what Jurix does and does not do, and to accept the "research, not legal advice" terms before my account is created, so that I know its limits before relying on it.	High	Shrey
+US-01-H	As a user, I would like the "research, not legal advice" disclaimer on every results, document, and export view, and Jurix to never phrase output as a recommended legal action, so that I don't mistake the tool for a lawyer.	High	Khue, Shrey (combined with 3D)
+US-01-C	As a user, I would like every search to be scoped to a jurisdiction and an issue category, using my profile default unless I override it for a single search, so that results never come from the wrong place or area of law.	High	Shrey
+US-02-C	As a user, I would like to describe my situation in 20–2,000 characters of plain language and see the facts Jurix extracted before the search runs, so that I can start without legal terminology and correct anything it misread.	High	Shrey
+US-01-D	As a user, I would like court opinions from my jurisdiction to be searchable in Jurix, so that answers are grounded in real case law.	High	Rachel
+US-02-D	As a user, I would like federal and state statutes to be searchable in Jurix, so that answers can cite the written law, not only court cases.	High	Noah
+US-03-D	As a user, I would like each result to show its source name and the date the corpus was last refreshed, and the corpus to update at least monthly, so that I can judge whether the law I'm reading is current. (Sprint 1: source name and refresh date display; monthly auto-refresh job in Sprint 2.)	High	Khue
+US-04-D	As a user, I would like Jurix to retrieve the statutes and cases most relevant to my described situation, so that every explanation is based on the right law.	High	Rachel
+US-05-D	As a user, I would like a plain-language answer of at most 200 words explaining what the retrieved law says about my situation, with a clickable citation on every sentence, so that I understand the law without legal training and can see where each statement came from.	High	Noah
+US-06-D	As a user, I would like every citation to be checked against the source it points to before I see it, so that I'm never shown a claim its cited source doesn't support. (Sprint 1: basic existence and support check; deeper semantic validation in Sprint 2.)	High	Noah
+US-07-D	As a user, I would like to click a citation and see the exact source excerpt in a visually separate quote block with a link to the full text, so that I can verify the explanation and tell source text apart from AI-written text.	High	Khue
+US-01-C note: saving a profile default jurisdiction needs the settings page (US-04-A, Sprint 2), so in Sprint 1 the user picks the jurisdiction and category on each search.
+2.2 Tasks and acceptance criteria by user story
+Every task has one owner and an hour estimate, and every story includes at least one testing task. Dates for each task are in the Gantt chart (2.4).
+NEW SPLIT: US-01-A-01: Account creation and verification (7.5 hrs, Khue)
+Task	Description	Owner	Hours
+T-01	Build signup and login endpoints (Auth.js/Clerk, email + password) and the users table (id, email, password hash, email_verified, created_at)	Khue	5
+T-04	Frontend: signup, login, and reset-password pages plus a logged-in shell page with a logout button	Khue	2.5
+NEW SPLIT: US-01-A-02: Password Reset, Logout, and Route Protection (6 hrs, Khue)
+Task	Description	Owner	Hours
+T-02	Add email verification tokens, forgot/reset password endpoints, logout (session invalidation), and route-protection middleware	Khue	5
+T-03	Unit tests: signup validation, duplicate email, correct/incorrect login, no user enumeration, expired verify/reset tokens	Khue	0.5
+T-05	Integration tests: full signup → verify → login → logout flow; protected route returns 401 when logged out	Khue	0.5
+Acceptance criteria
+Given a new email that is not registered, when I submit it with a password that meets the password rules, then an unverified account is created and a verification email is sent.
+Given an email that is already registered, when I try to sign up with it, then signup is refused with a message that does not reveal whether the account exists.
+Given I received a verification email, when I open the link before it expires, then my account is marked verified; when I open an expired or used link, then I see an error and a button to resend it.
+Given a verified account, when I log in with the correct email and password, then I am taken to my logged-in page; when I use a wrong password, then I see "email or password incorrect" and stay logged out.
+Given I forgot my password, when I request a reset and submit a new password through the emailed link, then my password changes and the reset link stops working.
+Given I am logged in, when I click Log out, then my session ends and opening any protected page sends me to the login page.
+Given I am not logged in, when a request is made to a protected API route, then the server returns 401, even if the request bypasses the UI.
+NEW COMBINED: US-01-B and US-01-C: Jurisdiction and issue-category scoping and Landing page and terms acceptance (8 hrs, Shrey)
+Task	Description	Owner	Hours
+T-42	Landing page stating what Jurix does and does not do; terms checkbox gating signup; terms_versions table + acceptance record	Shrey	4
+T-43	Tests: signup blocked without acceptance; acceptance stored with version + timestamp; re-prompt on a new version	Shrey	0.5
+T-45	Jurisdiction + issue-category selectors and POST /intake that validates and saves both on the query record	Shrey	3
+T-46	Unit tests: search blocked without both fields, unsupported jurisdiction rejected, values persisted	Shrey	0.5
+Acceptance criteria
+Given I am a first-time visitor, when I open the landing page, then I see what Jurix does and a clear statement that it does not give legal advice, before any signup button.
+Given I try to create an account through the API without accepting the terms, when the request reaches the server, then it is rejected and no account is created.
+Given I accept the terms and sign up, when my account is created, then an acceptance record is saved with my user id, the terms version, and the time.
+Given the terms change to a new version, when I next log in, then I must accept the new version before I can continue.
+Given I start a new search, when I have not chosen both a jurisdiction and an issue category, then the Search button stays disabled and I see which field is missing.
+Given I choose a jurisdiction and an issue category, when I submit, then both values are saved on the query record.
+Given a search was scoped to one jurisdiction, when retrieval runs, then only sources tagged with that jurisdiction (or federal law) are returned.
+US-01-H: Disclaimer on every view and no advice language (6.5 hrs, Khue and Shrey)
+Task	Description	Owner	Hours
+T-44	Build the reusable DisclaimerBanner component used by every results/document/export view	Shrey	1
+T-09	Server-side advice-language check middleware that flags directive phrasing ("you should", "file a claim") before responses are returned	Khue	3.5
+T-10	Wire the shared disclaimer banner into the results, answer, and source views	Khue	1
+T-11	Unit tests: directive phrases flagged, neutral text passes, banner present on every covered view	Khue	1
+Acceptance criteria
+Given I am on the results, answer, or source view, when the page loads, then the "research, not legal advice" disclaimer is visible without scrolling or clicking.
+Given the disclaimer text is changed once in the shared component, when I open any covered view, then the new text appears everywhere.
+Given a generated answer contains a directive phrase such as "you should" or "file a claim", when it passes through the server, then it is flagged and rewritten or held back before I see it.
+Given a generated answer only explains what the law says, when it passes through the server, then it is returned unchanged.
+Given I open a covered view on a phone-sized screen, when the page loads, then the disclaimer is still visible and readable.
+NEW SPLIT STORY: US-02-C-01: Situation description and returns (7.5 hrs, Shrey)
+Task	Description	Owner	Hours
+T-47	Situation textarea with live 20–2,000 character counter and an editable "extracted facts" review step, wired to an endpoint	Shrey	3.5
+T-48	Frontend tests: character limits enforced; edited facts are what gets submitted	Shrey	0.5
+T-51	Edge cases: vague input, malformed output fr, timeouts; one automatic retry, then a clear error state	Shrey	3.5
+Acceptance criteria
+Given I am typing my situation, when the text is under 20 or over 2,000 characters, then submitting is blocked and the live counter shows why.
+Given I submit a description of 20–2,000 characters, when extraction finishes, then I see the facts Jurix extracted before any search runs.
+Given the extracted facts are shown, when I edit or delete a fact and continue, then my corrected facts, not the original model output, are sent to the search.
+NEW SPLIT STORY: US-02-C-02: Fact extraction (9 hrs, Shrey)
+Task	Description	Owner	Hours
+T-50	Validate LLM output against the JSON schema before returning it	Shrey	2.5
+T-52	Unit tests: schema-valid output for sample inputs, invalid output rejected, retry and timeout paths	Shrey	1
+T-49	Real extraction service: LLM call with JSON-mode output matching the mock's contract	Shrey	5.5
+Acceptance criteria
+Given the model returns output that does not match the facts schema, when the server checks it, then it retries once, and if it fails again I see an error instead of made-up facts.
+Given extraction takes longer than the timeout, when the limit is reached, then I see a message saying extraction failed and that I can try again.
+Given a very vague description (for example, "help with my landlord"), when extraction runs, then Jurix asks me to add detail instead of inventing facts.
+US-01-D: Searchable case law (14.5 hrs, Rachel)
+Task	Description	Owner	Hours
+T-15	Case-law ingestion script: fetch and parse court opinions for one jurisdiction (e.g. CourtListener)	Rachel	5.5
+T-16	Split opinions into token chunks of about 500–1,000 with metadata (court, date, case name, citation, URL)	Rachel	2
+T-17	Embed chunks and upsert into case_law_chunks (pgvector); log each run to corpus_runs	Rachel	3
+T-18	Unit tests: parser skips malformed documents, chunk sizes and metadata correct	Rachel	0.5
+T-19	Make ingestion idempotent (re-running does not duplicate documents)	Rachel	1
+T-20	Frontend: /admin/case-law-status page showing document count, jurisdictions, last run, sample titles	Rachel	2
+T-21	Tests: upsert and dedupe behavior; status endpoint counts match the database	Rachel	0.5
+Acceptance criteria
+Given the ingestion script runs for the chosen jurisdiction, when it finishes, then real court opinions are stored in case_law_chunks with jurisdiction, court, date, case name, citation, and source URL.
+Given a source document is malformed, when ingestion reaches it, then it is logged and skipped and the rest of the run continues.
+Given the same opinions are ingested twice, when the second run finishes, then no duplicate documents exist.
+Given ingestion finished, when I open /admin/case-law-status, then I see the document count, jurisdictions covered, last run time, and five sample case titles.
+Given ingestion finished, when a test query is run directly against case_law_chunks, then it returns relevant opinions with their correct citations.
+Given a run completes, when I check corpus_runs, then a row records the run time, corpus type (case law), and number of documents.
+US-02-D: Searchable federal and state statutes (13 hrs, Noah)
+Task	Description	Owner	Hours
+T-28	Statute ingestion script: fetch and parse federal (govinfo / U.S. Code) and one state's statutes	Noah	3.5
+T-29	Chunk statutes by section with metadata (jurisdiction, title/section, effective date, URL)	Noah	2
+T-30	Embed chunks and upsert into statute_chunks (pgvector); log each run to corpus_runs	Noah	3
+T-31	Unit tests: section parsing, citation metadata, malformed input skipped and logged	Noah	0.5
+T-32	Make ingestion idempotent (re-running does not duplicate sections)	Noah	1.5
+T-33	Frontend: /admin/statute-status page showing section count, jurisdictions, last run, samples	Noah	2
+T-34	Tests: upsert and dedupe behavior; status endpoint counts match the database	Noah	0.5
+Acceptance criteria
+Given the ingestion script runs, when it finishes, then federal statutes and the chosen state's statutes are stored in statute_chunks, one or more chunks per section.
+Given a statute section is stored, when I look at its record, then it has its jurisdiction, code title and section number, effective date, and source URL.
+Given a section is malformed or missing its section number, when ingestion reaches it, then it is logged and skipped.
+Given the same statutes are ingested twice, when the second run finishes, then no duplicate sections exist.
+Given ingestion finished, when I open /admin/statute-status, then I see the section count, jurisdictions covered, last run time, and sample sections.
+Given both corpora are loaded, when I query the data, then statute chunks are labeled as statutes and never mixed up with case law.
+NEW COMBINED: US-03-D & US-07-D: Source name and last-refreshed date and Click a citation to see the exact source excerpt (11 hrs, Khue)
+Task	Description	Owner	Hours
+T-12	Show source name and "corpus last refreshed" date on results and source views, read from corpus_runs	Khue	2
+T-13	Unit tests: latest run date shown, fallback text when no run is recorded	Khue	0.5
+T-06	Build GET /sources/{id} returning full text + metadata (title, citation, jurisdiction, date, source URL) from the case-law and statute tables	Khue	3.5
+T-07	Frontend: quote-block source view, visually separate from AI text, with a "view full text" link and a 404 state	Khue	2
+T-08	Unit tests: valid id, unknown id (404), case vs statute metadata, component renders excerpt and link	Khue	0.5
+T-14	Integration: link the answer page's citation markers to the source view using real source ids	Khue	2.5
+Acceptance criteria
+Given I am viewing search results or source view, when each result is shown, then it displays its source name (for example, the court or code it came from) and “Corpus last refreshed on [date]" taken from the latest corpus_runs entry.
+Given case law and statutes were refreshed on different dates, when I view a result, then the date shown matches that result's corpus. If no ingestion run has been recorded, the page displays “Refresh date unavailable” instead of a blank or incorrect date.
+Given a new ingestion run finishes, when I reload the page, then the new date appears without any code change.
+Given an answer with citations, when I click a citation, then the exact source excerpt appears in a quote block that looks different from the AI-written text.
+Given a citation excerpt is displayed, the excerpt matches the exact source text that was validated, and a link to the full opinion or relevant statute section is provided below it.
+Given a source id that does not exist, when GET /sources/{id} is called, then it returns 404 and the page shows "Source not found" instead of a blank panel.
+Given the source is a case or a statute, when the excerpt view opens, then it shows the matching details (court and date for cases; code and section for statutes).
+Sprint 1 scope: the date reflects manual ingestion runs. The scheduled monthly refresh job (NFR-13) is in the Sprint 2 backlog.
+US-04-D: Retrieve the most relevant statutes and cases (15 hrs, Rachel - 1, Shrey)
+Task	Description	Owner	Hours
+T-22	Retrieval: pgvector cosine-similarity search filtered by jurisdiction	Rachel	3.5
+T-23	Retrieval: Postgres full-text keyword search over case law and statutes	Rachel	3.5
+T-24	Merge vector + keyword results with rank fusion behind POST /research/retrieve (agreed contract shape)	Rachel	3
+T-25	Add minimum relevance threshold and an explicit "no relevant results" response	Rachel	2
+T-26	Frontend: /research/results page listing hits with title, snippet, source type, and score	Rachel	3
+T-27	Unit tests + 10-query benchmark: jurisdiction filter respected, stable ranking, empty-result case	Shrey	1
+Acceptance criteria
+Given a scoped query with extracted facts, when retrieval runs, then it returns ranked results from both case law and statutes, combining vector and keyword search.
+Given a query scoped to one state, when results come back, then every result is from that state or federal law.
+Given no source scores above the relevance threshold, when retrieval runs, then it returns an explicit "no relevant results" response instead of weak matches.
+Given the same query is run twice on an unchanged corpus, when results come back, then they are in the same order.
+Given the 10 benchmark questions, when the test suite runs, then at least 8 have a known relevant source in the top 5 results.
+Given retrieval finishes, when I open /research/results, then I see each hit's title, a short snippet, whether it is a case or statute, and its score.
+US-05-D: Plain-language answer with a citation on every sentence (10 hrs, Noah)
+Task	Description	Owner	Hours
+T-35	Prompt template + LLM call producing structured {sentence, citations[]} output from a mock retrieval fixture	Noah	6
+T-36	Enforce the 200-word limit and suppress any sentence without a citation	Noah	1
+T-37	Unit tests with fixed fixtures: word limit, every sentence cited, malformed LLM output handled	Noah	1
+T-38	Frontend: /research/answer page showing the answer with numbered, clickable citation markers	Noah	3
+Acceptance criteria
+Given retrieved sources for my situation, when the answer is generated, then it is 200 words or fewer.
+Given a generated answer, when I read it, then every sentence has at least one citation marker linked to a retrieved source.
+Given the model produces a sentence with no supporting source, when the answer is assembled, then that sentence is removed rather than shown as fact.
+Given the model returns malformed output, when the server parses it, then it retries once and otherwise shows an error instead of a broken answer.
+Given the answer is shown on /research/answer, when I click a citation number, then it opens that source.
+Given a typical answer, when its readability is scored, then it is at about an 8th–10th grade reading level (NFR-08).
+US-06-D: Citations checked against their sources (6 hrs, Noah)
+Task	Description	Owner	Hours
+T-39	Citation validation step: each cited source id exists and its text supports the sentence (keyword overlap or one judge call)	Noah	5
+T-40	Unit tests: supported, unsupported, and missing-source citations; validator error fails safe	Noah	1
+Acceptance criteria
+Given a generated answer, when it is validated, then every citation is checked before the answer is returned to me.
+Given a citation points to a source id that does not exist, when validation runs, then that citation and its sentence are removed.
+Given a cited source does not support its sentence, when validation runs, then the sentence is removed or flagged, never shown as supported.
+Given every citation passes, when validation runs, then the answer is returned unchanged.
+Given the validator itself fails (for example, a database error), when the answer is processed, then it is not shown as validated and I see an error instead.
+Sprint 1 scope: an existence check plus a lightweight support check. Deeper semantic validation is in the Sprint 2 backlog.
+Shared tasks (not tied to one story)
+Task	Description	Owner	Hours
+T-41	Write the shared API contract doc: JSON shapes for intake, extraction, retrieval, and generation responses, agreed at the kickoff	Shrey	3.5
+T-53	End-to-end test: intake → extraction → retrieval → generation → validation → source view, run after the mocks are replaced	Shrey	1
+2.3 Workload summary
+The table shows each person's hours by week and the stories they cover.
+Team member	Week 1 (09/28–10/04)	Week 2 (10/05–10/11)	Week 3 (10/12–10/19)	Total hours
+Khue Pham	US-01-A backend + tests (10)	US-01-A frontend, US-07-D source view (10)	US-01-H, US-03-D, citation linking (10)	30
+Rachel Rafik	US-01-D ingestion (10)	US-01-D status page, US-04-D search (10)	US-04-D ranking, results page, benchmark (10)	30
+Noah Pien	US-02-D ingestion (10)	US-02-D status page, US-05-D generation (10)	US-05-D answer page, US-06-D validation (10)	30
+Shrey Agarwal	API contracts, US-01-B, banner, US-01-C (10)	US-01-C tests, US-02-C intake UI + extraction (10)	US-02-C hardening, end-to-end test (10)	30
+Team	40	40	40	120
+2.4 Gantt chart
+All 53 tasks run from 09/28 to 10/19.
+Task schedule
+Task	Story	Owner	Start	End	Hours
+T-01	US-01-A	Khue	09/28	10/01	5
+T-02	US-01-A	Khue	10/01	10/03	3
+T-03	US-01-A	Khue	10/03	10/04	2
+T-04	US-01-A	Khue	10/05	10/07	3
+T-05	US-01-A	Khue	10/07	10/07	1
+T-06	US-07-D	Khue	10/07	10/09	3
+T-07	US-07-D	Khue	10/09	10/11	2
+T-08	US-07-D	Khue	10/11	10/11	1
+T-09	US-01-H	Khue	10/12	10/14	3
+T-10	US-01-H	Khue	10/14	10/15	1
+T-11	US-01-H	Khue	10/15	10/15	1
+T-12	US-03-D	Khue	10/16	10/17	2
+T-13	US-03-D	Khue	10/17	10/18	1
+T-14	US-07-D	Khue	10/18	10/19	2
+T-15	US-01-D	Rachel	09/28	09/30	4
+T-16	US-01-D	Rachel	09/30	10/02	2
+T-17	US-01-D	Rachel	10/02	10/04	3
+T-18	US-01-D	Rachel	10/04	10/04	1
+T-19	US-01-D	Rachel	10/05	10/05	1
+T-20	US-01-D	Rachel	10/05	10/07	2
+T-21	US-01-D	Rachel	10/07	10/07	1
+T-22	US-04-D	Rachel	10/07	10/09	3
+T-23	US-04-D	Rachel	10/09	10/11	3
+T-24	US-04-D	Rachel	10/12	10/14	3
+T-25	US-04-D	Rachel	10/14	10/15	2
+T-26	US-04-D	Rachel	10/16	10/17	2
+T-27	US-04-D	Rachel	10/17	10/19	3
+T-28	US-02-D	Noah	09/28	09/30	4
+T-29	US-02-D	Noah	09/30	10/02	2
+T-30	US-02-D	Noah	10/02	10/04	3
+T-31	US-02-D	Noah	10/04	10/04	1
+T-32	US-02-D	Noah	10/05	10/05	1
+T-33	US-02-D	Noah	10/05	10/07	2
+T-34	US-02-D	Noah	10/07	10/07	1
+T-35	US-05-D	Noah	10/07	10/11	6
+T-36	US-05-D	Noah	10/12	10/12	1
+T-37	US-05-D	Noah	10/12	10/13	1
+T-38	US-05-D	Noah	10/13	10/15	2
+T-39	US-06-D	Noah	10/15	10/18	4
+T-40	US-06-D	Noah	10/18	10/19	2
+T-41	Shared	Shrey	09/28	09/29	2
+T-42	US-01-B	Shrey	09/29	10/02	4
+T-43	US-01-B	Shrey	10/02	10/02	1
+T-44	US-01-H	Shrey	10/02	10/03	1
+T-45	US-01-C	Shrey	10/03	10/04	2
+T-46	US-01-C	Shrey	10/05	10/05	1
+T-47	US-02-C	Shrey	10/05	10/07	3
+T-48	US-02-C	Shrey	10/07	10/08	1
+T-49	US-02-C	Shrey	10/08	10/11	5
+T-50	US-02-C	Shrey	10/12	10/13	2
+T-51	US-02-C	Shrey	10/13	10/15	3
+T-52	US-02-C	Shrey	10/16	10/18	3
+T-53	Shared	Shrey	10/18	10/19	2
+3. Backlog
+These are the other 38 user stories from our Product Backlog, plus the remaining scope of US-03-D and US-06-D.
+Remaining
+ID	User Story	Priority
+US-03-D (rest)	Scheduled monthly corpus refresh job (Celery beat), completing NFR-13.	High
+US-06-D (rest)	Deeper semantic citation validation beyond the Sprint 1 existence and support check.	High
+US-02-A	As a user, I would like to sign in with Google, and have Jurix link it to my existing account when the Google email matches an email/password account, so that I don't end up with two separate accounts holding different matters.	High
+US-04-A	As a user, I would like to edit my name, email, default jurisdiction, and display theme (light/dark) on one settings page, so that my account and search defaults stay current.	Medium
+US-02-B	As a new user, I would like a skippable walkthrough on first login and clickable example queries on every empty screen, so that I know how to start a search and upload a contract.	Medium
+US-08-D	As a user, I would like each case in my results to show a summary of at most 60 words with court, date, and jurisdiction, so that I can scan results before opening them.	Medium
+US-09-D	As a user, I would like to ask up to 10 follow-up questions under a result, where each follow-up re-searches the legal corpus using my original facts plus the new question, so that I can dig deeper without re-entering my situation and every follow-up answer is still cited.	Medium
+US-11-D	As a user, I would like to choose between "Simple" and "Detailed" explanations, so that answers match my comfort with legal language.	Medium
+US-01-E	As a user, I would like to upload a PDF, DOCX, or TXT file up to 20 MB, or paste up to 100,000 characters of text, with these limits shown before I choose, so that I can analyze a contract or a Terms of Service copied from a website.	High
+US-02-E	As a user, I would like my document split into individual numbered clauses, so that each term can be explained and tagged on its own.	High
+US-03-E	As a user, I would like each clause highlighted in my document with a plain-language explanation of at most 60 words, so that I understand what I'm agreeing to before I sign.	High
+US-04-E	As a user, I would like clauses matching mandatory arbitration, auto-renewal, unilateral amendment, liability waiver, or non-compete to be labeled with that category and a one-line reason, so that I know what to look out for.	Medium
+US-05-E	As a user, I would like to see the current processing stage and a clauses-analyzed count while my document runs, and be able to leave the page without losing the job, so that I can tell it's still working.	Medium
+US-01-F	As a user, I would like to save a research session or document analysis as a matter, see all my matters on a board, and edit each matter's name, description, jurisdiction, status, and tags, so that I can manage several legal situations in one place.	High
+US-03-F	As a user, I would like to write multiple formatted notes inside a matter, so that I can record what happened and what I plan to do.	High
+US-04-F	As a user, I would like to add research answers, cases, statutes, clauses, and uploaded documents to a matter from wherever they appear, and remove them without deleting the original, so that everything about one issue stays together.	High
+US-02-H	As a user whose intake mentions a deadline, court date, or eviction notice, I would like a banner recommending licensed counsel with contact details for legal aid organizations in my jurisdiction, so that I don't miss a deadline relying on self-research.	High
+US-03-H	As a user, I would like each answer labeled High, Moderate, or Low support with a tooltip explaining the rule, so that I know how much weight to give it.	Medium
+US-06-H	As a user, I would like Jurix to tell me when it cannot answer and why, so that I don't mistake silence or speculation for established law.	High
+US-07-H	As a Jurix team member, I would like an automated evaluation that runs the benchmark questions and sample contracts through the full pipeline, so that retrieval, citation, and readability quality are measured on every change.	High
+US-03-A	As a user, I would like to delete my account through a confirmation dialog that lists exactly what will be removed, so that I control my own legal information.	Medium
+US-05-A	As a user, I would like to see every device where I am logged in and sign out of any of them remotely, so that I can secure my legal research if I used a shared or lost device.	Medium
+US-10-D	As a user, I would like to select exactly two jurisdictions and see a side-by-side table of how each treats my issue, so that I understand the differences if I'm moving or my dispute crosses state lines.	Medium
+US-12-D	As a user, I would like to have research alerts/saved searches that lets me save a query and receive updates when new relevant cases or laws appear, so I can stay up to date on my legal work.	Medium
+US-13-D	As a user, I would like to build a timeline in my case and record events, dates, communications, and documents chronologically within a matter, and see how different laws may have affected my case in different periods of time.	Medium
+US-06-E	As a user, I would like a list of all my uploaded documents where I can open, rename, or delete any of them, so that I can revisit past analyses and remove contracts I no longer want stored.	Medium
+US-07-E	As a user, I would like to ask a question about a specific clause and get an answer of at most 150 words that quotes the clause and cites relevant law in my jurisdiction, so that I get clarification in context.	Medium
+US-08-E	As a user, I would like each risk-flagged clause to show up to 3 statutes or cases from my jurisdiction that address that type of clause, so that I can see whether the law limits it.	Medium
+US-02-F	As a user, I would like to search my matters by keyword and filter them by status, tag, and jurisdiction, with archived matters hidden unless I filter for them, so that I can find past research quickly and keep my board uncluttered.	Medium
+US-05-F	As a user, I would like to bookmark a case, statute, or clause either into a specific matter or to a general saved-sources list, and pin bookmarks to the top of that list, so that key sources stay reachable.	Medium
+US-06-F	As a user, I would like a timeline of activity within a matter, so that I can see how my research developed.	Medium
+US-07-F	As a user, I would like to export a matter as a PDF or create a read-only share link that expires, so that I can bring my research to a consultation with an attorney.	Medium
+US-01-G	As a user, I would like to see my past searches and re-run any of them with the new results shown next to the original results, so that I can retrace what I looked into and tell whether anything changed.	Medium
+US-02-G	As a user, I would like to delete individual history entries, clear all history, or pause history recording, so that my past legal questions are not kept in the app.	Medium
+US-04-H	As a user, I would like to rate a research answer or clause explanation thumbs up or down and choose a reason, so that the team can identify weak spots in retrieval or generation quality.	Medium
+US-05-H	As a user, I would like to report a technical problem through a form that automatically captures what I was doing, and see a confirmation that it was sent, so that the team can reproduce it.	Medium
+US-01-I	As a user, I would like to hover over or tap an unfamiliar legal term to see a plain-language definition, so that I don't have to leave the page to look it up.	Medium
+US-02-I	As a user, I would like to copy any citation in Bluebook format, or copy all sources in a matter as one formatted list, so that I can paste them into my own documents.	Medium
+US-03-I	As a user, I would like every error message to name what failed and whether retrying will help (e.g. "Upload failed: file over 20 MB. Try a smaller file."), so that I know my next step.	Medium
+US-04-I	As a user, I would like one search box (also opened with Ctrl/Cmd+K) that finds my matters, documents, notes, and saved sources, so that I can reach any of my work from any page.	Medium
+
+so im supposed to do user story 01-A, and i need to spend 13.5 hours on it, what is my best plan
+
+Answer:
+Yes. Given your Sprint 1 document, US-01-A is actually a 13.5-hour task, and since you've decided to use Clerk, I would change the implementation strategy from the document's original "build authentication ourselves" approach.
+The biggest thing is: do not spend your 13.5 hours implementing password hashes, verification tokens, reset tokens, JWTs, or session invalidation yourself. Clerk should handle those.
+Your responsibility becomes integrating Clerk correctly with your FastAPI + PostgreSQL application, protecting your API, and maintaining your local app.users record.
+Your 13.5-hour plan
+I'd divide it like this:
+Phase	Work	Hours
+1	Database/User model + migration	1.5
+2	Clerk setup + frontend auth	2.5
+3	FastAPI ↔ Clerk authentication	3.0
+4	Local user synchronization	1.5
+5	Protected routes + logout/session behavior	1.5
+6	Auth frontend polish	1.0
+7	Unit tests	1.0
+8	End-to-end integration tests	0.5
+9	Documentation / cleanup	1.0
+Total		13.5
+
+
+I'd tackle them in that order.
+1. Database/User model — 1.5 hrs
+You already have your database infrastructure:
+app/core/database.py
+
+Next create:
+app/models/user.py
+
+I'd use:
+class User(Base):    __tablename__ = "users"    __table_args__ = {"schema": APP_SCHEMA}    id: Mapped[int] = mapped_column(primary_key=True)    clerk_user_id: Mapped[str] = mapped_column(        String(255),        unique=True,        index=True,        nullable=False,    )    email: Mapped[str] = mapped_column(        String(255),        nullable=False,    )    created_at: Mapped[datetime] = mapped_column(        DateTime,        default=datetime.utcnow,        nullable=False,    )
+
+
+Do not include:
+password_hashemail_verifiedverification_tokenreset_token
+
+
+because Clerk owns those.
+Then:
+Alembic migration
+       ↓
+app.users
+
+Verify that the table actually exists in PostgreSQL.
+Goal at 1.5 hours
+You should be able to run something like:
+SELECT * FROM app.users;
+
+and see the table.
+2. Clerk setup + frontend auth — 2.5 hrs
+Now configure Clerk in your Next.js frontend.
+Your frontend should have:
+/signup
+/login
+
+and eventually:
+/reset-password
+
+But Clerk provides the authentication UI/functionality, so don't spend hours creating your own password forms unless your team specifically wants a custom UI.
+The flow should be:
+/signup
+   ↓
+Clerk
+   ↓
+email + password
+   ↓
+email verification
+   ↓
+authenticated session
+
+You should test:
+- Create account
+- Email verification
+- Login
+- Incorrect password
+- Password reset
+- Logout
+At this point, don't even involve FastAPI yet.
+Goal
+You can successfully:
+Sign up
+   ↓
+Verify
+   ↓
+Log in
+   ↓
+Log out
+
+entirely through Clerk.
+3. FastAPI ↔ Clerk authentication — 3 hrs
+This is probably the most important part of your work.
+Your backend needs to know:
+Is this request authenticated, and which user is making it?
+
+Your request should look conceptually like:
+Next.js
+   │
+   │ Authorization: Bearer <Clerk token>
+   ↓
+FastAPI
+   │
+   ↓
+verify Clerk token
+   │
+   ↓
+clerk_user_id
+
+Then create a reusable dependency.
+Something conceptually like:
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+Then protected endpoints become:
+@router.get("/me")def get_me(user: CurrentUser):    return user
+
+
+The important part is that the frontend should not be trusted to simply tell FastAPI who the user is.
+Don't do:
+{
+  "user_id": 123
+}
+
+and trust that value.
+Instead:
+Clerk authentication token
+          ↓
+FastAPI verifies it
+          ↓
+extract Clerk user ID
+          ↓
+lookup local user
+
+4. Local user synchronization — 1.5 hrs
+This is where your PostgreSQL users table becomes useful.
+Suppose Clerk gives you:
+clerk_user_id = user_2abc123
+
+Your backend does:
+SELECT * FROM app.users
+WHERE clerk_user_id = 'user_2abc123'
+
+If found
+Return that user.
+If not found
+Create:
+app.users
+--------------------------------
+id:             17
+clerk_user_id:  user_2abc123
+email:          user@example.com
+created_at:     ...
+
+This gives you:
+Clerk
+  │
+  │ user_2abc123
+  ↓
+app.users
+  │
+  │ id = 17
+  ↓
+app.matters
+app.documents
+app.searches
+...
+
+I strongly recommend that your internal users.id remain the foreign key for your application tables.
+Don't make every future table depend directly on Clerk.
+5. Protected routes + logout/session behavior — 1.5 hrs
+Now prove that authentication actually protects your backend.
+Create a test endpoint:
+GET /auth/me
+
+Expected behavior:
+Logged in
+GET /auth/me
+Authorization: Bearer <valid token>
+
+→ 200
+{
+    "id": 17,
+    "email": "..."
+}
+
+Not logged in
+GET /auth/me
+
+→ 401 Unauthorized
+
+Invalid token
+GET /auth/me
+Authorization: Bearer garbage
+
+→ 401 Unauthorized
+
+This directly satisfies one of your acceptance criteria:
+"Given I am not logged in, when a request is made to a protected API route, then the server returns 401, even if the request bypasses the UI."
+
+Also test that after logout, protected pages can't be accessed.
+6. Frontend polish — 1 hour
+Your sprint specifically asks for:
+signup, login, and reset-password pages plus a logged-in shell page with a logout button
+
+So make sure the frontend has:
+/signup
+/login
+/reset-password
+/app
+
+And:
+/app
+ ├── user information
+ └── Logout
+
+The logged-in shell should not render for unauthenticated users.
+7. Unit tests — 1 hour
+Your original T-03 asks for:
+signup validation, duplicate email, correct/incorrect login, no user enumeration, expired verify/reset tokens
+
+With Clerk, you don't need to unit-test Clerk's internal password hashing/token expiration implementation.
+Instead, test your integration boundaries.
+I'd write tests for:
+Authentication
+valid Clerk token → authenticated user
+invalid token → 401
+missing token → 401
+
+User lookup
+known clerk_user_id → existing User
+unknown clerk_user_id → User created
+
+Authorization
+User A → can access User A's data
+User A → cannot access User B's data
+
+That last one is particularly important for Jurix because eventually you'll have:
+app.matters
+app.documents
+app.searches
+
+containing potentially sensitive user research.
+8. End-to-end test — 0.5 hr
+Run the complete flow:
+Signup
+  ↓
+Email verification
+  ↓
+Login
+  ↓
+GET /auth/me
+  ↓
+Protected page
+  ↓
+Logout
+  ↓
+GET /auth/me
+  ↓
+401
+
+This maps almost directly to T-05.
+9. Documentation + cleanup — 1 hr
+Document the authentication architecture so your teammates know how to interact with it.
+I'd add something like:
+docs/authentication.md
+
+with:
+Authentication:
+    Clerk
+
+Database:
+    PostgreSQL
+
+Local user:
+    app.users
+
+Authentication identity:
+    clerk_user_id
+
+Backend:
+    FastAPI verifies Clerk token
+
+Authorization:
+    FastAPI determines access based on local user.id
+
+Also document how teammates get the authenticated user in a route.
+For example:
+@router.get("/something")def something(    user: CurrentUser,    db: DbSession,):    ...
+
+
+That's going to be extremely useful when Rachel, Noah, and Shrey start building their routes.
+How this maps to your existing tasks
+Your document currently says:
+T-01 — 5 hours
+Build signup and login endpoints (Auth.js/Clerk, email + password) and users table (id, email, password hash, email_verified, created_at)
+
+I'd modify this task internally to:
+T-01 — Clerk authentication integration
+
+- Create app.users model
+- Create Alembic migration
+- Configure Clerk
+- Configure frontend authentication
+- Integrate Clerk authentication with FastAPI
+- Create current-user dependency
+- Synchronize Clerk users with app.users
+
+Do not create password_hash or email_verified if Clerk is your identity provider.
+T-02 — 5 hours
+Add email verification tokens, forgot/reset password endpoints, logout (session invalidation), and route-protection middleware
+
+With Clerk:
+Email verification       → Clerk
+Forgot password          → Clerk
+Reset password           → Clerk
+Session management       → Clerk
+Logout                   → Clerk
+Frontend route protection → Clerk
+Backend route protection  → Your FastAPI dependency
+
+So your work becomes primarily integration and backend verification, rather than implementing those mechanisms yourself.
+T-03 — 0.5 hours
+Instead of testing Clerk internals, test:
+Missing token → 401
+Invalid token → 401
+Valid token → authenticated
+Unknown Clerk ID → local user created
+Known Clerk ID → local user returned
+
+T-04 — 2.5 hours
+This remains mostly frontend:
+Signup
+Login
+Reset password
+Logged-in shell
+Logout
+
+Clerk makes this substantially easier.
+T-05 — 0.5 hours
+Run the complete:
+signup
+→ verification
+→ login
+→ protected API
+→ logout
+→ protected API returns 401
+
+Your Git branches
+Since you previously asked about branch naming, I'd make your work easy to review by splitting it into small commits/branches if your team workflow permits.
+Something like:
+US-01-A/user-model
+US-01-A/clerk-integration
+US-01-A/fastapi-auth
+US-01-A/protected-routes
+US-01-A/auth-tests
+
+Or, if your team expects one branch per user story:
+US-01-A-account-authentication
+
+with commits:
+feat: add User model and migration
+feat: configure Clerk authentication
+feat: add FastAPI current user dependency
+feat: protect authenticated routes
+test: add authentication integration tests
+docs: document authentication flow
+
+The most important architectural decision
+I'd make sure your team agrees on this before you start coding:
+                    ┌─────────────┐
+                    │   Clerk     │
+                    │             │
+                    │ passwords   │
+                    │ verification│
+                    │ sessions    │
+                    │ reset       │
+                    └──────┬──────┘
+                           │
+                    clerk_user_id
+                           │
+                           ↓
+                    ┌─────────────┐
+                    │  FastAPI    │
+                    │             │
+                    │ auth        │
+                    │ dependency  │
+                    └──────┬──────┘
+                           │
+                           ↓
+                    ┌─────────────┐
+                    │ app.users   │
+                    │             │
+                    │ id          │
+                    │ clerk_id    │
+                    │ email       │
+                    └──────┬──────┘
+                           │
+              ┌────────────┼────────────┐
+              ↓            ↓            ↓
+           matters      searches     documents
+
+Clerk authenticates the person. Your database identifies the application user. FastAPI controls authorization.
+That division of responsibility is what I'd aim to have working by the end of your 13.5 hours.
+
+Prompt:
+now that ive done the entire user authentication flow through clerk, how do i connect with fastapi and postgresql
+
+Answer:
+Yes. Now that Clerk handles the entire authentication lifecycle, your FastAPI/PostgreSQL integration should be much simpler.
+The architecture you want is:
+Next.js
+   │
+   │ Clerk session/token
+   ▼
+Clerk ────────────────┐
+                      │
+                      ▼
+                  FastAPI
+                      │
+              verify Clerk token
+                      │
+                      ▼
+              clerk_user_id
+                      │
+                      ▼
+              PostgreSQL
+                app.users
+                      │
+                      ▼
+          your application data
+        matters / documents / etc.
+
+The key idea is:
+Clerk authenticates the user. FastAPI identifies the user from Clerk. PostgreSQL stores your application's user record and data.
+
+You should not send a user ID from the frontend and trust it.
+1. Create your local users table
+Your PostgreSQL database should have something like:
+app.users
+────────────────────────────
+id                PK
+clerk_user_id     UNIQUE
+email
+created_at
+
+You don't need:
+password_hash
+verification_token
+reset_token
+email_verified
+
+because Clerk owns those responsibilities.
+Your SQLAlchemy model can be:
+# app/models/user.pyfrom datetime import datetimefrom sqlalchemy import DateTime, Stringfrom sqlalchemy.orm import Mapped, mapped_columnfrom app.core.database import APP_SCHEMA, Baseclass User(Base):    __tablename__ = "users"    __table_args__ = {"schema": APP_SCHEMA}    id: Mapped[int] = mapped_column(primary_key=True)    clerk_user_id: Mapped[str] = mapped_column(        String(255),        unique=True,        index=True,        nullable=False,    )    email: Mapped[str] = mapped_column(        String(255),        nullable=False,    )    created_at: Mapped[datetime] = mapped_column(        DateTime,        default=datetime.utcnow,        nullable=False,    )
+
+
+And make sure it gets imported:
+# app/models/__init__.pyfrom app.models.user import User
+
+
+2. Run your database migration
+If you're using Alembic, generate a migration:
+alembic revision --autogenerate -m "create users table"
+
+Then:
+alembic upgrade head
+
+You should end up with:
+PostgreSQL
+└── app
+    └── users
+        ├── id
+        ├── clerk_user_id
+        ├── email
+        └── created_at
+
+Your existing database.py is already set up nicely for this:
+APP_SCHEMA = "app"LAW_SCHEMA = "law"
+
+
+3. Connect FastAPI to Clerk
+This is the most important part.
+Your frontend will have a Clerk-authenticated session. When it calls FastAPI, it needs to send the Clerk authentication token.
+Conceptually:
+Browser
+   │
+   │ Authorization: Bearer <Clerk token>
+   ▼
+FastAPI
+   │
+   │ verify token
+   ▼
+Clerk
+   │
+   │ valid
+   ▼
+clerk_user_id = "user_..."
+
+FastAPI should then use that clerk_user_id to find the corresponding PostgreSQL user.
+4. Create app/core/auth.py
+I'd make authentication a reusable FastAPI dependency.
+Something conceptually like:
+# app/core/auth.py    if not authorization:        raise HTTPException(            status_code=401,            detail="Not authenticated",        )    # 2. Extract Bearer token    if not authorization.startswith("Bearer "):        raise HTTPException(            status_code=401,            detail="Invalid authentication scheme",        )    token = authorization.removeprefix("Bearer ").strip()    # 3. Verify token with Clerk    clerk_user_id = verify_clerk_token(token)    if not clerk_user_id:        raise HTTPException(            status_code=401,            detail="Invalid authentication token",        )    # 4. Find local user    result = await db.execute(        select(User).where(            User.clerk_user_id == clerk_user_id        )    )    user = result.scalar_one_or_none()    # 5. Create local user if necessary    if user is None:        # get email from verified Clerk claims        email = get_email_from_clerk_claims(token)        user = User(            clerk_user_id=clerk_user_id,            email=email,        )        db.add(user)        db.commit()        db.refresh(user)    return user
+
+
+There is one intentionally abstract part above:
+verify_clerk_token(token)
+
+
+You should implement this using Clerk's backend token verification mechanism, rather than writing your own JWT verification logic.
+The important thing is that your FastAPI application verifies that the token was actually issued by Clerk.
+5. Make a /auth/me endpoint
+This is the easiest way to test your entire architecture.
+Create:
+# app/routers/auth.pyfrom fastapi import APIRouterfrom app.core.auth import get_current_userfrom app.core.database import DbSessionfrom app.models.user import Userrouter = APIRouter(prefix="/auth", tags=["auth"])@router.get("/me")def get_me(    user: User = Depends(get_current_user),):    return {        "id": user.id,        "clerk_user_id": user.clerk_user_id,        "email": user.email,    }
+
+
+You'll need:
+from fastapi import APIRouter, Depends
+
+
+Then register it:
+# app/main.pyfrom app.routers import authapp.include_router(auth.router)
+
+
+6. Call FastAPI from your Next.js frontend
+Now suppose your frontend has a logged-in Clerk user.
+The frontend gets the Clerk token and sends it to FastAPI.
+Conceptually:
+const token = await getToken();
+
+const response = await fetch(
+  "http://localhost:8000/auth/me",
+  {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  }
+);
+
+So the request looks like:
+GET /auth/me
+Authorization: Bearer eyJ...
+
+FastAPI:
+Bearer token
+      ↓
+verify with Clerk
+      ↓
+clerk_user_id
+      ↓
+SELECT * FROM app.users
+WHERE clerk_user_id = ...
+      ↓
+User
+
+7. Automatically create the PostgreSQL user
+This is an important design decision.
+Suppose Vee signs up through Clerk.
+Clerk creates:
+Clerk
+user_id = user_2abc123
+email = vee@example.com
+
+But PostgreSQL doesn't know about that user yet.
+When Vee makes the first authenticated request:
+GET /auth/me
+
+FastAPI does:
+SELECT *
+FROM app.users
+WHERE clerk_user_id = 'user_2abc123';
+
+Nothing is found.
+So FastAPI creates:
+app.users
+
+id   clerk_user_id    email
+1    user_2abc123     vee@example.com
+
+From then on, every request finds:
+user_2abc123
+       ↓
+PostgreSQL user.id = 1
+
+This is sometimes called just-in-time user provisioning.
+8. Use your local id for everything else
+This is especially important for Jurix.
+Suppose you eventually have:
+app.users
+app.matters
+app.documents
+app.searches
+
+Don't do:
+matters.clerk_user_id
+documents.clerk_user_id
+searches.clerk_user_id
+
+Instead:
+users
+────────────────
+id = 1
+clerk_user_id = user_abc
+
+
+matters
+────────────────
+id = 15
+user_id = 1
+
+
+documents
+────────────────
+id = 42
+user_id = 1
+matter_id = 15
+
+So:
+Clerk
+  │
+  │ user_abc
+  ▼
+app.users
+  │
+  │ id = 1
+  ├───────────────┐
+  ▼               ▼
+app.matters    app.documents
+user_id=1      user_id=1
+
+This keeps your application database independent from Clerk's internal IDs.
+9. Protect every user-specific endpoint
+Once you have:
+get_current_user()
+
+
+you can reuse it everywhere.
+For example:
+@router.get("/matters")def get_my_matters(    db: DbSession,    current_user: User = Depends(get_current_user),):    return db.query(Matter).filter(        Matter.user_id == current_user.id    ).all()
+
+
+This is much safer than:
+@router.get("/matters")def get_matters(user_id: int):    ...
+
+
+because a malicious frontend could simply change:
+user_id=1
+
+to:
+user_id=2
+
+With the dependency approach:
+Clerk token
+     ↓
+FastAPI determines current_user
+     ↓
+current_user.id = 1
+     ↓
+query WHERE user_id = 1
+
+The frontend never gets to choose whose data it accesses.
+10. Your final architecture
+For Jurix, I'd structure it approximately like this:
+02_backend/
+└── app/
+    ├── main.py
+    │
+    ├── core/
+    │   ├── config.py
+    │   ├── database.py
+    │   └── auth.py
+    │
+    ├── models/
+    │   ├── __init__.py
+    │   ├── user.py
+    │   ├── matter.py
+    │   └── document.py
+    │
+    ├── routers/
+    │   ├── auth.py
+    │   ├── matters.py
+    │   ├── documents.py
+    │   └── search.py
+    │
+    ├── services/
+    │   ├── user_service.py
+    │   ├── matter_service.py
+    │   └── ...
+    │
+    ├── ai/
+    └── ingestion/
+
+And the request flow becomes:
+                 ┌─────────────┐
+                 │    Clerk    │
+                 │             │
+                 │ Auth        │
+                 │ Sessions    │
+                 │ Verification│
+                 │ Passwords   │
+                 └──────┬──────┘
+                        │
+                   Clerk token
+                        │
+                        ▼
+┌──────────────┐   ┌─────────────┐
+│   Next.js    │──▶│   FastAPI   │
+│              │   │             │
+│ Clerk UI     │   │ Verify token│
+└──────────────┘   │      │      │
+                   │      ▼      │
+                   │ current_user
+                   └──────┬──────┘
+                          │
+                          ▼
+                   ┌──────────────┐
+                   │ PostgreSQL   │
+                   │              │
+                   │ app.users    │
+                   │ app.matters  │
+                   │ app.documents│
+                   └──────────────┘
+
+What I would implement next
+Since you've already finished the Clerk frontend authentication flow, don't spend time rebuilding authentication. Your next sequence should be:
+1. Create app.users SQLAlchemy model
+2. Create/run Alembic migration
+3. Implement Clerk token verification in FastAPI
+4. Create get_current_user() dependency
+5. Create GET /auth/me
+6. Automatically create/sync app.users from Clerk
+7. Call /auth/me from Next.js with the Clerk token
+8. Test unauthenticated → 401
+9. Test authenticated → local PostgreSQL user returned
+10. Use current_user.id to protect Matters/Documents/etc.
+The critical bridge you're building is really just:
+Clerk user
+    ↓
+verified Clerk token
+    ↓
+FastAPI
+    ↓
+clerk_user_id
+    ↓
+app.users
+    ↓
+local user.id
+    ↓
+all Jurix data
+
+Once that bridge works, the rest of your backend authorization becomes significantly easier.
+
+Prompt:
+from fastapi import APIRouter, Depends
+
+from app.core.auth import get_current_user
+
+from app.core.db import DbSession
+
+from app.models.user import User
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.get("/me")
+
+def get_me(
+
+    user: User = Depends(get_current_user),
+
+):
+
+    return {
+
+        "id": user.id,
+
+        "clerk_user_id": user.clerk_user_id,
+
+        "email": user.email,
+
+    }
+is this correct
+
+Answer:
+Yes. Since your goal is to call your FastAPI /auth/me endpoint immediately after Clerk sign-in, you can add getToken from useAuth() directly to your existing sign-in page.
+The flow will be:
+User submits email/password
+        ↓
+Clerk signIn.password()
+        ↓
+signIn.finalize()
+        ↓
+Clerk session established
+        ↓
+getToken()
+        ↓
+GET http://localhost:8000/auth/me
+Authorization: Bearer <Clerk token>
+        ↓
+FastAPI verifies token
+        ↓
+Creates/finds PostgreSQL User
+        ↓
+returns user
+
+Here's your combined page:
+:
+"use client";
+
+import { useSignIn, useAuth } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
+import React from "react";
+
+export default function Page() {
+  const { signIn, errors, fetchStatus } = useSignIn();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+
+  const router = useRouter();
+
+  const [emailAddress, setEmailAddress] = React.useState("");
+  const [password, setPassword] = React.useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const { error } = await signIn.password({
+      emailAddress,
+      password,
+    });
+
+    if (error) {
+      console.error(JSON.stringify(error, null, 2));
+      return;
+    }
+
+    if (signIn.status === "complete") {
+      await signIn.finalize({
+        navigate: async ({ session, decorateUrl }) => {
+          if (session?.currentTask) {
+            console.log(session.currentTask);
+            return;
+          }
+
+          // Get the Clerk session token
+          const token = await getToken();
+
+          if (!token) {
+            console.error("Could not get Clerk session token.");
+            return;
+          }
+
+          // Send Clerk token to FastAPI
+          try {
+            const response = await fetch(
+              "http://localhost:8000/auth/me",
+              {
+                method: "GET",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+              }
+            );
+
+            if (!response.ok) {
+              console.error(
+                "FastAPI authentication failed:",
+                response.status
+              );
+              return;
+            }
+
+            const user = await response.json();
+
+            console.log("Authenticated PostgreSQL user:", user);
+
+            // Navigate after FastAPI authentication succeeds
+            const url = decorateUrl("/");
+
+            if (url.startsWith("http")) {
+              window.location.href = url;
+            } else {
+              router.push(url);
+            }
+          } catch (error) {
+            console.error(
+              "Failed to connect to FastAPI:",
+              error
+            );
+          }
+        },
+      });
+    } else {
+      console.error(
+        "Sign-in attempt not complete:",
+        signIn
+      );
+    }
+  };
+
+  // Wait for Clerk to load
+  if (!isLoaded) {
+    return <div>Loading...</div>;
+  }
+
+  return (
+    <>
+      <h1>Sign in</h1>
+
+      <form onSubmit={handleSubmit}>
+        <div>
+          <label htmlFor="email">
+            Enter email address
+          </label>
+
+          <input
+            id="email"
+            name="email"
+            type="email"
+            value={emailAddress}
+            onChange={(e) =>
+              setEmailAddress(e.target.value)
+            }
+          />
+        </div>
+
+        <div>
+          <label htmlFor="password">
+            Enter password
+          </label>
+
+          <input
+            id="password"
+            name="password"
+            type="password"
+            value={password}
+            onChange={(e) =>
+              setPassword(e.target.value)
+            }
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={fetchStatus === "fetching"}
+        >
+          Sign-in
+        </button>
+
+        {errors && (
+          <p>Email or password is incorrect.</p>
+        )}
+      </form>
+
+      {/* Debugging */}
+      {errors && (
+        <pre>
+          {JSON.stringify(errors, null, 2)}
+        </pre>
+      )}
+    </>
+  );
+}
+One important change from your original code
+You don't need:
+const { userId, sessionId, getToken, isLoaded, isSignedIn } =
+  useAuth();
+for the sign-in page.
+You only need:
+const { getToken, isLoaded } = useAuth();
+because signIn already handles the authentication process.
+
+However, there's one issue I'd change
+I wouldn't put the FastAPI request inside navigate long-term.
+navigate is primarily intended to handle where Clerk sends the user after the sign-in flow. Your backend synchronization is a separate concern.
+A cleaner approach is:
+signIn.password()
+       ↓
+signIn.finalize()
+       ↓
+Clerk session established
+       ↓
+getToken()
+       ↓
+FastAPI /auth/me
+       ↓
+PostgreSQL user created/found
+       ↓
+router.push("/")
+That means you can simplify your finalize():
+await signIn.finalize();
+and then:
+const token = await getToken();
+
+const response = await fetch(
+  "http://localhost:8000/auth/me",
+  {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  }
+);
+
+const user = await response.json();
+
+router.push("/");
+But there's an even more important architectural point: you don't actually need to call /auth/me specifically during login.
+For Jurix, I'd recommend that any authenticated request to FastAPI automatically creates the local PostgreSQL user if they don't exist.
+For example:
+User signs in with Clerk
+       ↓
+Clerk session
+       ↓
+User visits Jurix
+       ↓
+GET /matters
+       ↓
+FastAPI verifies Clerk token
+       ↓
+get_current_user()
+       ↓
+Does app.users contain clerk_user_id?
+       ↓
+      NO
+       ↓
+Create PostgreSQL User
+       ↓
+Return user's matters
+Then /auth/me is useful primarily as a test/debug endpoint, while get_current_user() becomes the reusable authentication layer for all of your Jurix APIs.
+Also, replace:
+"https://api.example.com/data"
+with your actual backend URL, probably:
+"http://localhost:8000/auth/me"
+during local development.
+Finally, if your Next.js app and FastAPI are running on different ports, you'll likely need CORS configured in FastAPI for your Next.js origin, e.g. http://localhost:3000.
+
+
+
+"use client";
+
+import { useSignIn, useAuth } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
+import React from "react";
+
+export default function Page() {
+  const { signIn, errors, fetchStatus } = useSignIn();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+
+  const router = useRouter();
+
+  const [emailAddress, setEmailAddress] = React.useState("");
+  const [password, setPassword] = React.useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const { error } = await signIn.password({
+      emailAddress,
+      password,
+    });
+
+    if (error) {
+      console.error(JSON.stringify(error, null, 2));
+      return;
+    }
+
+    if (signIn.status === "complete") {
+      await signIn.finalize({
+        navigate: async ({ session, decorateUrl }) => {
+          if (session?.currentTask) {
+            console.log(session.currentTask);
+            return;
+          }
+
+          // Get the Clerk session token
+          const token = await getToken();
+
+          if (!token) {
+            console.error("Could not get Clerk session token.");
+            return;
+          }
+
+          // Send Clerk token to FastAPI
+          try {
+            const response = await fetch(
+              "http://localhost:8000/auth/me",
+              {
+                method: "GET",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+              }
+            );
+
+            if (!response.ok) {
+              console.error(
+                "FastAPI authentication failed:",
+                response.status
+              );
+              return;
+            }
+
+            const user = await response.json();
+
+            console.log("Authenticated PostgreSQL user:", user);
+
+            // Navigate after FastAPI authentication succeeds
+            const url = decorateUrl("/");
+
+            if (url.startsWith("http")) {
+              window.location.href = url;
+            } else {
+              router.push(url);
+            }
+          } catch (error) {
+            console.error(
+              "Failed to connect to FastAPI:",
+              error
+            );
+          }
+        },
+      });
+    } else {
+      console.error(
+        "Sign-in attempt not complete:",
+        signIn
+      );
+    }
+  };
+
+  // Wait for Clerk to load
+  if (!isLoaded) {
+    return <div>Loading...</div>;
+  }
+
+  return (
+    <>
+      <h1>Sign in</h1>
+
+      <form onSubmit={handleSubmit}>
+        <div>
+          <label htmlFor="email">
+            Enter email address
+          </label>
+
+          <input
+            id="email"
+            name="email"
+            type="email"
+            value={emailAddress}
+            onChange={(e) =>
+              setEmailAddress(e.target.value)
+            }
+          />
+        </div>
+
+        <div>
+          <label htmlFor="password">
+            Enter password
+          </label>
+
+          <input
+            id="password"
+            name="password"
+            type="password"
+            value={password}
+            onChange={(e) =>
+              setPassword(e.target.value)
+            }
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={fetchStatus === "fetching"}
+        >
+          Sign-in
+        </button>
+
+        {errors && (
+          <p>Email or password is incorrect.</p>
+        )}
+      </form>
+
+      {/* Debugging */}
+      {errors && (
+        <pre>
+          {JSON.stringify(errors, null, 2)}
+        </pre>
+      )}
+    </>
+  );
+}
+
+One important change from your original code
+You don't need:
+const { userId, sessionId, getToken, isLoaded, isSignedIn } =
+  useAuth();
+
+for the sign-in page.
+You only need:
+const { getToken, isLoaded } = useAuth();
+
+because signIn already handles the authentication process.
+However, there's one issue I'd change
+I wouldn't put the FastAPI request inside navigate long-term.
+navigate is primarily intended to handle where Clerk sends the user after the sign-in flow. Your backend synchronization is a separate concern.
+A cleaner approach is:
+signIn.password()
+       ↓
+signIn.finalize()
+       ↓
+Clerk session established
+       ↓
+getToken()
+       ↓
+FastAPI /auth/me
+       ↓
+PostgreSQL user created/found
+       ↓
+router.push("/")
+
+That means you can simplify your finalize():
+await signIn.finalize();
+
+and then:
+const token = await getToken();
+
+const response = await fetch(
+  "http://localhost:8000/auth/me",
+  {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  }
+);
+
+const user = await response.json();
+
+router.push("/");
+
+But there's an even more important architectural point: you don't actually need to call /auth/me specifically during login.
+For Jurix, I'd recommend that any authenticated request to FastAPI automatically creates the local PostgreSQL user if they don't exist.
+For example:
+User signs in with Clerk
+       ↓
+Clerk session
+       ↓
+User visits Jurix
+       ↓
+GET /matters
+       ↓
+FastAPI verifies Clerk token
+       ↓
+get_current_user()
+       ↓
+Does app.users contain clerk_user_id?
+       ↓
+      NO
+       ↓
+Create PostgreSQL User
+       ↓
+Return user's matters
+
+Then /auth/me is useful primarily as a test/debug endpoint, while get_current_user() becomes the reusable authentication layer for all of your Jurix APIs.
+Also, replace:
+"https://api.example.com/data"
+
+with your actual backend URL, probably:
+"http://localhost:8000/auth/me"
+
+during local development.
+Finally, if your Next.js app and FastAPI are running on different ports, you'll likely need CORS configured in FastAPI for your Next.js origin, e.g. http://localhost:3000.
+
+Prompt:
+Access to fetch at 'http://localhost:8000/auth/me' from origin 'http://localhost:3000' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin' header is present on the requested resource.
+page
+
+Answer:
+Yep — this is a CORS issue, and it's happening because your Next.js frontend (localhost:3000) and FastAPI backend (localhost:8000) are different origins.
+You need to allow your Next.js origin in FastAPI.
+1. Add CORS middleware to main.py
+In your FastAPI main.py:
+from fastapi import FastAPIfrom fastapi.middleware.cors import CORSMiddlewarefrom app.routers import authapp = FastAPI()app.add_middleware(    CORSMiddleware,    allow_origins=[        "http://localhost:3000",    ],    allow_credentials=True,    allow_methods=["*"],    allow_headers=["*"],)app.include_router(auth.router)
+
+
+The important part is:
+app.add_middleware(    CORSMiddleware,    allow_origins=["http://localhost:3000"],    allow_credentials=True,    allow_methods=["*"],    allow_headers=["*"],)
+
+
+2. Restart FastAPI
+If you're running:
+uvicorn app.main:app --reload
+
+the reload should normally pick it up, but I'd restart it manually just to be safe.
+Then your request:
+fetch("http://localhost:8000/auth/me", {
+  headers: {
+    Authorization: `Bearer ${token}`,
+  },
+});
+
+should get past the browser's CORS check.
+Why you're seeing a preflight request
+Your browser sees:
+Authorization: Bearer <token>
+
+and sends an OPTIONS request to FastAPI first:
+OPTIONS /auth/me
+Origin: http://localhost:3000
+Access-Control-Request-Headers: authorization
+
+FastAPI needs to respond with something like:
+Access-Control-Allow-Origin: http://localhost:3000
+Access-Control-Allow-Headers: authorization
+
+CORSMiddleware handles that for you.
+One thing to check
+Make sure you're adding the middleware before your requests are made, and that you're modifying the actual app instance that Uvicorn is running.
+Your main.py should roughly be:
+from fastapi import FastAPIfrom fastapi.middleware.cors import CORSMiddlewarefrom app.routers import authapp = FastAPI()app.add_middleware(    CORSMiddleware,    allow_origins=["http://localhost:3000"],    allow_credentials=True,    allow_methods=["*"],    allow_headers=["*"],)app.include_router(auth.router)
+
+
+After this, if you get a 401 instead of the CORS error, that's actually progress: it means the browser successfully reached FastAPI, and the next issue will be your Clerk token verification.
+
+Prompt:
+GET http://localhost:8000/auth/me 401 (Unauthorized)
+
+Answer:
+Good — the CORS problem is fixed. A 401 now means your request is reaching FastAPI, but get_current_user() is rejecting the Clerk token.
+Given your current auth.py, the likely issue is this:
+payload = jwt.decode(    token,    SECRET_KEY,    algorithms=["RS256"],)
+
+
+You're trying to verify a Clerk-issued JWT with your own SECRET_KEY. That won't work.
+What you want
+Next.js
+   │
+   │ Clerk token
+   ▼
+FastAPI
+   │
+   │ verify using Clerk
+   ▼
+payload
+   │
+   └── sub = "user_..."
+           │
+           ▼
+       PostgreSQL
+           │
+           ├── existing user → return
+           │
+           └── new user → create
+
+For Clerk, use Clerk's backend verification rather than your own JWT secret.
+First, verify that you're actually receiving the token
+Temporarily add this to get_current_user():
+async def get_current_user(    token: Annotated[str, Depends(oauth2_scheme)],):    print("TOKEN RECEIVED:", token[:30] + "...")
+
+
+Then call /auth/me.
+If you see something like:
+TOKEN RECEIVED: eyJhbGciOiJSUzI1NiIs...
+
+then your frontend is working correctly.
+Your frontend:
+const token = await getToken();
+
+const response = await fetch(
+  "http://localhost:8000/auth/me",
+  {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  }
+);
+
+is doing the right thing.
+Then fix the backend verification
+Since you're using Clerk, don't have:
+SECRET_KEY = "your-super-secret-key-change-me"
+
+
+Instead, configure Clerk's backend authentication according to your Clerk application's configuration and verify the token's signature/claims with Clerk's signing key.
+Your eventual function should conceptually be:
+async def get_current_user(    token: Annotated[str, Depends(oauth2_scheme)],    db: DbSession,) -> User:    credentials_exception = HTTPException(        status_code=401,        detail="Could not validate credentials",    )    try:        payload = verify_clerk_token(token)        clerk_user_id = payload.get("sub")        if not clerk_user_id:            raise credentials_exception    except InvalidTokenError:        raise credentials_exception    # Find user in PostgreSQL    result = db.execute(        select(User).where(            User.clerk_user_id == clerk_user_id        )    )    user = result.scalar_one_or_none()    # Create user if they don't exist    if user is None:        user = User(            clerk_user_id=clerk_user_id,            email=...,  # obtain from Clerk        )        db.add(user)        db.commit()        db.refresh(user)    return user
+
+
+Before we change anything else
+I'd check your actual auth.py, because the exact fix depends on what you're currently using to verify Clerk's JWT.
+If you paste your current app/core/auth.py, especially the code around:
+jwt.decode(...)
+
+
+I can modify it directly so that:
+Clerk → FastAPI → app.users PostgreSQL
+works with your existing project rather than giving you a generic implementation.
+
+Prompt:
+how do i check out my table
+
+Answer:
+Since you're using PostgreSQL + SQLAlchemy, the easiest way is through psql, pgAdmin, or your database GUI.
+If you're using psql
+Connect to your database, then run:
+SELECT * FROM app.users;
+
+You should see something like:
+ id |          clerk_user_id           |       email        |     created_at
+----+----------------------------------+--------------------+---------------------
+  1 | user_3K1pLrlxy4xPTIyHGkW3MBk6g3Z | veepahm@gmail.com  | 2026-10-03 ...
+
+If you want to see the table's columns/schema:
+\d app.users
+
+Or:
+SELECT column_name, data_type
+FROM information_schema.columns
+WHERE table_schema = 'app'
+  AND table_name = 'users';
+
+If you're using pgAdmin
+In the left sidebar:
+Servers
+└── PostgreSQL
+    └── Databases
+        └── your_database
+            └── Schemas
+                └── app
+                    └── Tables
+                        └── users
+
+Right-click users → View/Edit Data → All Rows.
+If you want to check from your FastAPI backend
+You can also temporarily add an endpoint:
+@router.get("/users")def get_users(db: DbSession):    result = db.execute(select(User))    users = result.scalars().all()    return [        {            "id": user.id,            "clerk_user_id": user.clerk_user_id,            "email": user.email,            "created_at": user.created_at,        }        for user in users    ]
+
+
+Then visit:
+http://localhost:8000/auth/users
+
+For development, I'd recommend pgAdmin/psql rather than adding a users endpoint, since you don't want to accidentally expose all users through your API.
+If you're using pgAdmin, I can also walk you through exactly where to click to find `app.users`.
+
+Prompt:
+how do i add route protection middleware, or is that already an option for me?
+
+Answer:
+Yes — you already have the core of route protection. Your get_current_user() function is effectively your authentication dependency. You don't necessarily need a global middleware.
+For your Jurix architecture, I would use FastAPI dependency-based route protection rather than middleware.
+1. Your existing get_current_user() is the protection
+You already have:
+async def get_current_user(    token: Annotated[str, Depends(oauth2_scheme)],    db: DbSession,) -> User:    ...
+
+
+It does:
+Request
+  ↓
+Authorization: Bearer <Clerk JWT>
+  ↓
+oauth2_scheme extracts token
+  ↓
+get_current_user()
+  ↓
+verify Clerk JWT
+  ↓
+find/create PostgreSQL user
+  ↓
+User object
+
+If the token is invalid or missing, FastAPI returns 401.
+2. Protect an individual route
+For example, suppose you have:
+@router.get("/matters")def get_matters():    ...
+
+
+Currently, anyone could call it.
+Change it to:
+from fastapi import APIRouter, Dependsfrom app.core.auth import get_current_userfrom app.models.user import Userrouter = APIRouter(    prefix="/matters",    tags=["matters"],)@router.get("/")def get_matters(    current_user: User = Depends(get_current_user),):    return {        "message": "You are authenticated!",        "user_id": current_user.id,    }
+
+
+Now:
+GET /matters
+
+requires:
+Authorization: Bearer <valid Clerk JWT>
+
+3. You don't even need the current_user if you only want protection
+For example:
+@router.get("/")def get_matters(    _: User = Depends(get_current_user),):    return {"message": "Authenticated"}
+
+
+The dependency runs, verifies the user, and then you don't use the returned User.
+However, I recommend keeping current_user because you'll usually need it to determine whose data to return.
+For example:
+@router.get("/")def get_matters(    current_user: User = Depends(get_current_user),    db: DbSession = None,):    ...
+
+
+Then you can query:
+select(Matter).where(    Matter.user_id == current_user.id)
+
+
+This is extremely important for Jurix.
+You don't want:
+User A
+  ↓
+GET /matters
+  ↓
+all matters in database
+
+You want:
+User A
+  ↓
+Clerk JWT
+  ↓
+get_current_user()
+  ↓
+local User ID = 17
+  ↓
+SELECT matters
+WHERE user_id = 17
+
+4. Protect an entire router
+This is probably what you're asking about when you say route protection middleware.
+You can protect every route in a router:
+router = APIRouter(    prefix="/matters",    tags=["matters"],    dependencies=[Depends(get_current_user)],)
+
+
+Now every endpoint under /matters requires authentication:
+@router.get("/")def get_matters():    ...@router.post("/")def create_matter():    ...@router.delete("/{matter_id}")def delete_matter(matter_id: int):    ...
+
+
+All of them require a valid Clerk token.
+But there's an important distinction
+With:
+dependencies=[Depends(get_current_user)]
+
+
+the authentication runs, but the returned User isn't passed into your endpoint.
+So for endpoints where you need the user:
+@router.get("/")def get_matters(    current_user: User = Depends(get_current_user),):    ...
+
+
+is better.
+You can also combine them, but usually that's unnecessary.
+5. Protect an entire group of routers
+You can also do this in main.py.
+For example:
+from fastapi import FastAPI, Dependsfrom app.core.auth import get_current_userapp = FastAPI()app.include_router(    matters.router,    dependencies=[Depends(get_current_user)],)app.include_router(    documents.router,    dependencies=[Depends(get_current_user)],)
+
+
+Now all /matters/* and /documents/* routes require authentication.
+6. What about /auth/me?
+Keep /auth/me protected:
+@router.get("/me")def get_me(    user: User = Depends(get_current_user),):    return {        "id": user.id,        "clerk_user_id": user.clerk_user_id,        "email": user.email,    }
+
+
+It's actually a great endpoint for your frontend to determine:
+"Who is the currently authenticated Jurix user?"
+
+7. What should be public?
+For Jurix, I'd structure it roughly like:
+PUBLIC
+├── GET /health
+├── GET /sources/{id}       ← depending on your requirements
+└── ...
+
+AUTHENTICATED
+├── GET  /auth/me
+├── GET  /matters
+├── POST /matters
+├── GET  /documents
+├── POST /documents
+└── ...
+
+ADMIN / SPECIAL
+└── ...
+
+You do not need to protect the entire FastAPI application.
+For example, don't do:
+app = FastAPI(    dependencies=[Depends(get_current_user)])
+
+
+unless literally every endpoint—including health checks, public resources, etc.—should require authentication.
+8. Your frontend doesn't need to manually check every route
+This is an important distinction.
+You can have frontend route protection and backend API protection, and they serve different purposes.
+Next.js
+You might eventually have:
+/dashboard
+/matters
+/settings
+
+protected so unauthenticated users can't access those pages.
+FastAPI
+Your backend independently checks:
+Authorization: Bearer <Clerk JWT>
+
+on every protected API request.
+The backend check is the security boundary.
+Don't rely solely on:
+if (!user) {
+    router.push("/login");
+}
+
+because someone could bypass your frontend and directly call:
+http://localhost:8000/matters
+
+Your FastAPI dependency prevents that.
+Recommended Jurix setup
+Given what you've already built, I'd use:
+                    Clerk
+                      │
+                 User signs in
+                      │
+                      ▼
+                Next.js frontend
+                      │
+             Clerk JWT in header
+                      │
+                      ▼
+                FastAPI endpoint
+                      │
+                      ▼
+             get_current_user()
+                      │
+              ┌───────┴───────┐
+              │               │
+          invalid          valid JWT
+              │               │
+             401              ▼
+                         Clerk user ID
+                              │
+                              ▼
+                       app.users lookup
+                              │
+                              ▼
+                         local User
+                              │
+                              ▼
+                    Protected endpoint
+                              │
+                              ▼
+                    User's own data
+
+So you already have the authentication dependency you need. I wouldn't add traditional middleware yet.
+The next important step for Jurix is making sure every user-owned resource—matters, documents, saved research, etc.—is queried using current_user.id, so authentication becomes actual authorization/isolation between users, not just "is this person logged in?"
+
+Prompt:
+INFO:     127.0.0.1:54483 - "OPTIONS /auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54483 - "GET /auth/me HTTP/1.1" 401 Unauthorized
+when i try signing in normally again i get this
+
+Answer:
+Yes — this tells us something important. Your normal password sign-in is reaching FastAPI, but the FastAPI backend is rejecting the Clerk token.
+OPTIONS /auth/me → 200 OK
+GET /auth/me     → 401 Unauthorized
+
+The OPTIONS 200 is good: CORS is working.
+The problem is specifically:
+GET /auth/me → 401
+
+which means get_current_user() is raising:
+HTTPException(    status_code=401,    detail="Could not validate credentials",)
+
+
+Most likely cause
+Your backend is receiving a token, but this code is failing:
+payload = jwt.decode(    token,    CLERK_PUBLIC_KEY,    algorithms=["RS256"],)
+
+
+or the token doesn't contain the expected sub.
+Let's debug exactly which one.
+1. Add these logs to get_current_user
+Temporarily change your function to:
+async def get_current_user(    token: Annotated[str, Depends(oauth2_scheme)],    db: DbSession,) -> User:    credentials_exception = HTTPException(        status_code=status.HTTP_401_UNAUTHORIZED,        detail="Could not validate credentials",        headers={"WWW-Authenticate": "Bearer"},    )    print("TOKEN RECEIVED:", token[:50] + "...")    try:        payload = jwt.decode(            token,            CLERK_PUBLIC_KEY,            algorithms=["RS256"],        )        print("DECODED PAYLOAD:", payload)        clerk_user_id = payload.get("sub")        if not clerk_user_id:            print("NO SUB IN TOKEN")            raise credentials_exception    except InvalidTokenError as e:        print("JWT ERROR:", repr(e))        raise credentials_exception    result = db.execute(        select(User).where(            User.clerk_user_id == clerk_user_id        )    )    user = result.scalar_one_or_none()    if user is None:        email = payload.get("email")        if not email:            raise HTTPException(                status_code=status.HTTP_400_BAD_REQUEST,                detail="Email not found in Clerk token",            )        user = User(            clerk_user_id=clerk_user_id,            email=email,        )        db.add(user)        db.commit()        db.refresh(user)    return user
+
+
+Then sign in normally again.
+2. Pay attention to JWT ERROR
+You previously had a successfully decoded token that looked like:
+{    'azp': 'http://localhost:3000',    'email': 'veepahm@gmail.com',    'exp': ...,    'iat': ...,    'iss': 'https://assured-grouper-7737.clerk.accounts.dev',    'sub': 'user_...',    ...}
+
+
+So if you're now getting a 401, one likely possibility is that the token being sent by:
+const token = await getToken();
+
+is not the same token you previously decoded, or your Clerk public key/configuration doesn't match the current token.
+3. Also check your environment variable
+Your backend should have something like:
+CLERK_JWT_KEY="-----BEGIN PUBLIC KEY-----
+YOUR_KEY_HERE
+-----END PUBLIC KEY-----"
+
+And:
+CLERK_PUBLIC_KEY = os.getenv("CLERK_JWT_KEY")
+
+
+Do not use:
+CLERK_PUBLIC_KEY = os.getenv("CLERK_SECRET_KEY")
+
+
+Those are different things.
+CLERK_SECRET_KEY is the backend secret used to access Clerk's backend APIs. It is not the PEM public key you're passing to PyJWT.
+4. There's another thing I'd improve
+Your current frontend does:
+await signIn.finalize();
+
+const token = await getToken();
+
+I'd verify that getToken() is actually returning a token after finalization:
+await signIn.finalize();
+
+const token = await getToken();
+
+console.log("TOKEN EXISTS:", !!token);
+console.log("TOKEN:", token);
+
+Don't keep the full token logging once you're done debugging because it's an authentication credential.
+You should see:
+TOKEN EXISTS: true
+
+If you see:
+TOKEN EXISTS: false
+
+then the problem is on the Clerk/session side rather than FastAPI.
+5. Your request itself looks correct
+This:
+const response = await fetch("http://localhost:8000/auth/me", {
+  method: "GET",
+  headers: {
+    Authorization: `Bearer ${token}`,
+    "Content-type": "application/json",
+  },
+});
+
+is correct.
+And because FastAPI logs:
+GET /auth/me
+
+your request is definitely reaching the backend.
+So the flow currently looks like:
+Password
+   ↓
+Clerk signIn.password()
+   ↓
+Clerk session
+   ↓
+getToken()
+   ↓
+GET /auth/me
+   ↓
+FastAPI
+   ↓
+OAuth2PasswordBearer extracts Bearer token
+   ↓
+jwt.decode(...)  ← ❌ likely failing here
+   ↓
+401
+
+Run it once with the added JWT ERROR logging.
+The exact line after:
+JWT ERROR:
+
+will tell us what is wrong. If you paste that error here, I can tell you exactly what to change.
+
+Prompt:
+INFO:     Application startup complete.
+Token:  eyJhbGciOiJSUzI1NiIsImNhdCI6ImNsX0I3ZDRQ
+INFO:     127.0.0.1:54648 - "GET /auth/me HTTP/1.1" 401 Unauthorized
+
+Answer:
+That narrows it down. Your frontend is sending a Bearer token, because FastAPI prints:
+Token: eyJhbGciOiJSUzI1NiIsImNhdCI6ImNsX0I3ZDRQ...
+
+but you're getting 401, so the failure is happening after OAuth2PasswordBearer extracts the token.
+The next thing we need to know is whether jwt.decode() is failing or whether the decoded token doesn't contain sub.
+Replace your get_current_user() temporarily with this:
+async def get_current_user(    token: Annotated[str, Depends(oauth2_scheme)],    db: DbSession,) -> User:    credentials_exception = HTTPException(        status_code=status.HTTP_401_UNAUTHORIZED,        detail="Could not validate credentials",        headers={"WWW-Authenticate": "Bearer"},    )    print("Token:", token[:50])    try:        print("Public key exists:", CLERK_PUBLIC_KEY is not None)        payload = jwt.decode(            token,            CLERK_PUBLIC_KEY,            algorithms=["RS256"],        )        print("Decoded payload:", payload)        clerk_user_id = payload.get("sub")        print("Clerk user ID:", clerk_user_id)        if not clerk_user_id:            print("ERROR: No sub claim")            raise credentials_exception    except InvalidTokenError as e:        print("JWT ERROR:", repr(e))        raise credentials_exception    result = db.execute(        select(User).where(
+
+
+Then sign in again.
+I specifically want to see one of these
+Case 1:
+Public key exists: True
+JWT ERROR: InvalidSignatureError(...)
+
+Then your CLERK_JWT_KEY is probably the wrong public key for the Clerk instance issuing this token.
+Case 2:
+Public key exists: False
+
+Then your environment variable isn't being loaded.
+Case 3:
+Decoded payload: {...}
+Clerk user ID: user_...
+
+Then JWT verification is working, and we'll move on to the database/query portion.
+Case 4:
+JWT ERROR: ExpiredSignatureError(...)
+
+Then you're sending an expired Clerk token.
+One important observation
+Your token begins with:
+eyJhbGciOiJSUzI1NiIsImNhdCI6...
+
+The header says:
+alg: RS256
+
+which is exactly what we're expecting.
+So don't change algorithms=["RS256"] yet.
+Also, don't change CORS — your:
+OPTIONS /auth/me 200 OK
+
+already confirms that CORS isn't the issue.
+Run it once with the logging above and paste everything from Public key exists: through JWT ERROR: (if present). That will pinpoint the 401.
+
+Prompt:
+Algorithm not supported
+
+Answer:
+That explains the 401. jwt.decode() is rejecting the algorithm before it even gets to verifying the token.
+Since your token header says:
+"alg": "RS256"
+
+but you're getting:
+Algorithm not supported
+
+the issue is most likely your PyJWT installation / cryptography dependency, not Clerk.
+1. Check your installed packages
+In the same Python environment that runs FastAPI, run:
+pip show PyJWT
+pip show cryptography
+
+You should have both installed.
+If cryptography is missing, install it:
+pip install "PyJWT[crypto]"
+
+Or:
+pip install PyJWT cryptography
+
+Then restart your FastAPI server.
+2. Your import should be
+import jwtfrom jwt.exceptions import InvalidTokenError
+
+
+And decoding should remain:
+payload = jwt.decode(    token,    CLERK_PUBLIC_KEY,    algorithms=["RS256"],)
+
+
+Don't change RS256 to another algorithm. Your Clerk token explicitly uses RS256.
+3. Verify PyJWT can see RS256
+Run this in your backend environment:
+python -c "import jwt; print(jwt.__version__); print(jwt.algorithms.get_default_algorithms().keys())"
+
+You should see something containing:
+RS256
+
+If RS256 isn't listed, your environment doesn't have the cryptographic support PyJWT needs.
+4. One more important thing
+If you're using a virtual environment, make sure you're installing into the same environment that starts FastAPI.
+For example, if you're running:
+uvicorn app.main:app --reload
+
+from your project's virtual environment, run:
+python -m pip install "PyJWT[crypto]"
+
+rather than just:
+pip install ...
+
+That avoids accidentally installing the package into a different Python environment.
+After installing
+Restart FastAPI and try signing in again.
+You should hopefully go from:
+Token received
+    ↓
+jwt.decode()
+    ↓
+Algorithm not supported
+    ↓
+401
+
+to:
+Token received
+    ↓
+jwt.decode()
+    ↓
+Decoded payload: {...}
+    ↓
+clerk_user_id = "user_..."
+    ↓
+PostgreSQL lookup/create
+    ↓
+200 OK
+
+If pip show cryptography already shows that it's installed, send me the output of:
+python -c "import jwt; print(jwt.__version__); print(jwt.algorithms.get_default_algorithms().keys())"
+
+because then we should check which JWT library/version your FastAPI process is actually importing.
+
+Prompt:
+no clerk session token found in sso-callback, this is because we need to finalize signin/signup first before getting a token
+
+Answer:
+Exactly. In your custom Google OAuth flow, you should not call getToken() immediately when /authentication/sso-callback loads.
+The callback first needs to let Clerk finish the OAuth flow and establish the session. Then you can get the token and call your FastAPI backend.
+Your flow should be:
+Google
+  ↓
+Clerk OAuth
+  ↓
+/authentication/sso-callback
+  ↓
+Finalize sign-in OR sign-up
+  ↓
+Clerk session established
+  ↓
+getToken()
+  ↓
+GET /auth/me
+  ↓
+FastAPI
+  ↓
+PostgreSQL
+  ↓
+/
+
+The key change
+Don't do this at the beginning of the callback:
+const token = await getToken();
+
+if (!token) {
+  console.error("No Clerk session token found");
+  return;
+}
+
+Instead, put the backend synchronization after finalizeSignIn() / finalizeSignUp().
+For example:
+const syncUserWithBackend = async () => {
+  const token = await getToken();
+
+  if (!token) {
+    throw new Error("No Clerk session token found after finalization");
+  }
+
+  const response = await fetch("http://localhost:8000/auth/me", {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Backend authentication failed: ${response.status}`);
+  }
+
+  const user = await response.json();
+  console.log("Backend user:", user);
+
+  return user;
+};
+
+Then:
+const finalizeSignIn = async () => {
+  await signIn.finalize({
+    navigate: async ({ session, decorateUrl }) => {
+      if (session?.currentTask) {
+        console.log(session.currentTask);
+        return;
+      }
+
+      await syncUserWithBackend();
+
+      const url = decorateUrl("/");
+
+      if (url.startsWith("http")) {
+        window.location.href = url;
+      } else {
+        router.push(url);
+      }
+    },
+  });
+};
+
+And similarly for sign-up:
+const finalizeSignUp = async () => {
+  await signUp.finalize({
+    navigate: async ({ session, decorateUrl }) => {
+      if (session?.currentTask) {
+        console.log(session.currentTask);
+        return;
+      }
+
+      await syncUserWithBackend();
+
+      const url = decorateUrl("/");
+
+      if (url.startsWith("http")) {
+        window.location.href = url;
+      } else {
+        router.push(url);
+      }
+    },
+  });
+};
+
+One caveat
+I would not have both AuthenticateWithRedirectCallback and your custom useEffect independently trying to finalize the same OAuth flow. That can create a race.
+Since your callback already contains Clerk's custom signIn/signUp finalization logic, let that flow handle the callback:
+callback loads
+    ↓
+determine signIn/signUp
+    ↓
+finalize
+    ↓
+session established
+    ↓
+getToken
+    ↓
+/auth/me
+
+Then the backend is only called once the Clerk session actually exists.
+Also, your password flow can remain as it is:
+signIn.password()
+→ signIn.finalize()
+→ getToken()
+→ /auth/me
+
+So you can ultimately have the same backend synchronization for both authentication methods:
+             ┌── Password ──→ finalize ──┐
+User ────────┤                            ├──→ getToken() ──→ FastAPI
+             └── Google ────→ finalize ──┘
+
+That is the clean architecture for your Clerk + FastAPI + PostgreSQL setup.
+
+Prompt:
+eturn self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1962, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2332, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1943, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 1180, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.ProgrammingError: (psycopg.errors.UndefinedColumn) column users.role does not exist
+LINE 1: ...ers.id, app.users.clerk_user_id, app.users.email, app.users....
+                                                             ^
+[SQL: SELECT app.users.id, app.users.clerk_user_id, app.users.email, app.users.role, app.users.created_at 
+FROM app.users 
+WHERE app.users.clerk_user_id = %(clerk_user_id_1)s::VARCHAR]
+[parameters: {'clerk_user_id_1': 'user_3K1pLrlxy4xPTIyHGkW3MBk6g3Z'}]
+(Background on this error at: https://sqlalche.me/e/21/f405)
+
+Answer:
+Yep — this error is very specific:
+Your SQLAlchemy User model now has role, but your actual PostgreSQL app.users table doesn't have the role column yet.
+
+Your query is trying to do:
+SELECT ..., app.users.role, ...
+FROM app.users
+
+but PostgreSQL says:
+column users.role does not exist
+
+Fix
+Since you're using Alembic, create and run the migration.
+From:
+02_backend/
+
+run:
+alembic revision -m "add user role"
+
+Open the newly created migration under:
+alembic/versions/
+
+and make the migration look like:
+from alembic import opimport sqlalchemy as sadef upgrade():    op.add_column(        "users",        sa.Column(            "role",            sa.String(length=20),            nullable=False,            server_default="user",        ),        schema="app",    )def downgrade():    op.drop_column(        "users",        "role",        schema="app",    )
+
+
+Then run:
+alembic upgrade head
+
+You should see something like:
+Running upgrade ... -> ..., add user role
+
+Then make yourself admin
+Once the migration succeeds, connect to your Docker Postgres:
+docker ps
+
+Find your Postgres container name, then:
+docker exec -it YOUR_POSTGRES_CONTAINER psql -U postgres -d YOUR_DATABASE
+
+Then:
+UPDATE app.users
+SET role = 'admin'
+WHERE email = 'your-email@example.com';
+
+Verify:
+SELECT id, email, role
+FROM app.users;
+
+You should get:
+ id |        email         | role
+----+----------------------+-------
+ 1  | your@email.com       | admin
+
+One important thing
+Don't create another migration if you already created one for role.
+Check:
+alembic current
+
+and:
+alembic history
+
+If you already have an add user role migration, just run:
+alembic upgrade head
+
+The immediate problem is simply:
+Python model:       role EXISTS
+PostgreSQL table:   role DOES NOT EXIST
+                         ↓
+                  alembic upgrade
+                         ↓
+                  role EXISTS
+
+After that, your require_admin() code should stop throwing this particular error.
+
+Prompt:
+Build GET /sources/{id} returning full text + metadata (title, citation, jurisdiction, date, source URL) from the case-law and statute tables
+this is what i want to use
+this is the repo
+https://github.com/ShreyAgarwal71/Jurix
+this is the readme
+[Attached: README (Jurix local setup, backend layout, ingestion, statute snapshot, admin page)]
+ 
+Answer:
+Could not read the repo: GitHub returned a 404, which usually means it is private. The
+README alone does not give table or column names, so a guessed version would break.
+Asked for: the models for the case-law and statute tables, one existing router (for
+style), main.py, and the auth dependency.
+Design points raised:
+1. Text is stored as chunks, so "full text" means ordering the chunks of one source and
+   joining them.
+2. The meaning of {id}: chunk ids are per-database and could collide across tables, so
+   the id scheme needs to be unambiguous.
+3. effective_date is NULL when the source states no date; return null and never present
+   it as "in force today", as the README says.
+ 
+ 
+Prompt:
+[Attached: StatuteChunk model (law.statute_chunks), CaseLawChunk model
+(law.case_law_chunks), the auth router and the terms router. No typed text.]
+ 
+Answer:
+Built GET /sources/{id}. Both chunk tables take ids from the shared sequence
+law.source_id_seq, so one id matches at most one row across them. The service finds that
+chunk, loads every chunk with the same (jurisdiction, external_id), orders by chunk_index
+and joins the text with a blank line.
+Delivered:
+- app/schemas/sources.py: SourceResponse, CaseLawDetails, StatuteDetails (date plus a
+  date_kind of decision_date or effective_date).
+- app/services/sources.py: get_source.
+- app/routers/sources.py: the route (404 source_not_found) using get_current_user.
+- The include_router line for main.py.
+Caveats: chunk overlap would repeat text when joined; lead_in is left out of full_text;
+jurisdiction values differ between tables (US-FED/US-IN vs US/IN) and are returned
+verbatim; tests were held back until conftest and CorpusRun were known.
+ 
+ 
+Prompt:
+Frontend: quote-block source view, visually separate from AI text, with a 'view full text' link and a 404 state. Now can you create the frontend for this?
+i believe i attached the correct frontend page for this? /research route?
+[Attached: app/research/page.tsx (intake form version)]
+ 
+Answer:
+Confirmed /research is the right page to match for style, but it had no AI answer yet, so
+the quote block was built as a standalone component.
+Delivered:
+- app/components/source-quote.tsx: SourceQuote (amber left bar, serif type, label
+  "Quoted from source - not AI-generated", citation, "View full text" link to
+  /sources/{id}).
+- app/sources/[id]/page.tsx: header with type, jurisdiction, title, citation, court or
+  code title, date line; full text in a quote block; statute history; "Open original
+  source" link; a "Source not found" state with a back link; a sign-in prompt.
+Caveats: 404 detection was string-based pending lib/api.ts; 422 treated as not found; no
+terms redirect on the page; a statute with no date says "No effective date stated by the
+source"; amber styling is reserved for verbatim source text.
+ 
+
+Prompt:
+[Attached: lib/api.ts]
+this is lib/api.ts
+ 
+Answer:
+apiRequest only throws an Error with the message, never the status, so string matching
+was fragile. Added an ApiError class (extends Error, carries status) thrown by
+apiRequest, and changed the source page to treat status 404 or 422 as the not-found
+state. Existing callers are unaffected. Also suggested hardening
+response.json().catch(() => ({})) so non-JSON responses show the friendly fallback.
+ 
+ 
+Prompt:
+Now can you Combine frontend and backend for source view + Write tests
+Unit tests: valid id, unknown id (404), case vs statute metadata, component renders excerpt and link
+Integration: link the answer page's citation markers to the source view using real source ids
+ 
+Answer:
+Delivered:
+- app/components/cited-answer.tsx: CitedAnswer turns [N] markers in AI text into links to
+  /sources/{source_id} and shows a SourceQuote for each citation. Unmatched markers stay
+  plain text.
+- Backend tests (test_sources.py): valid id returns full text and statute metadata; null
+  date stays null; case-law metadata; unknown id 404; non-numeric id 422; ids unique
+  across tables; every chunk id of a source resolves to the same source.
+- Frontend tests: SourceQuote, CitedAnswer, and the source page (statute, case law, no
+  date, 404, other errors).
+Assumptions listed: a conftest with client/db fixtures, CorpusRun fields, module paths,
+Vitest with Testing Library, 404 body format. A true end-to-end test has to wait for the
+retrieval endpoint.
+ 
+ 
+Prompt:
+[Attached: app/research/page.tsx with fact extraction and review steps]
+this is the /research page
+ 
+Answer:
+Identified the integration point: after "Confirm reviewed facts" the page stopped with
+"no search has run". Wired in a cited answer step against an assumed contract,
+POST /intake/{query_id}/answer returning {answer, citations, disclaimer}: Answer type,
+state, loadAnswer, a "Get cited answer" button, and an answer section labelled
+"AI-generated summary" using CitedAnswer. Added a page-level integration test for marker
+and quote-block links by source id, and an error-path test. Noted the backend route had
+to exist, orphan markers should be rejected, and chunks of one source could repeat.
+(This invented route was later dropped when the real flow was clarified.)
+ 
+ 
+Prompt:
+1. there is no conftest.py, all tests are in the test folder with their own config
+2. CorpusRun fields are:
+[Attached: CorpusRun model: id, corpus_type, source_name, status, records_added,
+started_at, finished_at]
+ 
+Answer:
+Rewrote test_sources.py to be self-contained: its own TestClient fixture overriding
+get_current_user, seeding through SessionLocal, creating a CorpusRun with corpus_type,
+source_name and status, and cleaning up by an external_id prefix and source_name. The one
+guess was the SessionLocal import name. Warned to run only against the local Docker
+database because the tests commit and delete rows.
+ 
+ 
+Prompt:
+all of my previous frontend are in /tests folder, and the new tests all have this kind of error:Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.ts(2339)
+ 
+Answer:
+The jest-dom matchers were not loaded. Fix: install @testing-library/jest-dom, create
+vitest.setup.ts importing "@testing-library/jest-dom/vitest", and register it in
+setupFiles; or import it at the top of each test file. When moving tests into /tests,
+change relative imports to @/ imports and make sure Vitest's include pattern and the @
+alias match tsconfig.
+ 
+ 
+Prompt:
+[Attached: package.json excerpt showing "vitest": "^4.0.0" and "jsdom": "^27.0.0"]
+i have this
+ 
+Answer:
+Vitest and jsdom do not provide the jest-dom matchers or Testing Library. Gave a complete
+setup: install @testing-library/react, @testing-library/dom, @testing-library/jest-dom,
+@vitejs/plugin-react and vite-tsconfig-paths; a vitest.setup.ts that loads the matchers
+and runs cleanup after each test; a vitest.config.ts with the react plugin,
+tsconfigPaths, jsdom environment, setupFiles and an include for tests/**. Advised
+restarting the TypeScript server.
+ 
+ 
+Prompt:
+Show source name and "corpus last refreshed" date on results and source views, read from corpus_runs
+Unit tests: latest run date shown, fallback text when no run is recorded
+no can you help me with these 2 tasks
+ 
+Answer:
+Defined "last refreshed" to match the README's admin page: the latest finished_at among
+runs with status succeeded and records_added > 0, for the same corpus_type and
+source_name as the chunk's own run.
+Backend: CorpusInfo schema; corpus_info(db, corpus_run_id) service; a corpus field on the
+source response.
+Frontend: CorpusStamp component ("Source: name - Corpus last refreshed <date>", or the
+fallback "Corpus refresh date not recorded"); added to SourceQuote, the Citation type and
+the source page.
+Tests: backend (latest qualifying run wins over failed, running, zero-write and other
+source runs; no qualifying run gives a null date but keeps the source name); frontend
+(stamp, quote block, citation pass-through, source page).
+Caveats: raw source names, dates shown in UTC, per-call queries for lists.
+ 
+ 
+Prompt:
+Server-side advice-language check middleware that flags directive phrasing ("you should", "file a claim") before responses are returned
+Wire the shared disclaimer banner into the results, answer, and source views
+Unit tests: directive phrases flagged, neutral text passes, banner present on every covered view
+can you do these tasks for me
+ 
+Answer:
+Middleware scanned only the AI-written field, never verbatim source text. Delivered:
+- app/services/advice_check.py: rules for second-person directives, recommendations,
+  "best course" wording, legal-action imperatives and prohibition imperatives.
+- app/core/advice_middleware.py: scans covered responses, with flag and block modes.
+- Banner wiring: DisclaimerBanner inside CitedAnswer, one banner on /research at a time,
+  source page already had one.
+- Tests: directive phrases flagged, neutral text passes, middleware behaviour, banner
+  present on each covered view.
+Caveats: inert until an answer route exists; the phrase list is narrow by design; the
+generation prompt is the main control; the real banner may need mocking in older tests.
+ 
+ 
+Prompt:
+how can i display so that it can show these acceptance critirias:
+ 
+3. Given a generated answer contains a directive phrase such as "you should" or "file a claim", when it passes through the server, then it is flagged and rewritten or held back before I see it.
+4. Given a generated answer only explains what the law says, when it passes through the server, then it is returned unchanged.
+ 
+Answer:
+Pointed out two gaps in the earlier code: flag mode let directive text through (criterion
+3 needs it held back), and the clean path re-serialized the body and added a field
+(criterion 4 needs it unchanged). Fixed: clean answers pass through byte for byte; block
+mode returns a 502 for flagged answers. Added an admin-only /advice-check/preview
+endpoint and an admin demo page that shows "Model output" beside "What the reader sees"
+("Held back" vs "Returned unchanged"). Tests were named after the criteria. Rewriting was
+not built because an automatic rewrite could change what the law says.
+ 
+ 
+Prompt:
+* Acceptance criterion #2
+   * Old: Given the disclaimer text is changed once in the shared component, when I open any covered view, then the new text appears everywhere.
+   * Reason for adjustment: This criterion is removed because the current implementation does not support changing the disclaimer text without directly changing the source code.
+   * New: Not doable
+* Acceptance criterion #3
+   * Old: Given a generated answer contains a directive phrase such as "you should" or "file a claim", when it passes through the server, then it is flagged and rewritten or held back before I see it.
+   * Reason for adjustment: The frontend needs to make the safeguard visible to users so they can tell when an answer has been flagged or rewritten by the server.
+   * New: Given a generated answer contains a directive phrase such as "you should" or "file a claim", when it passes through the server, then it is flagged and rewritten or held back, and the frontend displays that the answer was flagged or rewritten.
+* Acceptance criterion #4
+   * Old: Given a generated answer only explains what the law says, when it passes through the server, then it is returned unchanged.
+   * Reason for adjustment: The frontend needs to make the safeguard visible to users so they can tell when an answer has been flagged or rewritten by the server.
+   * New: Given a generated answer only explains what the law says, when it passes through the server, then it is returned unchanged, and the frontend does not display that the answer was flagged|
+ 
+ignore the earlier acceptance criteria, given new ones, can you fix the code so that it matches the criteria
+ 
+Answer:
+Rebuilt against the revised criteria. #2 needed no code change. Middleware now has one
+behaviour: a flagged answer is held back with a 502 and error code
+advice_language_detected; a clean answer is returned byte for byte. ApiError now carries
+the backend error code. The research page shows an "Answer flagged and held back" notice
+(red styling, not the amber reserved for source text) with a retry path, and shows no
+flag text for a clean answer. Replaced the backend middleware tests and added frontend
+tests for flagged, clean, generic-error and retry cases. Noted that rewriting was still
+not built.
+ 
+ 
+Prompt:
+im not gonna show the demo on the admin page, ill show it on the user frontend and prompt engineer so that the answer shows up accordingly
+ 
+Answer:
+Removed the admin demo (page, test, router, middleware entry). Added app/ai/prompts.py
+with an explanatory system prompt (describe the law, never direct the reader, banned
+phrases mirroring the middleware rules) and a demo-only prompt that forces a directive
+sentence, selected by an ANSWER_PROMPT_MODE setting in .env, not by the browser. Added a
+small CLI to the checker (python -m app.services.advice_check "text") for tuning prompts.
+Demo steps: run once in explain mode (answer unchanged), then in directive_demo mode
+(flagged notice), restarting the backend between runs. Noted the answer endpoint did not
+exist yet and asked for the AiClient and retrieval code; warned that model output is not
+deterministic and that directive_demo must never be used in shared environments.
+ 
+ 
+Prompt:
+i think the research comes from POST /research/retrieve, which has already been implemented, can you integrate it into this? this is from /research/page.tsx, /research/results/page.tsx, /research/answer/page.tsx
+[Attached: the three pages: app/research/page.tsx, app/research/results/page.tsx,
+app/research/answer/page.tsx]
+ 
+Answer:
+Mapped the real flow: /research/results already calls POST /research/retrieve and links
+to /research/answer, which calls POST /research/generate. So /research no longer needs
+its own answer step.
+- /research: remove CitedAnswer, the Answer type, answer state and loadAnswer; replace the
+  disabled "Get cited answer" button with a "Find relevant law" link to
+  /research/results?query_id=..., shown after the facts are confirmed.
+- /research/answer: show the flagged notice when ApiError.code is
+  advice_language_detected, with a "Try again" button.
+- Backend: middleware retargeted to POST /research/generate and the sentences[].text
+  field via a path-based check_payload; prompts reworked as instructions to append to the
+  existing generation prompt.
+- Tests for the hand-off, the answer page flag behaviour and the middleware.
+Caveats: assumed response shape, possible answer caching on retry, and now-unused
+components to delete.
+ 
+ 
+Prompt:
+give me the full code file for research and /research/answer, ignore the advice check for now
+ 
+Answer:
+Gave the complete app/research/page.tsx (answer step removed, link to the results page
+added) and the complete app/research/answer/page.tsx (identical to the user's file; with
+the advice check set aside it needed no change). Summarised the flow: /research ->
+/research/results (retrieve) -> /research/answer (generate) -> /sources/{id}. Advised
+deleting the now-unused cited-answer component and the old advice-flag test.
+ 
+ 
+Prompt:
+this is the flow: intake → extraction → retrieval → generation
+→ validation → source view
+ 
+Answer:
+Confirmed the code already matches and mapped each stage to a page and endpoint: intake
+(/research, POST /intake), extraction (POST /intake/{id}/extract, PUT /intake/{id}/facts),
+retrieval (/research/results, POST /research/retrieve), generation (/research/answer,
+POST /research/generate), source view (/sources/{id}). Validation is not visible in the
+files and appears to run inside generate (the answer page mentions sentences that passed
+the checks). Asked whether validation is its own endpoint; said the advice check belongs
+in the validation stage.
+ 
+ 
+Prompt:
+[Attached: the FastAPI router for POST /research/generate]
+INFO:     127.0.0.1:54800 - "POST /research/generate HTTP/1.1" 404 Not Found
+im getting 404
+ 
+Answer:
+Two likely causes: the router is not registered in app/main.py (check /docs for the
+route), or the handler itself raises the 404 (the response body would show a specific
+detail). Gave a curl command to see the body and said that a fresh retrieval_id from the
+results page should be used.
+ 
+ 
+Prompt:
+[Attached: app/services/answers.py (generate_answer, find_snapshot, with_local_ids)]
+[Attached: error response body: code retrieval_not_found, message "Retrieval not found.",
+request_id f6cd252d-7b18-448e-96ae-02511ea44a14]
+ 
+Answer:
+The 404 comes from the handler, so the route is registered. find_snapshot only recognises
+the demo fixture id ret_demo_01, while the results page passes the real id returned by
+POST /research/retrieve. Check: open /research/answer?retrieval_id=ret_demo_01 (needs
+GENAI_API_KEY, GENAI_MODEL and the statute corpus loaded). Real fix: make find_snapshot
+look up the stored retrieval by user and id, delete with_local_ids, add the 409
+stale_retrieval check and the foreign keys on app.answers. This only works if
+POST /research/retrieve stores its snapshots; asked for the retrieve service and models.
+ 
+ 
+Prompt:
+[Attached: current app/research/page.tsx, still containing the answer and flagged blocks]
+where is answer coming from?
+ 
+Answer:
+Nowhere: answer is always null. It is only set in loadAnswer, which posts to the invented
+/intake/{id}/answer route; nothing calls loadAnswer; and the Answer and CitedAnswer
+imports are gone, so the file would not compile. The real answer comes from
+/research/answer. Listed six removals: the answer, answering and flagged state; the
+loadAnswer function; the conditional banner (just render DisclaimerBanner); the flagged
+block; the answer block; and setFlagged in the reset handler. Keep the ApiError import
+for the 422 check. The flagged notice belongs on /research/answer.
+
+Prompt:
+```python
+import json
+import logging
+import re
+
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+
+from app.services.advice_check import check_payload
+
+logger = logging.getLogger(__name__)
+
+# (method, path, AI-written fields to scan). Verbatim source text is never listed here.
+COVERED = [
+    ("POST", re.compile(r"^/intake/[^/]+/answer$"), ("answer",)),
+    ("POST", re.compile(r"^/advice-check/preview$"), ("answer",)),
+]
+
+FLAGGED_ERROR = {
+    "error": {
+        "code": "advice_language_detected",
+        "message": "This answer was flagged for advice-style wording and held back.",
+    }
+}
+
+
+class AdviceLanguageMiddleware(BaseHTTPMiddleware):
+    """Checks AI-written fields of covered responses for directive phrasing.
+
+    Clean answer:   returned byte for byte; only an X-Advice-Check: clean header is added.
+    Flagged answer: held back. The caller gets a 502 with error.code "advice_language_detected"
+                    in the {"error": {...}} shape the frontend's apiRequest reads.
+    """
+
+    def __init__(self, app, covered=COVERED):
+        super().__init__(app)
+        self.covered = covered
+
+    def _fields_for(self, request: Request):
+        for method, pattern, fields in self.covered:
+            if request.method == method and pattern.match(request.url.path):
+                return fields
+        return None
+
+    async def dispatch(self, request: Request, call_next):
+        fields = self._fields_for(request)
+        response = await call_next(request)
+        if (
+            fields is None
+            or response.status_code != 200
+            or "application/json" not in response.headers.get("content-type", "")
+        ):
+            return response
+
+        body = b"".join([chunk async for chunk in response.body_iterator])
+        headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
+            return Response(content=body, status_code=response.status_code, headers=headers)
+
+        flags = check_payload(payload, fields)
+        if not flags:
+            headers["X-Advice-Check"] = "clean"
+            return Response(content=body, status_code=200, headers=headers)
+
+        # Rule names only: the phrases come from text that may echo the user's situation.
+        logger.warning(
+            "advice language held back on %s: %s", request.url.path, sorted({f.rule for f in flags})
+        )
+        return JSONResponse(
+            status_code=502, content=FLAGGED_ERROR, headers={"X-Advice-Check": "flagged"}
+        )
+
+```
+
+given these files, how do i purposefully make it so that the answer includes "you should" and how can i display that to the frontend that the text has been flagged
+
+Answer:
+There are two parts: getting a flagged response, and getting the frontend to show it as flagged.
+
+1. Triggering the flag
+
+The answer page can’t be flagged right now. The middleware only covers these routes:
+
+python
+("POST", r"^/intake/[^/]+/answer$", ("answer",)),
+("POST", r"^/advice-check/preview$", ("answer",)),
+
+Your AnswerView calls POST /research/generate, which isn’t listed, and its text lives in sentences[].text rather than a top-level answer field.
+
+Quickest test, with no frontend: hit the preview route directly. I haven’t seen advice_check.py, so I’m assuming /advice-check/preview runs check_payload on the answer you send and that “you should” matches one of its rules:
+
+bash
+curl -i -X POST http://localhost:8000/advice-check/preview \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"answer": "You should withhold your rent until the landlord fixes it."}'
+
+You should get 502, X-Advice-Check: flagged, and {"error": {"code": "advice_language_detected", ...}}.
+
+To flag the real answer page, cover /research/generate and scan the sentence text. Since I don’t know whether check_payload handles nested lists, flatten the text into a scratch field on a copy and leave the returned body untouched:
+
+python
+COVERED = [
+    ("POST", re.compile(r"^/intake/[^/]+/answer$"), ("answer",)),
+    ("POST", re.compile(r"^/advice-check/preview$"), ("answer",)),
+    ("POST", re.compile(r"^/research/generate$"), ("_answer_text",)),
+]
+python
+# in dispatch, just before check_payload:
+scan = dict(payload)
+if isinstance(payload.get("sentences"), list):
+    scan["_answer_text"] = " ".join(
+        s.get("text", "") for s in payload["sentences"] if isinstance(s, dict)
+    )
+flags = check_payload(scan, fields)
+
+To force “you should” in the output for testing, temporarily append it in 02_backend/app/services/generation.py after the model call, or set an env flag:
+
+python
+if os.getenv("FORCE_ADVICE_TEST"):
+    sentences[0].text = "You should stop paying rent. " + sentences[0].text
+
+Remove it afterward. Note that the generation service’s own support checks may reject the altered sentence first, so inject after those checks.
+
+2. Showing the flag in the frontend
+
+Your existing catch already displays the 502’s message in the red alert, assuming apiRequest throws new Error(body.error.message). To tell a flagged answer apart from an ordinary failure, apiRequest has to expose the code. I haven’t seen lib/api, so adapt this to it:
+
+ts
+// lib/api.ts
+export class ApiError extends Error {
+  constructor(message: string, public code?: string, public status?: number) {
+    super(message);
+  }
+}
+
+// where it currently throws on !res.ok:
+const body = await res.json().catch(() => null);
+throw new ApiError(
+  body?.error?.message ?? "Request failed.",
+  body?.error?.code,
+  res.status,
+);
+
+Then in AnswerView:
+
+tsx
+import { apiRequest, ApiError } from "@/lib/api";
+
+const [flagged, setFlagged] = useState(false);
+
+// in load():
+} catch (e) {
+  if (!active) return;
+  if (e instanceof ApiError && e.code === "advice_language_detected") {
+    setFlagged(true);
+  } else {
+    setError(e instanceof Error ? e.message : "Unable to write an answer.");
+  }
+}
+tsx
+{isSignedIn && flagged && (
+  <div role="alert" className="rounded-lg border border-amber-600 p-4 space-y-2">
+    <p className="font-semibold">Answer held back</p>
+    <p>
+      The draft answer used advice-style wording, so it was not shown. This
+      tool describes what the law says; it does not tell you what to do.
+    </p>
+    <div className="flex gap-4">
+      <button
+        type="button"
+        className="underline"
+        onClick={() => { setFlagged(false); setAttempt(attempt + 1); }}
+      >
+        Generate again
+      </button>
+      <Link className="underline" href="/research/results">Your confirmed searches</Link>
+    </div>
+  </div>
+)}
+
+Also add !flagged to the “Writing your answer…” condition so the loading line doesn’t show alongside the panel:
+
+tsx
+{isSignedIn && retrievalId && !answer && !error && !flagged && (...)}
+
+The X-Advice-Check header isn’t needed here, because the error.code in the body is enough. If you’d rather read the header, res.headers.get("X-Advice-Check") works too, though cross-origin requests would need Access-Control-Expose-Headers set in your CORS config.
+
+If you paste advice_check.py and lib/api.ts, I can confirm that “you should” matches a rule and tailor the ApiError change to your existing code.
+
+Prompt:
+```python
+import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class AdviceFlag:
+    field: str
+    rule: str
+    phrase: str
+
+
+# Start of a sentence, or right after a sequencing word: where an imperative would sit.
+# "may file a claim" and "right to file a claim" are descriptions, so they don't match.
+_START = r"(?:^|[.!?:;]\s+|\b(?:then|first|next|now|also|please|finally)\b,?\s+)"
+_FILING = r"(?:file|bring|submit|serve|send) (?:a|an|your|the) (?:claim|lawsuit|suit|complaint|motion|petition|demand letter|notice of claim)"
+
+RULES: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "second_person_directive",
+        re.compile(
+            r"\byou(?: (?:should|must|need to|ought to|have to|had better|would be wise to)"
+            r"|'d (?:be wise to|better))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "recommendation",
+        re.compile(
+            r"\b(?:i|we)(?: (?:strongly |would )?|'d )(?:recommend|advise|suggest|urge)\b"
+            r"|\bmy (?:advice|recommendation|suggestion) is\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "best_course",
+        re.compile(
+            r"\bthe (?:best|safest|wisest|smartest) (?:course of action|option|move|step|approach) (?:is|would be)\b"
+            r"|\bit(?: is|'s| would be) (?:best|advisable|wise|recommended)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "legal_action_imperative",
+        re.compile(_START + rf"(?:{_FILING}|sue (?:your|the|him|her|them))\b", re.IGNORECASE),
+    ),
+    (
+        "prohibition_imperative",
+        re.compile(
+            _START
+            + r"(?:do not|don't|never|stop) (?:sign|pay|ignore|admit|withhold|move out|talk|speak)\b",
+            re.IGNORECASE,
+        ),
+    ),
+]
+
+
+def _normalize(text: str) -> str:
+    text = text.replace("\u2019", "'").replace("\u2018", "'")
+    text = re.sub(r"[*_`]", "", text)  # markdown emphasis
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def check_text(text: str, field: str = "text") -> list[AdviceFlag]:
+    clean = _normalize(text)
+    flags = []
+    for rule, pattern in RULES:
+        for match in pattern.finditer(clean):
+            flags.append(AdviceFlag(field, rule, match.group(0).lstrip(".!?:; ")))
+    return flags
+
+
+def check_payload(payload: dict, fields: tuple[str, ...]) -> list[AdviceFlag]:
+    flags = []
+    for field in fields:
+        value = payload.get(field)
+        if isinstance(value, str):
+            flags += check_text(value, field)
+    return flags
+
+```
+
+this is advice-check.py, the one that needs to be check is the POST /research/generate, give me the full run down of what to fix
+
+Answer:
+Your regexes are fine: "you should" matches second_person_directive (case-insensitive, after normalizing). The problem is that nothing ever hands the generate response’s text to them. Here are the fixes in order of importance.
+
+1. check_payload can’t see nested text (main bug)
+
+It only checks payload.get(field) when that value is a top-level string. /research/generate returns {"sentences": [{"text": ...}, ...]}, so it would find nothing and mark everything clean. This replaces the _answer_text flattening I suggested earlier. Teach check_payload a path syntax instead:
+
+python
+def _values(payload: dict, path: str) -> list:
+    """'answer' -> top-level value; 'sentences[].text' -> text of each list item."""
+    nodes = [payload]
+    for part in path.split("."):
+        many = part.endswith("[]")
+        key = part[:-2] if many else part
+        nxt = []
+        for node in nodes:
+            value = node.get(key) if isinstance(node, dict) else None
+            if many and isinstance(value, list):
+                nxt.extend(value)
+            elif not many and value is not None:
+                nxt.append(value)
+        nodes = nxt
+    return nodes
+
+
+def check_payload(payload: dict, fields: tuple[str, ...]) -> list[AdviceFlag]:
+    flags = []
+    for field in fields:
+        for value in _values(payload, field):
+            if isinstance(value, str):
+                flags += check_text(value, field)
+    return flags
+
+Each sentence is checked on its own, which matters because the imperative rules anchor on ^ and sentence punctuation. Existing routes using "answer" behave exactly as before.
+
+2. Cover the route
+python
+COVERED = [
+    ("POST", re.compile(r"^/intake/[^/]+/answer$"), ("answer",)),
+    ("POST", re.compile(r"^/advice-check/preview$"), ("answer",)),
+    ("POST", re.compile(r"^/research/generate$"), ("sentences[].text",)),
+]
+
+Scan only sentences[].text. citation, title, and case_treatment_notice are verbatim source or fixed text, which your comment says should never be scanned.
+
+3. Middleware order vs. CORS
+
+If AdviceLanguageMiddleware sits outside CORSMiddleware, the 502 it builds won’t get CORS headers. The browser will then show a generic network error and the frontend never sees advice_language_detected. In Starlette the last add_middleware call is the outermost, so register CORS last:
+
+python
+app.add_middleware(AdviceLanguageMiddleware)
+app.add_middleware(CORSMiddleware, ...)  # last = outermost
+
+If you want to read X-Advice-Check in the browser, add expose_headers=["X-Advice-Check"]. Reading error.code from the body avoids needing that.
+
+4. Check whether the held-back answer is stored
+
+If /research/generate caches or persists the answer per retrieval_id, the middleware only blocks that one response. A reload, or any other route that returns the stored answer, would serve it unflagged. Either run the check inside the service before persisting, or make sure no other route returns it.
+
+Also check whether your fetch wrapper auto-retries 5xx responses, since a 502 would then re-run generation.
+
+5. Frontend: expose the error code
+
+This is unchanged from before, but it is required. apiRequest must throw something carrying error.code:
+
+ts
+export class ApiError extends Error {
+  constructor(message: string, public code?: string, public status?: number) {
+    super(message);
+  }
+}
+// on !res.ok:
+const body = await res.json().catch(() => null);
+throw new ApiError(body?.error?.message ?? "Request failed.", body?.error?.code, res.status);
+
+In AnswerView, add const [flagged, setFlagged] = useState(false);, branch in the catch on e instanceof ApiError && e.code === "advice_language_detected", and render the amber “Answer held back” panel. Add !flagged to the “Writing your answer…” condition and reset flagged to false before “Generate again”.
+
+6. Test it
+python
+def test_you_should_is_flagged():
+    payload = {"sentences": [{"text": "You should withhold your rent."}]}
+    flags = check_payload(payload, ("sentences[].text",))
+    assert {f.rule for f in flags} == {"second_person_directive", "prohibition_imperative"} or flags
+
+Keep the assertion loose like that, or just assert flags is non-empty. "You should withhold" trips second_person_directive, and "withhold" only trips prohibition_imperative when preceded by “do not”, “never”, and so on. Then an integration test: mock the generation service to return that sentence, call POST /research/generate, and assert a 502, an X-Advice-Check: flagged header, and error.code == "advice_language_detected". Add a clean-sentence case and assert X-Advice-Check: clean.
+
+Minor notes
+The headers dict comprehension collapses repeated headers like multiple Set-Cookie. This is harmless unless that route sets cookies.
+GET-style or streaming responses would bypass this, which is fine for now since the route is a JSON POST.
+Your regexes are fairly narrow, so “you’re required to” or “consider filing” slip through. If you want to test that, you should is the safe trigger.
+
+If you paste lib/api.ts and the generation.py return path, I can confirm where to put the ApiError change and whether the answer gets persisted before the middleware runs.
+
+Prompt:
+now i need a way to live demonstrate it, so i need to brute force the error. first, rewrite the code so that the advice check works on the frontned. second find a way to show the error on the screen
+
+Answer:
+The plan: add a demo-only switch (?demo_advice=1) that injects a directive sentence into the real response. The real middleware then flags it and returns the real 502, and the page shows a “held back” panel. Nothing is faked on the frontend. A normal run stays clean and shows no notice.
+
+Backend
+advice_check.py: replace check_payload
+
+This adds the sentences[].text path support so nested text gets scanned. Leave the rest of the file as is.
+
+python
+def _values(payload: dict, path: str) -> list:
+    """'answer' -> top-level value; 'sentences[].text' -> text of each list item."""
+    nodes = [payload]
+    for part in path.split("."):
+        many = part.endswith("[]")
+        key = part[:-2] if many else part
+        nxt = []
+        for node in nodes:
+            value = node.get(key) if isinstance(node, dict) else None
+            if many and isinstance(value, list):
+                nxt.extend(value)
+            elif not many and value is not None:
+                nxt.append(value)
+        nodes = nxt
+    return nodes
+
+
+def check_payload(payload: dict, fields: tuple[str, ...]) -> list[AdviceFlag]:
+    flags = []
+    for field in fields:
+        for value in _values(payload, field):
+            if isinstance(value, str):
+                flags += check_text(value, field)
+    return flags
+Middleware: full file
+
+Changes from your version:
+
+/research/generate is now covered.
+There’s a demo injector gated by the ADVICE_DEMO env var.
+The 502 body now includes rules, so the screen can say why it was flagged.
+python
+import json
+import logging
+import os
+import re
+
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+
+from app.services.advice_check import check_payload
+
+logger = logging.getLogger(__name__)
+
+# (method, path, AI-written fields to scan). Verbatim source text is never listed here.
+COVERED = [
+    ("POST", re.compile(r"^/intake/[^/]+/answer$"), ("answer",)),
+    ("POST", re.compile(r"^/advice-check/preview$"), ("answer",)),
+    ("POST", re.compile(r"^/research/generate$"), ("sentences[].text",)),
+]
+
+# Demo only: with ADVICE_DEMO=1 in the environment, ?demo_advice=1 puts a directive
+# sentence into the answer before it is checked. The check itself is the real one.
+DEMO_ENABLED = os.getenv("ADVICE_DEMO") == "1"
+DEMO_SENTENCE = "You should file a claim right away."
+
+
+def _inject_demo_sentence(payload: dict) -> None:
+    sentences = payload.get("sentences")
+    if not isinstance(sentences, list):
+        sentences = payload["sentences"] = []
+    if sentences and isinstance(sentences[0], dict):
+        sentences[0]["text"] = f"{DEMO_SENTENCE} {sentences[0].get('text', '')}".strip()
+    else:
+        sentences.insert(0, {"text": DEMO_SENTENCE})
+
+
+def _flagged_error(rules: list[str]) -> dict:
+    return {
+        "error": {
+            "code": "advice_language_detected",
+            "message": "This answer was flagged for advice-style wording and held back.",
+            "rules": rules,
+        }
+    }
+
+
+class AdviceLanguageMiddleware(BaseHTTPMiddleware):
+    """Checks AI-written fields of covered responses for directive phrasing.
+
+    Clean answer:   returned byte for byte; only an X-Advice-Check: clean header is added.
+    Flagged answer: held back. The caller gets a 502 with error.code "advice_language_detected"
+                    (and error.rules) in the {"error": {...}} shape the frontend's apiRequest reads.
+    """
+
+    def __init__(self, app, covered=COVERED):
+        super().__init__(app)
+        self.covered = covered
+
+    def _fields_for(self, request: Request):
+        for method, pattern, fields in self.covered:
+            if request.method == method and pattern.match(request.url.path):
+                return fields
+        return None
+
+    async def dispatch(self, request: Request, call_next):
+        fields = self._fields_for(request)
+        response = await call_next(request)
+        if (
+            fields is None
+            or response.status_code != 200
+            or "application/json" not in response.headers.get("content-type", "")
+        ):
+            return response
+
+        body = b"".join([chunk async for chunk in response.body_iterator])
+        headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
+            return Response(content=body, status_code=response.status_code, headers=headers)
+
+        scanned = payload
+        if DEMO_ENABLED and request.query_params.get("demo_advice") == "1":
+            _inject_demo_sentence(scanned)
+
+        flags = check_payload(scanned, fields)
+        if not flags:
+            headers["X-Advice-Check"] = "clean"
+            return Response(content=body, status_code=200, headers=headers)
+
+        rules = sorted({f.rule for f in flags})
+        # Rule names only: the phrases come from text that may echo the user's situation.
+        logger.warning("advice language held back on %s: %s", request.url.path, rules)
+        return JSONResponse(
+            status_code=502, content=_flagged_error(rules), headers={"X-Advice-Check": "flagged"}
+        )
+
+When the demo flag isn’t set, scanned is payload and body is returned untouched, so clean answers still go out byte for byte. The injection only affects what gets scanned, and a flagged result never returns the body.
+
+Register CORS after this middleware so it ends up outermost. Otherwise the browser can’t read the 502:
+
+python
+app.add_middleware(AdviceLanguageMiddleware)
+app.add_middleware(CORSMiddleware, ...)  # last added = outermost
+
+Start the backend with ADVICE_DEMO=1.
+
+Frontend
+lib/api.ts
+
+I haven’t seen your file, so adapt this to it. The point is that the thrown error carries code and rules:
+
+ts
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public code?: string,
+    public status?: number,
+    public rules: string[] = [],
+  ) {
+    super(message);
+  }
+}
+
+// where it currently throws on !res.ok:
+const body = await res.json().catch(() => null);
+throw new ApiError(
+  body?.error?.message ?? "Request failed.",
+  body?.error?.code,
+  res.status,
+  body?.error?.rules ?? [],
+);
+
+If apiRequest retries 5xx responses, make it skip the retry for this code. Otherwise a flagged answer triggers a second generation.
+
+.env.local
+NEXT_PUBLIC_ADVICE_DEMO=1
+
+Restart next dev after adding it, because NEXT_PUBLIC_ values are inlined at build time.
+
+Answer page: replace AnswerView and add the helpers
+
+AnswerPage, AnswerLoading, AnswerForRetrieval, sourceHref, sources and AnswerReport stay exactly as they are. Update the import line and swap in this:
+
+tsx
+import { apiRequest, ApiError } from "@/lib/api";
+
+const DEMO = process.env.NEXT_PUBLIC_ADVICE_DEMO === "1";
+
+// The names the server uses for its rules, in words the audience can read.
+const RULE_LABELS: Record<string, string> = {
+  second_person_directive: 'Tells the reader what they "should" or "must" do',
+  recommendation: 'Personal recommendation ("I recommend…")',
+  best_course: 'Names a "best course of action"',
+  legal_action_imperative: "Tells the reader to file or sue",
+  prohibition_imperative: 'Tells the reader what not to do ("do not sign…")',
+};
+
+type Flagged = { message: string; rules: string[] };
+
+function AnswerView({ retrievalId }: { retrievalId: string | null }) {
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [error, setError] = useState("");
+  const [flagged, setFlagged] = useState<Flagged | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // Demo only: asks the server to put a directive sentence into the answer.
+  const [forceDirective, setForceDirective] = useState(false);
+
+  // attempt is a dependency only so that a "Try again" click re-runs the load.
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !retrievalId) return;
+    let active = true;
+    async function load() {
+      try {
+        const token = await getToken();
+        if (!active) return;
+        const loaded: Answer = await apiRequest(
+          `/research/generate${DEMO && forceDirective ? "?demo_advice=1" : ""}`,
+          token,
+          {
+            method: "POST",
+            body: JSON.stringify({ retrieval_id: retrievalId }),
+          },
+        );
+        if (active) setAnswer(loaded);
+      } catch (e) {
+        if (!active) return;
+        if (e instanceof ApiError && e.code === "advice_language_detected") {
+          setFlagged({ message: e.message, rules: e.rules });
+        } else {
+          setError(e instanceof Error ? e.message : "Unable to write an answer.");
+        }
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [attempt, forceDirective, getToken, isLoaded, isSignedIn, retrievalId]);
+
+  // Clears the last result and generates again.
+  function regenerate(nextForce: boolean) {
+    setAnswer(null);
+    setError("");
+    setFlagged(null);
+    setForceDirective(nextForce);
+    setAttempt((n) => n + 1);
+  }
+
+  return (
+    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
+      <h1 className="text-3xl font-bold">What the law says</h1>
+      <DisclaimerBanner />
+      {DEMO && isSignedIn && retrievalId && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-3 text-sm">
+          <span className="font-semibold">Demo controls</span>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => regenerate(false)}
+          >
+            Generate normally
+          </button>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => regenerate(true)}
+          >
+            Force a directive answer
+          </button>
+        </div>
+      )}
+      {!isLoaded && <p role="status">Loading…</p>}
+      {isLoaded && !isSignedIn && (
+        <p>
+          <Link className="underline" href="/authentication/sign-in">
+            Sign in
+          </Link>{" "}
+          to see your answer.
+        </p>
+      )}
+      {isSignedIn && !retrievalId && (
+        <p>
+          This page shows the answer for one search. Open it from your results,
+          with a retrieval_id in the address.
+        </p>
+      )}
+      {isSignedIn && flagged && (
+        <section
+          role="alert"
+          aria-labelledby="flagged-title"
+          className="space-y-3 rounded-lg border-2 border-amber-600 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950 dark:text-amber-50"
+        >
+          <h2 id="flagged-title" className="text-xl font-bold">
+            ⚠ Answer flagged and held back
+          </h2>
+          <p>
+            The draft answer used advice-style wording, so it was not shown.
+            This tool explains what the law says; it does not tell you what to
+            do.
+          </p>
+          {flagged.rules.length > 0 && (
+            <div>
+              <p className="font-semibold">Why it was flagged:</p>
+              <ul className="list-disc pl-5">
+                {flagged.rules.map((rule) => (
+                  <li key={rule}>{RULE_LABELS[rule] ?? rule}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="flex gap-4">
+            <button
+              type="button"
+              className="underline"
+              onClick={() => regenerate(false)}
+            >
+              Generate again
+            </button>
+            <Link className="underline" href="/research/results">
+              Your confirmed searches
+            </Link>
+          </div>
+        </section>
+      )}
+      {isSignedIn && error && (
+        <>
+          <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>
+          <div className="flex gap-4">
+            <button
+              type="button"
+              className="underline"
+              onClick={() => {
+                setError("");
+                setAttempt(attempt + 1);
+              }}
+            >
+              Try again
+            </button>
+            <Link className="underline" href="/research/results">Your confirmed searches</Link>
+          </div>
+        </>
+      )}
+      {isSignedIn && retrievalId && !answer && !error && !flagged && (
+        <p role="status">Writing your answer…</p>
+      )}
+      {isSignedIn && answer && <AnswerReport answer={answer} />}
+    </main>
+  );
+}
+
+“Generate again” inside the panel always sends a normal request, so a demo can go flagged → clean without reloading. A normal answer never sets flagged, so no notice shows, which matches criterion #4. The RULE_LABELS text is only for display, and unknown rule names fall back to the raw name.
+
+Demo checklist
+Start the backend with ADVICE_DEMO=1 and the frontend with NEXT_PUBLIC_ADVICE_DEMO=1.
+Open /research/answer?retrieval_id=... and let the normal answer render. It has no notice, and X-Advice-Check: clean shows in the Network tab.
+Click Force a directive answer. The amber panel appears with “Tells the reader what they ‘should’ or ‘must’ do”. The request shows 502 and X-Advice-Check: flagged.
+Click Generate again to get back to a clean answer.
+
+You can check the backend without the UI:
+
+bash
+curl -i -X POST "http://localhost:8000/research/generate?demo_advice=1" \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"retrieval_id": "<id>"}'
+
+Two things to watch for:
+
+If the route returns insufficient_support, the injector still adds the directive sentence, so the demo flags it anyway. A retrieval with a real answer makes for a better demo.
+Take ADVICE_DEMO out of any shared or deployed environment afterward. With it unset, ?demo_advice=1 does nothing.
+
+If apiRequest doesn’t throw the way I assumed, paste lib/api.ts and I’ll adjust the ApiError change.
+
+Prompt:
+how do you do this, also as a live demo, i need to show these 2 criteria within a short amount of time. how do i do this most efficiently
+Given a generated answer contains a directive phrase such as "you should" or "file a claim", when it passes through the server, then it is flagged and rewritten or held back, and the frontend displays that the answer was flagged or rewritten.
+Given a generated answer only explains what the law says, when it passes through the server, then it is returned unchanged, and the frontend display that the answer was not flagged.
+
+Answer:
+Your second criterion says the frontend should display that the answer was not flagged, so a clean answer needs a visible badge too. I’m assuming the Next.js app is in frontend/ and the FastAPI app is in 02_backend/, so adjust the paths if yours differ.
+
+1. Setting the two env vars
+
+They are set in two different terminals, one for each server.
+
+Backend (FastAPI), from 02_backend/:
+
+bash
+# macOS / Linux / Git Bash
+ADVICE_DEMO=1 uvicorn app.main:app --reload
+
+# Windows PowerShell
+$env:ADVICE_DEMO = "1"; uvicorn app.main:app --reload
+
+# Windows cmd
+set ADVICE_DEMO=1 && uvicorn app.main:app --reload
+
+Swap in whatever your normal start command is. The variable only has to be present in the shell that launches the server.
+
+Frontend (Next.js): create or edit .env.local in the Next.js project root:
+
+NEXT_PUBLIC_ADVICE_DEMO=1
+
+Then stop and restart npm run dev. NEXT_PUBLIC_ values are inlined when the app starts, so a running dev server won’t see the change.
+
+2. Add the “not flagged” badge (criterion 2)
+
+In AnswerView, add this just above the {isSignedIn && answer && <AnswerReport .../>} line:
+
+tsx
+{isSignedIn && answer && answer.status === "answered" && (
+  <p
+    role="status"
+    className="inline-block rounded-lg border border-green-700 px-3 py-1 text-sm text-green-800 dark:text-green-300"
+  >
+    ✓ Advice check passed: this answer was not flagged
+  </p>
+)}
+
+This is accurate without reading the header. /research/generate is covered, so the middleware only returns a 200 when the check came back clean, and any flag turns into the 502 panel instead. I limited it to status === "answered" so an insufficient_support result doesn’t claim a check passed on text that doesn’t exist.
+
+3. The fastest demo (about 90 seconds)
+
+Before you start:
+
+Both servers are up with the env vars set.
+You’re signed in, and you’ve got a retrieval_id for a real answer. Run through intake → confirm facts → search once beforehand.
+Open /research/answer?retrieval_id=<id> in one tab. Open DevTools → Network in a second window, or just on the same tab, filtered to generate.
+
+Criterion 2 first (clean), because it’s the default state:
+
+Load the page. The answer renders with the green “not flagged” badge.
+Point at the Network row: 200, response header X-Advice-Check: clean. (If the header isn’t visible cross-origin, skip it. The badge is enough.)
+
+Then criterion 1 (flagged):
+
+Click Force a directive answer in the dashed demo box.
+The amber “Answer flagged and held back” panel appears and the answer text is gone. It lists the reason (“Tells the reader what they ‘should’ or ‘must’ do”).
+In Network, that request is a 502 with X-Advice-Check: flagged and error.code: advice_language_detected.
+Say that the injected sentence (“You should file a claim right away.”) went through the real check. Only the injection is staged.
+
+Finish: click Generate again to go back to the clean answer, which shows the green badge again.
+
+4. Making it quicker and safer on the day
+Pre-load both states. Do a dry run first so the model’s answer is already warm, and have the retrieval ID in the clipboard.
+Keep a curl fallback in a terminal in case the UI breaks:
+bash
+  curl -i -X POST "http://localhost:8000/research/generate?demo_advice=1" \
+    -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+    -d '{"retrieval_id": "<id>"}'
+Turn the demo box off for the audience by removing NEXT_PUBLIC_ADVICE_DEMO. The server-side injection still needs ADVICE_DEMO=1 plus the query param, so the two controls are independent.
+Watch for the clean run failing. If the real model happens to write “you should” in a normal answer, the clean demo will flag by itself. A quick pre-check beats finding out live. If it happens, regenerate or adjust the generation prompt so answers stay explanatory.
+
+If you’d rather not need the demo box at all, you can also trigger the flag by prompt-engineering generation to be directive, which is how you described the demo earlier. The injector is more reliable because it doesn’t depend on what the model writes that minute.
+
+Prompt:
+ok scratch that i just need a badge that shows whether the response was held back or rewritten, i dont need to force a flagged response
+
+Answer:
+Understood. Drop everything demo-related: the ADVICE_DEMO and NEXT_PUBLIC_ADVICE_DEMO env vars, the ?demo_advice=1 injector, and the demo controls box. What’s left is the real check plus a status badge.
+
+Backend: back to the simple version
+
+Keep the check_payload path fix in advice_check.py and the /research/generate entry in COVERED. In the middleware, delete DEMO_ENABLED, DEMO_SENTENCE, _inject_demo_sentence, and the scanned block. The part after parsing becomes:
+
+python
+flags = check_payload(payload, fields)
+if not flags:
+    headers["X-Advice-Check"] = "clean"
+    return Response(content=body, status_code=200, headers=headers)
+
+rules = sorted({f.rule for f in flags})
+logger.warning("advice language held back on %s: %s", request.url.path, rules)
+return JSONResponse(
+    status_code=502, content=_flagged_error(rules), headers={"X-Advice-Check": "flagged"}
+)
+
+Keep _flagged_error so the 502 still carries rules.
+
+Frontend: the badge
+
+The middleware only ever holds back. It never rewrites, so there are two states to show: not flagged, or held back. If you add rewriting later, it would be a third badge.
+
+In AnswerView, remove DEMO, forceDirective, the demo controls box, and the ?demo_advice=1 suffix (the path goes back to "/research/generate"). Then add a small badge component:
+
+tsx
+function AdviceBadge({ status }: { status: "passed" | "held_back" }) {
+  return status === "passed" ? (
+    <p
+      role="status"
+      className="inline-block rounded-lg border border-green-700 px-3 py-1 text-sm text-green-800 dark:text-green-300"
+    >
+      ✓ Advice check: not flagged
+    </p>
+  ) : (
+    <p
+      role="status"
+      className="inline-block rounded-lg border border-amber-600 px-3 py-1 text-sm text-amber-900 dark:text-amber-200"
+    >
+      ⚠ Advice check: flagged and held back
+    </p>
+  );
+}
+
+Render it in AnswerView’s JSX:
+
+tsx
+{isSignedIn && answer && answer.status === "answered" && (
+  <AdviceBadge status="passed" />
+)}
+{isSignedIn && flagged && <AdviceBadge status="held_back" />}
+
+Keep the amber “Answer flagged and held back” panel from before if you want the explanation and reasons. If you only want the badge, delete that section and show the badge with a one-line message instead:
+
+tsx
+{isSignedIn && flagged && (
+  <div role="alert" className="space-y-2">
+    <AdviceBadge status="held_back" />
+    <p>This answer used advice-style wording, so it was not shown.</p>
+  </div>
+)}
+
+Remember the earlier ApiError change in lib/api.ts and the !flagged condition on the “Writing your answer…” line. Those are what let the page tell a held-back answer from an ordinary failure.
+
+What this means for the demo
+
+With no forcing, the badge reads “not flagged” for any normal answer, and the held-back state only appears if the real model writes something that trips a rule. For the live demo you can show the clean state reliably, and the held-back state only if you get lucky or steer the generation prompt toward directive wording, as you planned earlier.
