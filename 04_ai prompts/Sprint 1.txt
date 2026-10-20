@@ -1,0 +1,85 @@
+SPRINT 1 PROMPTS
+
+***********************************************************************
+
+Total Count: 
+
+***********************************************************************
+
+RACHEL:
+1) Using the context of Jurix, make a UI mockup of all the functionality and navigation that we described
+2) for every single file i need to edit and their functions, make me a function header and to dos within each one within this chat. don't change the code. give me a function header with what it does, input it takes, oututs, and where it's used in.
+3) how do i get the api key for the courtlistener
+4) teach me about noah's base setup so i can apply it to my own code
+5) how do i solve the port conflict with local hombrew postgres?
+6) tell me possible problems issues that will come with t-15 through t-18 before i do them so i can address tehm
+7) solve those problems for me then tell me what you did
+8) fix id collisions with statutes and match noah's table
+9) [pasted two problems: 1. Matching Noah's table (use the exact same shared column names and order as statute_chunks), 2. Id collisions with statutes (use the shared law.source_id_seq sequence)] fix Those
+10) Finish t-16 and t-17 for me what i havent done already
+11) Analyze all the changes I've made so far. And all the changes in the code so far. Then make a plan for what to do for week two's tasks. Pull from branch and make a new one for a new user story if I have that for this week. go through the current main to see how it works in collaboration is there anything refineable make sure to plan the other user story well too look at the api contract document too there is admin role though khue added one and i have #root [pasted the backend and frontend Clerk .env variable names] think if thrres anything covered on w2 or curr main we need to consider
+12) pause between functions to reflect on the codebase and wait for me to ask on it
+13) Did you make the new branch yet? Or will you do that after i finish this user story?
+14) Noah’s migration doesn’t touch law.corpus_runs, and yours doesn’t need to either, since runs have no jurisdiction column. Do you want the migration to print or check a row count afterward, or keep it silent like his? What do you recommend for this?
+15) test my function
+16) i dont get what --limit is
+17) The second point is what matters. Khue’s US-03-D shows “Corpus last refreshed on …” from the latest succeeded run, so an empty run would claim the corpus was refreshed when nothing was fetched. A negative limit behaves exactly like 0. How do we resolve this?
+18) What's in the planning right now? For T20.
+19) rewrite my response schema its not working
+20) verify and check my status.py code i just added
+21) whats all the remaining tasks for week 2?
+22) where do i put the keys? i have them but dont know where to put them
+23) build the frontend for t20 then run it so i can open on my browser
+24) i tried creatimg an account but the screen got stuck when i clicked crete account
+25) this is what its stuck on
+26) make a boilerplate code for me to fill it in this chat for t21
+27) is us 1 d done and all acceptance criteria met
+28) do these [pasted two to-dos: Criterion 4, ingest more opinions with --limit 10; Criterion 5, add an automated test that a query returns the relevant opinion with its citation]
+29) finish t22 then report back to me
+30) check current main data and see if theres anything relevant to me
+31) do that merge and migration then plan out the next task
+32) test out my t-23 code
+(33-61 asked on 2026-10-20, after the Week 3 code was written)
+33) read the sprint 1 planning doc and api contract section 4 and summarize what t24-t27 need from me, whats blocked on shrey noah or khue, and what order i should build things in. dont write code
+34) for every file ill create or edit this week give me function headers (what it does, inputs, outputs, where its used) with to dos inside. dont change anything on disk
+35) explain rrf with a small example using two ranked lists. why k=60 and why does noahs fixture score come out to about 0.0328?
+36) walk me through fuse(vector, keyword, k, limit) one step at a time. pause after so i can ask how it fits with vector.py and keyword.py
+37) why does the tie break need the integer id instead of the string id? show me a case where sorting by string gives the wrong order
+38) write a RetrieveResponse schema that validates noahs retrieval_security_deposit.json fixture field for field. what happens if one field name drifts
+39) shreys confirmed facts arent merged yet. how should i split the service so i can test everything except the 409 check rn
+40) design the retrievals and retrieval_hits snapshot tables. what will noahs generation and khues source view read from them? give me the migration plan before any code
+41) map each hit to HitOut. what should source_name be for a case vs a statute and where does corpus_refreshed_at come from
+42) should the min similarity gate run before fusion or after? explain the tradeoff and what the contract says
+43) what should the response be when every candidate is below the floor? should we still save a snapshot and why does noah need it
+44) how do i pick a starting value for MIN_SIMILARITY without overfitting to my 10 questions
+45) explain why the rrf score shouldnt be shown as a percentage and suggest wording for the ui instead
+46) i need GET /research/retrievals/{id} so refreshing the page doesnt make a new retrieval. walk me through the ownership check and the 404 case
+47) lay out the /research/results page using the same useSearchParams pattern as research/page.tsx. show the component tree before writing jsx
+48) design a hit card with a case/statute badge, court and date or code and section, the excerpt unchanged, the score label and the refresh line. can i reuse khues us-03-d component?
+49) write the empty state and loading state then check the page for accessibility problems
+50) draft the 4b section and v0.3 bump for the api contract plus a short msg to the team about the change
+51) list every edge case fuse() should be tested on then write the tests one at a time
+52) why cant my retrieval tests reuse noahs zero vector rows? explain what cosine distance does with a zero vector
+53) write endpoint tests for another users query -> 404, unconfirmed facts -> 409, unknown field -> 422, and same order on two calls
+54) help me pick 10 benchmark questions with a mix of indiana and federal law, at least two where a case is the expected source. how do i check each expected citation is actually in my corpus
+55) my benchmark is at 6/10. for each miss help me figure out if its an embedding keyword gate or fusion problem before i change anything
+56) try the bge query prefix in embed_query and compare hit@5 before and after. its a shared file so what should i tell noah
+57) verify everything: one alembic head, full test suite, the benchmark, and the end to end flow from /research to results. tell me anything that fails
+58) review my us-04-d diff for bugs and anything that doesnt match the contract
+59) write the pr description with what changed, the tuning results, open questions for the team, and what im bringing up at standup
+60) make all the function headers in the format i told you to do before
+61) make function headers like ive asked you to before for every single function ive done
+
+***********************************************************************
+
+KHUE:
+
+
+
+***********************************************************************
+
+NOAH:
+
+***********************************************************************
+
+SHREY:
