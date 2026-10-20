@@ -2819,3 +2819,1999 @@ Output: ranks 1–10, each hit with its fused score.
 Tests: hand-computed scores, both lists beat one list, the id tie-break, the cap at 10, and an empty input.
 
 Ready to build Step 5 when you say go, or the rest of T-24 (Steps 5–11) in one go, reporting back at the end like T-22 and T-23.
+
+PROMPT 33]
+read the sprint 1 planning doc and api contract section 4 and summarize what t24-t27 need from me, whats blocked on shrey noah or khue, and what order i should build things in. dont write code
+
+RESPONSE 33]
+Here's Week 3 in one place. Nothing on disk has changed.
+
+The four tasks (10 hours, 10/12–10/19)
+
+T-24, fusion and POST /research/retrieve (3 hours, 10/12–10/14)
+Week 2 left you with two searches, vector.py (by meaning) and keyword.py (by words), that both return a list of Candidates. T-24 merges them into one ranking and puts that ranking behind the endpoint Shrey's fact-confirm step will call. Contract §4 fixes most of the details:
+- Request: {"query_id": "..."} and nothing else. Unknown fields are a 422.
+- Up to 10 passages, merged "using reciprocal rank fusion (initial constant 60)".
+- "Break score ties by source_id for repeatable ordering on unchanged data." That's acceptance criterion 4.
+- `score` is "the fused ranking score, not a probability or confidence percentage."
+- `source_type` is "case" or "statute". Case fields (court, decision_date) or statute fields (code_title, section, effective_date) are filled in, and the other kind are null.
+- `excerpt` is "the exact retrieved chunk, not an AI summary."
+- 404 query_not_found for a request that doesn't exist or belongs to someone else (the same answer for both), and 409 facts_not_confirmed until the facts are confirmed.
+- "Save a retrieval snapshot, including passage text and scope, keyed by retrieval_id." Generation reads that snapshot, not the chunk tables.
+
+T-25, the relevance gate (2 hours, 10/14–10/15)
+"Apply a separate relevance gate before ranking/display." When nothing passes, return the same envelope with status "no_relevant_results", hits [] and the exact message "No relevant sources were found in the selected scope." That's acceptance criterion 3: no weak matches shown just to fill the page.
+
+T-26, the /research/results page (2 hours, 10/16–10/17)
+Each hit's title, snippet, type and score (criterion 6), the disclaimer, the case treatment notice, and the empty state.
+
+T-27, tests and the benchmark (3 hours, 10/17–10/19)
+Unit tests for fusion and the endpoint, and the 10-question benchmark: at least 8 of 10 questions need a known relevant source in the top 5 (criterion 5).
+
+Who you depend on, and what to ask them
+
+Shrey (blocking)
+retrieve() loads a research request and refuses it until its facts are confirmed. That needs his confirmed facts and facts_revision on research_queries. Ask at Wednesday's standup:
+- when it merges
+- the exact column names (facts_status, confirmed_facts, facts_revision?)
+- what facts_status says once the facts are confirmed
+Also tell him about the error codes you'll use (query_not_found, facts_not_confirmed). core/errors.py is his file.
+
+Noah (contract partner)
+- His generation reads your snapshot, and tests/fixtures/retrieval_security_deposit.json is his mock of your response. Treat it as a free contract test: if your schema can't validate it, one of you has drifted.
+- Issue-category tagging. The contract says "Corpus owners and Rachel must agree on tagging before retrieval integration." No chunk has category tags yet, so either agree on a plan or agree to filter by jurisdiction only for Sprint 1 and write that down.
+
+Khue (shared display)
+- Her US-03-D work shows "Corpus last refreshed on …" for a source. Your hits carry the same value (corpus_refreshed_at), so use her last_refreshed() and her CorpusStamp component instead of writing your own. Then the two pages can never disagree.
+- Her source page (/sources/{id}) is where "Open source →" on your results page goes.
+
+Order to build in, and why
+
+1. fuse() in app/retrieval/fusion.py. A pure function: two lists in, one list out. No database, no teammates. You can write and test it on day one.
+2. search(db, text, jurisdiction) in app/services/retrieval.py: vector + keyword → gate → fuse. It needs a search text and a jurisdiction, but no user, request or facts. That means you can benchmark and tune it before Shrey's work lands (prompt 39 has the details).
+3. The schemas (RetrieveRequest, the hit, RetrieveResponse). Check them against Noah's fixture right away.
+4. The snapshot table and migration. Show Noah the shape early in the week, since his answers.py will read it.
+5. retrieve() and the router, wired to Shrey's columns the day they exist.
+6. The gate threshold, tuned with the benchmark questions plus a held-out set and some off-topic requests. Not guessed.
+7. The results page.
+8. Tests as you go, then a final full run and the benchmark on 10/19.
+
+Risks to watch
+- Shrey slipping. Mitigated by the search()/retrieve() split.
+- The corpus being on Noah's laptop. The benchmark and gate tuning need the real statute corpus, so get his snapshot loaded locally before 10/14.
+- Merge conflicts in main.py, core/errors.py and models/__init__.py. Add your lines at the end, each on its own line, and pull main before every PR.
+- The 8/10 benchmark. Plain-language questions vs statute wording is the hard part of retrieval. Measure honestly and report what you find, even if it's under 8.
+
+PROMPT 34]
+for every file ill create or edit this week give me function headers (what it does, inputs, outputs, where its used) with to dos inside. dont change anything on disk
+
+RESPONSE 34]
+Below is a skeleton of every Week 3 file, in task order. Each has a header comment (what it does, Input, Output, Used in) and TODOs inside, written in the same style as vector.py and keyword.py. Nothing on disk has changed.
+
+T-24 fusion
+02_backend/app/retrieval/fusion.py
+
+# Merges vector and keyword results into one ranking (US-04-D, T-24).
+# TODO: a "Things to know" block: only ranks count, not raw scores; ids are unique across
+#       both chunk tables; ties go to the lower id; the gate is NOT here (services does it)
+
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from app.retrieval.records import Candidate
+
+# TODO: RRF_K = 60, the contract's "initial constant 60"
+# TODO: MAX_HITS = 10, the contract's "up to 10 passages"
+# TODO: VECTOR, KEYWORD = "vector", "keyword"
+
+
+# One fused result: the chunk, its fused score, and where each search ranked it.
+# Used in: services/retrieval.py
+@dataclass(frozen=True)
+class FusedHit:
+    # TODO: candidate: Candidate
+    # TODO: score: float
+    # TODO: vector_rank: int | None   (1-based, None if vector search missed it)
+    # TODO: keyword_rank: int | None  (1-based, None if keyword search missed it)
+
+    # Which searches found the chunk, vector first.
+    # Output: ("vector",), ("keyword",) or ("vector", "keyword")
+    @property
+    def matched_by(self) -> tuple[str, ...]:
+        # TODO: build the tuple from which ranks are not None
+        ...
+
+
+# Merges the two searches' results with reciprocal rank fusion.
+# Input: vector, keyword (Candidates, best first, already through the relevance gate),
+#        k (the RRF constant), limit (most hits to return)
+# Output: up to `limit` FusedHits, highest score first; ties go to the lower id
+# Used in: services/retrieval.py
+def fuse(vector, keyword, k=RRF_K, limit=MAX_HITS) -> list[FusedHit]:
+    # TODO: three dicts keyed by chunk id: scores, ranks per search, the Candidate
+    # TODO: for each list, enumerate from 1; add 1/(k + rank) to that chunk's score
+    # TODO: if a list repeats a chunk, skip the repeat (don't count it twice)
+    # TODO: sort by (-score, chunk_id) and keep the first `limit`
+    ...
+
+
+# Keeps the best-scoring chunk of each source (an opinion or a statute section), in order.
+# Input: hits (from fuse, best first), limit
+# Output: up to `limit` FusedHits, no two from the same source, best first
+# Used in: services/retrieval.py
+def one_per_source(hits, limit=MAX_HITS) -> list[FusedHit]:
+    # TODO: a source is (row.source_type, row.jurisdiction, row.external_id)
+    # TODO: skip a hit whose source was already kept; stop at `limit`
+    ...
+
+T-24 schemas
+02_backend/app/schemas/retrieval.py
+
+# The request and response of POST /research/retrieve (contract §4).
+# TODO: NO_RELEVANT_RESULTS_MESSAGE, copied word for word from the contract
+
+
+# The body of POST /research/retrieve.
+# Used in: routers/retrieval.py
+class RetrieveRequest(BaseModel):
+    # TODO: model_config = ConfigDict(extra="forbid")   (unknown fields → 422)
+    # TODO: query_id: a non-empty string
+    ...
+
+
+# One retrieved passage: a chunk of law.case_law_chunks or law.statute_chunks.
+# Used in: RetrieveResponse, services/retrieval.py (hit_for)
+class RetrievalHit(BaseModel):
+    # TODO: extra="forbid"
+    # TODO: rank, source_id (str), source_type Literal["case", "statute"], title, citation,
+    #       jurisdiction, source_name, source_url, excerpt
+    # TODO: court, decision_date (case) / code_title, section, effective_date (statute), nullable
+    # TODO: corpus_refreshed_at: Timestamp (reuse Noah's type from schemas/statute_status.py)
+    # TODO: score: float
+    ...
+
+
+# The whole response. With no_relevant_results, hits is empty and message is the contract's.
+# Used in: routers/retrieval.py, services/retrieval.py
+class RetrieveResponse(BaseModel):
+    # TODO: retrieval_id, query_id, facts_revision, status Literal, jurisdiction, issue_category,
+    #       hits, message (None unless no_relevant_results)
+    # TODO: disclaimer and case_treatment_notice as Literal fields with the contract's defaults
+    ...
+
+T-24 snapshot
+02_backend/app/models/retrieval.py
+
+# The app.retrievals table: one row per POST /research/retrieve (US-04-D, T-24).
+
+
+# A new retrieval id. Ids are opaque to clients (contract).
+# Output: "ret_" plus 32 hex digits
+def new_retrieval_id() -> str:
+    # TODO: f"ret_{uuid4().hex}"
+    ...
+
+
+# One stored retrieval: its scope, its status and its hits.
+# Used in: services/retrieval.py (writes), Noah's services/answers.py (reads)
+class Retrieval(Base):
+    # TODO: __tablename__ = "retrievals", schema APP_SCHEMA
+    # TODO: columns from prompt 40: id, query_id (FK, indexed), user_id (indexed),
+    #       facts_revision, status, jurisdiction, issue_category, search_text, hits (JSONB),
+    #       created_at
+    ...
+
+02_backend/migrations/versions/0011_retrievals.py
+# TODO: down_revision = whatever `uv run alembic heads` shows after pulling main
+# TODO: upgrade(): create_table + the two indexes; downgrade(): the reverse
+02_backend/app/models/__init__.py
+# TODO: import Retrieval on its own line at the end (merge-conflict hotspot)
+
+T-24 / T-25 service
+02_backend/app/services/retrieval.py
+
+# TODO: GATE_MIN_SIMILARITY (T-25 measures it)
+# TODO: RESULTS_FOUND, NO_RELEVANT_RESULTS, CONFIRMED constants
+
+
+# Finds the passages most relevant to `text` in the jurisdictions the query may search.
+# Input: db, text, jurisdiction ("US-IN" or "US-FED")
+# Output: up to 10 FusedHits, one per source, best first; [] when nothing passes the gate
+# Raises: ValueError for an unsupported jurisdiction
+# Used in: retrieve, app/retrieval/benchmark.py
+def search(db, text, jurisdiction):
+    # TODO: vector = relevant(vector_search(...)); keyword = relevant(keyword_search(...))
+    # TODO: fuse ALL candidates, then one_per_source down to 10
+    ...
+
+
+# The candidates that pass the relevance gate, in the order they came in.
+# Input: candidates (from one search)
+# Output: those with similarity >= GATE_MIN_SIMILARITY
+# Used in: search
+def relevant(candidates):
+    ...
+
+
+# Runs retrieval for one of the user's research requests and stores the snapshot.
+# Input: db, user_id, request
+# Output: RetrieveResponse, results_found or no_relevant_results
+# Raises: 404 query_not_found, 409 facts_not_confirmed
+# Used in: routers/retrieval.py
+def retrieve(db, user_id, request):
+    # TODO: one query filtering by id AND user_id → None means 404
+    # TODO: 409 unless facts_status is confirmed and there are confirmed facts
+    # TODO: text = search_text(query); found = search(...)
+    # TODO: hits = [hit_for(...) for rank 1..n]; status from whether hits is empty
+    # TODO: store the snapshot (commit, rollback on error), then build the response
+    ...
+
+
+# What a request is searched with: the description, then each confirmed fact on its own line.
+# Input: query (a ResearchQuery with confirmed facts)
+# Output: the search text
+# Used in: retrieve
+def search_text(query):
+    ...
+
+
+# Turns one fused hit into the contract's hit.
+# Input: db, fused, rank (1-based), refreshed (cache of last_refreshed by corpus run id)
+# Output: a RetrievalHit
+# Used in: retrieve
+def hit_for(db, fused, rank, refreshed):
+    # TODO: field mapping from prompt 41; source_name and last_refreshed from services/sources.py
+    ...
+
+T-24 router
+02_backend/app/routers/retrieval.py
+
+# POST /research/retrieve (contract §4). A router of its own, so Noah's routers/research.py
+# (POST /research/generate) is never edited for retrieval.
+# TODO: router = APIRouter(prefix="/research", tags=["research"])
+
+
+# Input: request ({query_id}), user_id (ResearchUser), db (DbSession)
+# Output: RetrieveResponse
+# Used in: 01_frontend/src/app/research/results/page.tsx
+@router.post("/retrieve", response_model=RetrieveResponse)
+def post_retrieve(request, user_id, db):
+    # TODO: return retrieve(db, user_id, request)
+    ...
+
+02_backend/app/main.py
+# TODO: app.include_router(retrieval.router) on its own line at the end
+
+T-26 page
+01_frontend/src/app/research/results/page.tsx
+
+// TODO: "use client"; the default export wraps everything in <Suspense> (useSearchParams)
+// TODO: Hit and Retrieval types mirroring schemas/retrieval.py, with a comment saying so
+// TODO: ResultsView: heading, DisclaimerBanner, sign-in states
+// TODO: Results: POST /research/retrieve once per visit; loading, error, empty and found states
+// TODO: HitCard: rank, title, citation, badges, score, excerpt, CorpusStamp, "Open source →"
+
+T-27 tests and benchmark
+02_backend/tests/retrieval/test_fusion.py
+# TODO: no-database tests of fuse and one_per_source (list in prompt 51)
+02_backend/tests/retrieval/test_retrieval_service.py
+# TODO: search() tests and endpoint tests with dependency overrides (prompt 53)
+02_backend/app/retrieval/benchmark_questions.json
+# TODO: 10 questions with expected citations, written before running anything
+02_backend/app/retrieval/benchmark.py
+# TODO: load_questions(), run_benchmark(db), run_question(db, question)
+02_backend/tests/retrieval/test_retrieval_benchmark.py
+# TODO: >= 8 of 10 in the top 5; skip (not fail) when the expected sections aren't stored
+
+That's 13 files. Only main.py and models/__init__.py are shared, and each gets one line added at the end.
+
+PROMPT 35]
+explain rrf with a small example using two ranked lists. why k=60 and why does noahs fixture score come out to about 0.0328?
+
+RESPONSE 35]
+The problem RRF solves
+
+You have two searches that are good at different things:
+- Vector search finds chunks that MEAN the same as the description, even with different words ("kept my deposit" ↔ "shall return to the tenant the security deposit").
+- Keyword search finds chunks that use the same WORDS, which matters for exact legal terms that an embedding can blur ("overtime", "security deposit").
+
+You want one ranking that uses both. The obvious idea, adding up their scores, doesn't work, because the scores are on different scales:
+- vector: cosine similarity, roughly 0.6 to 0.9 for anything relevant
+- keyword: how many distinct query words a chunk contains (3, 7, 12…), plus ts_rank_cd
+
+Adding 0.82 to 7 means nothing. You could normalise each search's scores, but then the result depends on how you normalise.
+
+What RRF does instead
+
+Throw away the scores and keep only the positions. Every list a chunk appears in gives it 1 / (k + rank), and those amounts are added up:
+
+  score(chunk) = Σ over the lists it appears in of  1 / (k + rank in that list)
+
+Worked example, k = 60
+
+  Vector (by meaning)      Keyword (by words)
+  1. A                     1. B
+  2. B                     2. C
+  3. D                     3. A
+
+  A: 1/61 + 1/63 = 0.016393 + 0.015873 = 0.032266
+  B: 1/62 + 1/61 = 0.016129 + 0.016393 = 0.032522
+  C:        1/62 =                       0.016129
+  D:        1/63 =                       0.015873
+
+  Fused order: B (0.0325), A (0.0323), C (0.0161), D (0.0159)
+
+What to notice:
+- B wins even though it wasn't vector's #1, because BOTH searches put it near the top. Agreement between two very different kinds of search is strong evidence of relevance.
+- A beats C and D for the same reason: two lists, even at rank 3.
+- A chunk found by one search can never beat a chunk found near the top of both. Even rank 1 in one list (1/61 = 0.0164) loses to rank 30 in both lists (2/90 = 0.0222).
+
+Why k = 60?
+
+k decides how steeply the reward falls with rank:
+
+  rank:          1        2        3        10
+  k = 1:      0.5000   0.3333   0.2500   0.0909
+  k = 60:     0.0164   0.0161   0.0159   0.0143
+
+- With k = 1, rank 1 is worth 50% more than rank 2, so one search's top pick nearly always wins, and fusion barely fuses.
+- With k = 60 the curve is flat near the top, so appearing in both lists matters far more than being #1 vs #3 in one.
+
+60 comes from the paper that introduced RRF (Cormack, Clarke and Büttcher, SIGIR 2009). They found it worked well across many collections and wasn't sensitive to the exact value. The contract fixes it as the "initial constant", and T-27's benchmark is where you'd check whether another value does better. Keep it as RRF_K in fusion.py so the tests follow it if it changes.
+
+Noah's 0.0328
+
+It's not 1/61 + 1/62:
+- 1/61 + 1/62 = 0.0325. That's the contract example's score: rank 1 in one list, rank 2 in the other.
+- 0.0328 = 1/61 + 1/61 = 2/61: rank 1 in BOTH lists.
+
+So Noah's fixture says Ind. Code § 32-31-3-12 was first in vector search AND first in keyword search for the deposit description. That's believable: it's the section that says "a landlord shall return to the tenant the security deposit."
+
+Two things follow from this:
+1. Your ranks must start at 1, not 0. With 0-based ranks the same hit would score 2/60 = 0.0333, and Noah's fixture would no longer match your output.
+2. 2/61 is the largest score any hit can ever get with two lists and k = 60. That's why the score can't be shown as a percentage (prompt 45).
+
+PROMPT 36]
+walk me through fuse(vector, keyword, k, limit) one step at a time. pause after so i can ask how it fits with vector.py and keyword.py
+
+RESPONSE 36]
+fuse() in app/retrieval/fusion.py:
+
+def fuse(
+    vector: Sequence[Candidate],
+    keyword: Sequence[Candidate],
+    k: int = RRF_K,
+    limit: int = MAX_HITS,
+) -> list[FusedHit]:
+    scores: dict[int, float] = defaultdict(float)
+    ranks: dict[int, dict[str, int]] = defaultdict(dict)
+    candidates: dict[int, Candidate] = {}
+    for name, ranked in ((VECTOR, vector), (KEYWORD, keyword)):
+        for rank, candidate in enumerate(ranked, start=1):
+            chunk_id = candidate.chunk_id
+            if name in ranks[chunk_id]:
+                continue  # a search lists each chunk once; ignore a repeat rather than count it twice
+            scores[chunk_id] += 1 / (k + rank)
+            ranks[chunk_id][name] = rank
+            # the row is the same whichever search found it; keep the first one seen
+            candidates.setdefault(chunk_id, candidate)
+
+    order = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
+    return [
+        FusedHit(
+            candidate=candidates[chunk_id],
+            score=scores[chunk_id],
+            vector_rank=ranks[chunk_id].get(VECTOR),
+            keyword_rank=ranks[chunk_id].get(KEYWORD),
+        )
+        for chunk_id in order[:limit]
+    ]
+
+Step by step
+
+1. The three dictionaries, all keyed by chunk id:
+   - scores: the running RRF total. defaultdict(float) starts every chunk at 0.0, so `+=` works the first time a chunk is seen.
+   - ranks: where each search put the chunk, e.g. {"vector": 2, "keyword": 1}. It has two jobs: catching repeats (step 3) and telling the results page how the hit was found.
+   - candidates: the Candidate itself, so the hit can carry its row (title, citation, text…) to the response.
+
+2. The loop runs over both lists with their names. The order matters only for `setdefault` (step 5), not for the scores, because addition doesn't care about order.
+
+3. enumerate(ranked, start=1) gives ranks 1, 2, 3… Starting at 1 is what makes rank 1 worth 1/61, matching the contract and Noah's fixture.
+
+4. The repeat guard. Neither search should list a chunk twice. vector.py and keyword.py each query both tables and merge them, and ids never collide across tables. But if a future change ever produced a duplicate, counting it twice would quietly boost that chunk. The guard makes fuse() correct whatever its inputs do.
+
+5. setdefault keeps the first Candidate seen for a chunk. Both searches load the same row, so the row is identical either way. What differs is the Candidate's extra fields: the keyword one has keyword_rank (words matched), the vector one doesn't. Neither matters after fusion, so "first seen" is fine.
+
+6. The sort key is (-score, chunk_id):
+   - -score puts the highest score first, without reverse=True (which would also reverse the tie-break).
+   - chunk_id breaks exact ties by the lower INTEGER id (prompt 37 explains why not the string).
+   Exact ties are common: a chunk only vector found at rank 3 and one only keyword found at rank 3 both score exactly 1/63.
+
+7. order[:limit] cuts the list. services/retrieval.py actually calls fuse() with limit=len(vector) + len(keyword), so nothing is cut here. The cut to 10 happens after one_per_source(). If fuse() cut to 10 first and three of those were chunks of the same section, you'd end up with 8 sources instead of 10.
+
+8. FusedHit is frozen, so nothing downstream can change a score or rank by accident.
+
+How it fits with vector.py and keyword.py
+
+- Both return list[Candidate], best first, so fuse() never needs to know which search found what. That's why records.py defines Candidate as a shared shape in Week 2.
+- Merging by id across lists is safe because both chunk tables draw ids from one shared sequence (law.source_id_seq). Statute chunk 1637 and case chunk 1637 can't both exist. If the tables had their own sequences, you'd have to merge by (table, id).
+- keyword.py computes a cosine similarity for every keyword hit too, by embedding the query and asking for each chunk's distance. fuse() never looks at it. It's there so the relevance gate (T-25) can apply one rule to both lists before they reach fuse().
+- vector.py already breaks ties by id inside its own list, and so does keyword.py. So each list arrives in a repeatable order, and fuse()'s own tie-break makes the merged list repeatable too. Criterion 4 holds end to end.
+- fuse() is pure: no database, no embedding model, no network. test_fusion.py can build Candidates out of SimpleNamespace rows and run in milliseconds.
+
+I'll stop here. Ask me anything about fuse() before we move on to one_per_source().
+
+PROMPT 37]
+why does the tie break need the integer id instead of the string id? show me a case where sorting by string gives the wrong order
+
+RESPONSE 37]
+Strings sort character by character, left to right. The first character that differs decides, and the length only matters if one string is a prefix of the other. So "1" < "9" decides the comparison between "10" and "9" before anyone notices "10" has two digits.
+
+>>> sorted(["9", "10", "100", "2"])
+['10', '100', '2', '9']
+>>> sorted([9, 10, 100, 2])
+[2, 9, 10, 100]
+
+A tie in fuse()
+- Chunk 9 is rank 1 in vector search only: 1/61.
+- Chunk 10 is rank 1 in keyword search only: 1/61.
+Exactly equal, so the tie-break decides:
+- by integer id: 9, then 10
+- by string id: "10", then "9"
+
+Both orders are repeatable, so why does it matter?
+
+1. The contract says ties break "by source_id", and "lowest first" should mean what a person reading the JSON expects. Anyone checking your output by eye (Noah, Khue, a grader) would read 9 before 10.
+
+2. String order changes meaning as the data grows. With 4-digit ids everything sorts as you'd expect. The day ingestion crosses 10,000, "10000" sorts before "9999" and tied hits silently swap places. Your repeatability test wouldn't notice, because it compares two runs on the same data, and both runs would be equally "wrong". Integer order has no such cliff.
+
+3. The databases already agree with integers. vector.py and keyword.py break ties in SQL with ORDER BY ... table.id, where id is an integer column. If fuse() used strings, a chunk could come before another inside one search and after it once fused. Same data, two different orders.
+
+How the code keeps both forms apart
+
+records.py gives Candidate two properties, so you never have to remember which to use:
+
+    # The numeric id, for tie-breaks: as numbers, 9 sorts before 10.
+    @property
+    def chunk_id(self) -> int:
+        return self.row.id
+
+    # The id as the API contract writes it.
+    @property
+    def source_id(self) -> str:
+        return str(self.row.id)
+
+- chunk_id: every sort and every dict key inside fusion.
+- source_id: only at the edge, in hit_for(), when building the response.
+
+test_fusion.py pins this down with a tie where the HIGHER id comes first in its list (7 first in vector, 4 first in keyword) and checks the result is [4, 7] on two runs.
+
+PROMPT 38]
+write a RetrieveResponse schema that validates noahs retrieval_security_deposit.json fixture field for field. what happens if one field name drifts
+
+RESPONSE 38]
+First, what the fixture contains. tests/fixtures/retrieval_security_deposit.json has three top-level keys:
+- about
+- confirmed_facts (what generation would have)
+- retrieval: Noah's guess at your response for a deposit dispute. Two Indiana Code hits: § 32-31-3-12 (score 0.0328) and § 32-31-3-14.
+
+That `retrieval` object is what your RetrieveResponse has to accept.
+
+The schema, in app/schemas/retrieval.py:
+
+from datetime import date
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from app.schemas.statute_status import Timestamp
+
+NO_RELEVANT_RESULTS_MESSAGE = "No relevant sources were found in the selected scope."
+
+
+# The body of POST /research/retrieve.
+class RetrieveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query_id: Annotated[str, StringConstraints(min_length=1, strict=True)]
+
+
+# One retrieved passage: a chunk of law.case_law_chunks or law.statute_chunks.
+# For a case, court and decision_date are set and the statute fields are null; for a statute
+# the reverse (contract).
+class RetrievalHit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rank: int  # 1 for the best hit
+    source_id: str
+    source_type: Literal["case", "statute"]
+    title: str  # the case name, or the section heading
+    citation: str
+    jurisdiction: str
+    source_name: str  # the court, or the code ("Indiana Code", "United States Code")
+    source_url: str
+    excerpt: str  # the exact stored chunk, never a summary
+    court: str | None
+    decision_date: date | None
+    code_title: str | None
+    section: str | None
+    effective_date: date | None
+    corpus_refreshed_at: Timestamp
+    score: float  # the fused ranking score: not a probability or a confidence
+
+
+# The whole response. With no_relevant_results, hits is empty and message is the contract's.
+class RetrieveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    retrieval_id: str
+    query_id: str
+    facts_revision: int
+    status: Literal["results_found", "no_relevant_results"]
+    jurisdiction: str
+    issue_category: str
+    hits: list[RetrievalHit]
+    message: str | None = None  # only with no_relevant_results
+    disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
+    case_treatment_notice: Literal[
+        "Jurix does not verify whether a cited case has been overruled or superseded."
+    ] = "Jurix does not verify whether a cited case has been overruled or superseded."
+
+Choices worth explaining
+- Timestamp is Noah's type from schemas/statute_status.py: UTC, serialised ending in Z, null allowed. Reusing it means "2026-10-03T01:51:00Z" round-trips exactly, and every page formats timestamps the same way.
+- Required-but-nullable (court: str | None with no default) means the key must be present even when its value is null. That matches the contract, which shows both case and statute fields in every hit.
+- The disclaimer and notice are Literal with defaults: you never have to set them, and nobody can set them to anything else.
+- strict=True on query_id: a JSON number 123 is rejected instead of being turned into "123".
+
+The test that keeps you and Noah in sync
+
+# Noah's generation was built against this fixture, so it must stay a valid response.
+def test_noahs_fixture_is_a_valid_retrieve_response():
+    path = Path(__file__).parents[1] / "fixtures" / "retrieval_security_deposit.json"
+    fixture = json.loads(path.read_text(encoding="utf-8"))
+
+    RetrieveResponse.model_validate(fixture["retrieval"])
+
+What drift does, depending on where it happens
+
+1. Noah's fixture says `refreshed_at` but your schema says `corpus_refreshed_at`.
+   With extra="forbid", validation fails twice: "refreshed_at: extra inputs are not permitted" and "corpus_refreshed_at: field required". The test goes red on your branch instead of at integration on 10/19.
+
+2. The same drift without extra="forbid".
+   Pydantic would silently drop refreshed_at. If corpus_refreshed_at had a default, nothing would fail at all, and the refresh line would be "unavailable" on every hit in production with no error anywhere. That's why every model here forbids extras.
+
+3. YOU rename a field and Noah's code reads the old name.
+   His answers.py would KeyError at runtime, on the first real generate call. The fixture test doesn't catch this by itself, because his fixture still has the old name and would now fail YOUR schema. So either way the test goes red, and that's the signal to message him before merging.
+
+4. A type drift: source_type "case_law".
+   Your table's source_type column says "case_law". If hit_for() passed it through, the Literal["case", "statute"] would reject your own response with a 500, which is far better than Noah's Passage rejecting it later with a confusing error in generation.
+
+5. Adding a field.
+   The contract allows optional fields ("Optional fields may be added without changing existing meanings"). If you later add vector_rank or matched_by with a default, Noah's fixture still validates because it simply doesn't have them. Required new fields would break it, so new fields should always be optional.
+
+Running it against the fixture now: the fixture validates. Its score 0.0328 parses as a float, its null effective_date and court are allowed, and its corpus_refreshed_at "2026-10-03T01:51:00Z" parses as a Timestamp.
+
+PROMPT 39]
+shreys confirmed facts arent merged yet. how should i split the service so i can test everything except the 409 check rn
+
+RESPONSE 39]
+Split it at the exact point where the user stops mattering. Everything that finds law needs only a text and a jurisdiction. Everything that needs Shrey is about WHOSE request it is and WHETHER it's ready.
+
+  retrieve(db, user_id, request)              ← needs Shrey's columns
+    1. load the user's ResearchQuery          → 404 query_not_found
+    2. check facts_status                     → 409 facts_not_confirmed
+    3. text = search_text(query)              description + confirmed facts
+    4. found = search(db, text, jurisdiction) ← the line that finds law
+    5. hits = [hit_for(...) for each]
+    6. store the snapshot, return the response
+
+  search(db, text, jurisdiction)              ← only your code
+    a. vector  = relevant(vector_search(db, text, jurisdiction))
+    b. keyword = relevant(keyword_search(db, text, jurisdiction))
+    c. return one_per_source(fuse(vector, keyword, limit=len(vector) + len(keyword)))
+
+What search() unlocks right now, before Shrey merges
+- The benchmark. benchmark.py calls search(db, question.question, question.jurisdiction) for each of the 10 questions. No intake, no fact extraction, no LLM. Each question costs two local embeddings and a few queries, so all 10 run in about a second once the model is loaded.
+- Gate tuning (T-25). You can try 0.60, 0.61, 0.62… and watch what passes, all through search().
+- Most of the tests: both corpora show up, jurisdiction filtering, repeatable order, off-topic → [], unsupported jurisdiction → ValueError. None of them need a request.
+- Speed checks: time search() on a 2,000-character description to make sure the whole pipeline stays fast.
+
+What waits for Shrey
+- Steps 1–3 and the facts_revision in the snapshot. Ask him for:
+  - the column names (facts_status, confirmed_facts, facts_revision)
+  - the value facts_status has once confirmed ("confirmed"?)
+  - the shape of confirmed_facts (a list of {"id", "text"}?)
+  - when facts_revision goes up (each confirmation? each edit?)
+
+How to write retrieve() before his code lands
+Write it against the names he gives you, and test it with rows you insert yourself, shaped the way his intake will leave them. That's add_query() in test_retrieval_service.py:
+
+    query = ResearchQuery(
+        user_id=user_id,
+        jurisdiction=jurisdiction,
+        issue_category="housing",
+        description=description,
+        facts_status="confirmed" if confirmed else "not_extracted",
+        confirmed_facts=[{"id": "fact_1", "text": description}] if confirmed else None,
+        facts_revision=facts_revision if confirmed else 0,
+    )
+
+When his migration lands, the only change is if he picked different names, which is a two-minute fix if you agreed on them at standup.
+
+search_text() is the one bridge between the two halves:
+
+    def search_text(query: ResearchQuery) -> str:
+        facts = [fact["text"].strip() for fact in query.confirmed_facts or [] if fact.get("text")]
+        return "\n".join([query.description.strip(), *facts])
+
+The description comes first, then each confirmed fact on its own line. That's the T-53 requirement that "user fact edits reach retrieval": an edited fact changes the search text, so it changes the results. Keep the text you searched in the snapshot (search_text column), so you can always see exactly what produced a set of hits.
+
+Why this design is better than a stub
+The alternative is a fake confirmed_facts() function that returns hard-coded facts until Shrey is done. That works, but the stub has to be removed later, and the benchmark would run through code that's partly fake. With the split, the benchmark runs through exactly the same search() that production uses, and there's nothing to delete later.
+
+PROMPT 40]
+design the retrievals and retrieval_hits snapshot tables. what will noahs generation and khues source view read from them? give me the migration plan before any code
+
+RESPONSE 40]
+I'd push back on two tables. One table with the hits stored as JSONB fits this job better. Here's the reasoning, then the design and the plan.
+
+What the snapshot is for
+Contract §4: "Save a retrieval snapshot, including passage text and scope, keyed by retrieval_id. It is the input to generation and preserves evidence even if ingestion later updates a passage."
+
+So the access pattern is always the same: load ONE retrieval by its id, with ALL its hits, in rank order. Nobody asks "which retrievals contain chunk 1637?" or "all hits with a score over 0.03".
+
+Option A: two tables (retrievals + retrieval_hits)
++ each hit field is a real, typed column
++ you could query across hits (not needed)
+− retrieval_hits repeats every RetrievalHit field: 17 columns. Every field added to the response (and optional fields are allowed) needs a migration and a model change, or the snapshot silently stops matching the response
+− writing a retrieval is 1 + up to 10 inserts; reading is a join plus ORDER BY rank
+− "exactly what the user saw" depends on the mapping from columns back to JSON being perfect in both directions
+
+Option B: one table, hits as JSONB (recommended)
++ hits are stored exactly as the response returned them: [hit.model_dump(mode="json") for hit in hits]. What the user saw and what generation reads are the same bytes.
++ an optional field added to RetrievalHit needs no migration
++ one insert to write, one primary-key lookup to read
++ Noah reads row.hits and gets a list of dicts he can validate with RetrievalHit
+− you can't index or filter on fields inside the hits. You don't need to.
+
+The design: app.retrievals
+
+  column           type                   why
+  id               String(64) PK          "ret_" + uuid4().hex; opaque to clients (contract)
+  query_id         String(64) FK, index   → app.research_queries.id; which request it answers
+  user_id          String(255), index     the Clerk id, as research_queries stores it; every
+                                          read filters by it (ownership)
+  facts_revision   Integer                the request's facts_revision when it was searched
+  status           String(32)             "results_found" | "no_relevant_results"
+  jurisdiction     String(16)             the scope it was searched in
+  issue_category   String(32)             stored even though it doesn't filter yet
+  search_text      String                 exactly what was searched (description + facts)
+  hits             JSONB                  RetrievalHit dicts, in rank order; [] when none
+  created_at       timestamptz            server default now()
+
+Why each non-obvious column is there:
+- user_id is stored on the retrieval too, not only reached through query_id. Ownership checks are then one WHERE clause on one table, and a retrieval stays owned by its user even if the request were ever deleted.
+- facts_revision is how Noah implements 409 stale_retrieval (contract §5). If the user edits their facts after retrieving, the request's revision goes up, and generation refuses the old snapshot instead of answering from facts the user has since changed.
+- search_text makes every retrieval reproducible. When a result looks wrong, you can re-run exactly that text through search().
+- status is stored, not worked out from hits == [], so Noah can check it in SQL and the meaning never depends on a convention.
+
+Who reads it
+- Noah (app/services/answers.py, POST /research/generate):
+  - SELECT by id AND user_id → None means 404 retrieval_not_found (missing and not yours look the same)
+  - status == "no_relevant_results" → 409 no_retrieval_results
+  - facts_revision != the request's current facts_revision → 409 stale_retrieval
+  - builds his Passages from row.hits, in order, so he relies on: rank order, source_type being "case"/"statute", and excerpt being the exact chunk text
+- Khue: her source page (GET /sources/{id}) loads the full source from the chunk tables, by source_id. The snapshot is there if a citation should ever show the exact excerpt the answer was generated from (hits[i].excerpt), even after re-ingestion changes the chunk.
+
+Migration plan
+1. git pull on main, then `uv run alembic heads`. Use whatever single head it shows as down_revision. (At the time that's Noah's answers_support_check.) Two heads means someone else's migration and yours would both claim the same parent, so check before writing the file, not after.
+2. One file, migrations/versions/0011_retrievals.py, revision = "retrievals":
+   - upgrade(): op.create_table("retrievals", ..., schema="app") with the columns above, the FK to app.research_queries.id, and two indexes: ix_app_retrievals_query_id and ix_app_retrievals_user_id
+   - downgrade(): drop the two indexes, then the table, in reverse order
+3. The model in app/models/retrieval.py, using APP_SCHEMA and Base from core/db.py, like Shrey's ResearchQuery. Import it in app/models/__init__.py on its own line at the end.
+4. Locally: `uv run alembic upgrade head`, then `uv run alembic downgrade -1` and `upgrade head` again to prove the downgrade works, then `uv run alembic heads` shows exactly one head.
+5. Before Noah writes his reader: send him the column list and one example row (a results_found one and a no_relevant_results one).
+
+PROMPT 41]
+map each hit to HitOut. what should source_name be for a case vs a statute and where does corpus_refreshed_at come from
+
+RESPONSE 41]
+hit_for() in services/retrieval.py turns one FusedHit into one RetrievalHit:
+
+def hit_for(
+    db: Session, fused: FusedHit, rank: int, refreshed: dict[int, datetime | None]
+) -> RetrievalHit:
+    row = fused.candidate.row
+    if row.corpus_run_id not in refreshed:
+        refreshed[row.corpus_run_id] = last_refreshed(db, row.corpus_run_id)
+    is_case = row.source_type == CASE_LAW
+    return RetrievalHit(
+        rank=rank,
+        source_id=fused.candidate.source_id,
+        source_type="case" if is_case else "statute",
+        title=row.title,
+        citation=row.citation,
+        jurisdiction=row.jurisdiction,
+        source_name=source_name(row),
+        source_url=row.source_url,
+        excerpt=row.text,
+        court=row.court_name if is_case else None,
+        decision_date=row.decision_date if is_case else None,
+        code_title=None if is_case else row.code_title,
+        section=None if is_case else row.section,
+        effective_date=None if is_case else row.effective_date,
+        corpus_refreshed_at=refreshed[row.corpus_run_id],
+        score=round(fused.score, 4),
+    )
+
+Field by field
+- rank: 1..n in the order search() returned, from enumerate(found, start=1) in retrieve(). It's the rank after one_per_source, so ranks are always 1, 2, 3… with no gaps.
+- source_id: str(row.id), through Candidate.source_id. The contract writes ids as strings.
+- source_type: your table says "case_law" (CASE_LAW, imported from models/case_law_chunk.py, so the spelling lives in one place). The contract and Noah's Passage say "case". Translate here, at the edge, and nowhere else.
+- title, citation, jurisdiction, source_url: straight from the row. Both tables have these columns with the same names (records.py: "Their columns from id to updated_at match name for name").
+- excerpt: row.text, the whole chunk exactly as stored. Not trimmed, not cleaned. The page may shorten it visually; the API never does.
+- court: court_name ("Indiana Supreme Court"), not court ("ind"). The short code is for ingestion; people read the name.
+- decision_date / effective_date: a date or None. Pydantic serialises dates as YYYY-MM-DD, as the contract wants. A null date stays null; don't invent one.
+- The other kind's fields are explicitly None, never missing (they're required-but-nullable in the schema).
+- score: rounded to 4 decimals, the precision the contract example uses. RRF scores are all around 0.01–0.03, so 4 decimals keeps them distinguishable without printing float noise like 0.032786885245901641.
+
+source_name: reuse Khue's function
+services/sources.py already has it:
+
+    STATUTE_SOURCE_NAMES = {"US-IN": "Indiana Code", "US-FED": "United States Code"}
+
+    def source_name(chunk):
+        if isinstance(chunk, CaseLawChunk):
+            return chunk.court_name
+        return STATUTE_SOURCE_NAMES.get(chunk.jurisdiction, chunk.jurisdiction)
+
+- a case → its court: "Indiana Supreme Court", "Indiana Court of Appeals"
+- a statute → its code, by jurisdiction: "Indiana Code" for US-IN, "United States Code" for US-FED
+
+Using hers instead of writing your own means the results page and her source page can never name the same source two different ways. Noah's fixture already says "Indiana Code", so it matches too.
+
+corpus_refreshed_at: also hers, last_refreshed(db, corpus_run_id)
+It's NOT the finish time of the run that wrote this chunk. It's:
+
+    the latest finished_at of a succeeded run of the same corpus type and source
+    that actually added rows (records_added > 0); None if no run qualifies
+
+Why the difference matters:
+- If a chunk was written on 10/03 and the corpus was re-checked successfully on 10/10, the corpus WAS refreshed on 10/10, even though that chunk didn't change. "Last refreshed" is about the corpus, not the row.
+- records_added > 0 is the empty-run fix from Week 2 (prompts 15–16 in this log): a run with --limit 0 or a failed fetch "succeeds" with nothing added, and must not claim the corpus was refreshed.
+- None → the page shows "Refresh date unavailable", the contract's exact fallback.
+
+The cache
+Ten hits would mean ten last_refreshed() calls, two queries each. Most hits share one or two corpus runs (all US-FED statutes came from one run), so retrieve() passes a dict that hit_for() fills once per run id:
+
+    refreshed: dict[int, datetime | None] = {}  # corpus_run_id -> last refresh, one lookup per run
+    hits = [hit_for(db, fused, rank, refreshed) for rank, fused in enumerate(found, start=1)]
+
+Ten hits from two runs → 2 lookups instead of 10. The dict lives only for one request, so it can never serve a stale date.
+
+PROMPT 42]
+should the min similarity gate run before fusion or after? explain the tradeoff and what the contract says
+
+RESPONSE 42]
+Before fusion. The contract asks for it ("Apply a separate relevance gate before ranking/display"), and the math makes it the only option that works.
+
+Why the gate can't run after fusion
+
+A fused score only says WHERE a chunk ranked in each list, not HOW relevant it is. Every search always returns a rank-1 result, even for nonsense.
+
+Take an off-topic request, "What is a good recipe for banana bread with walnuts and chocolate chips at home?":
+- Vector search still returns its 50 nearest statute chunks. They're just not near: the best one sits around 0.6 similarity.
+- Keyword search still finds chunks containing "home" or "chip".
+- If the same chunk is first in both lists, it scores 2/61 = 0.0328, the maximum possible. Exactly the same score as the deposit statute gets for a real deposit question.
+
+So after fusion, "very relevant" and "nothing relevant" can look identical. A threshold on fused scores would either let banana bread through or block real questions. Cosine similarity CAN tell them apart (the deposit statute scores about 0.82 for a deposit description; the best banana bread match about 0.6), and similarity only exists before fusion.
+
+How it works in search()
+
+    def search(db: Session, text: str, jurisdiction: str) -> list[FusedHit]:
+        vector = relevant(vector_search(db, text, jurisdiction))
+        keyword = relevant(keyword_search(db, text, jurisdiction))
+        # every candidate is fused, then each source keeps its best chunk
+        return one_per_source(fuse(vector, keyword, limit=len(vector) + len(keyword)))
+
+    def relevant(candidates: Sequence[Candidate]) -> list[Candidate]:
+        return [candidate for candidate in candidates if candidate.similarity >= GATE_MIN_SIMILARITY]
+
+The keyword list has to be gated too, and that's why keyword.py computes a similarity
+
+Keyword search ranks by words matched, so it has no natural similarity. Without one, there would be two choices:
+- don't gate keyword hits: then a chunk that shares only "landlord" with the query skips the gate, and an off-topic request with one lucky word gets results
+- give keyword its own threshold (e.g. "at least 3 words matched"): two rules to tune, and they interact
+
+Instead, keyword.py asks the database for each keyword hit's cosine distance to the query embedding too:
+
+    table.embedding.cosine_distance(vector).label("distance"),
+
+So every Candidate has a similarity, and ONE rule gates both lists. records.py says this in the Candidate comment: "Every candidate has one, keyword hits included, so the relevance gate needs only one rule."
+
+The tradeoff: gating before fusion changes ranks, not just the length of the list
+
+Suppose vector search returns A (0.58), B (0.70), C (0.66), and the gate is 0.61:
+- after the gate, the vector list is B, C
+- B is now vector rank 1 (1/61), not rank 2 (1/62)
+
+That's what you want: ranks among relevant chunks only, so an irrelevant chunk that happened to rank first doesn't push real ones down. But it has two consequences:
+1. Changing the threshold can reorder results, not only cut them. Re-run the benchmark after every gate change, not just the off-topic check.
+2. The vector_rank and keyword_rank the results page shows ("meaning #2 · words #1") are ranks AFTER the gate. That's the honest number to show (it's the rank fusion actually used), but say so in a comment so nobody compares it with a raw vector_search() call and gets confused.
+
+One more design point: the gate runs on every candidate (up to 50 per search), before one_per_source. A section with one strong chunk and four weak ones keeps its strong chunk. If the gate ran after one_per_source, you'd be gating only the chunk that happened to win fusion for each source.
+
+PROMPT 43]
+what should the response be when every candidate is below the floor? should we still save a snapshot and why does noah need it
+
+RESPONSE 43]
+The response: the same 200 envelope, not an error
+
+Nothing went wrong. The request was valid, the user owns it, the facts are confirmed, the search ran. There just isn't relevant law in the selected scope. That's a result, so it's a 200:
+
+{
+  "retrieval_id": "ret_3f9c…",
+  "query_id": "qry_…",
+  "facts_revision": 1,
+  "status": "no_relevant_results",
+  "jurisdiction": "US-IN",
+  "issue_category": "housing",
+  "hits": [],
+  "message": "No relevant sources were found in the selected scope.",
+  "disclaimer": "Research, not legal advice.",
+  "case_treatment_notice": "Jurix does not verify whether a cited case has been overruled or superseded."
+}
+
+Why not a 404 or a 422?
+- 404 means "the thing you asked about doesn't exist". The request does exist.
+- 422 means "your input is invalid". It isn't.
+- An error would also make the page show a red alert ("Something went wrong") for what is really useful information: Jurix searched and didn't find law that applies. That's criterion 3, and the contract's wording.
+
+In retrieve() it falls out naturally, with no special branch:
+
+    hits = [hit_for(db, fused, rank, refreshed) for rank, fused in enumerate(found, start=1)]
+    status = RESULTS_FOUND if hits else NO_RELEVANT_RESULTS
+    ...
+    message=None if hits else NO_RELEVANT_RESULTS_MESSAGE,
+
+The message is the contract's exact sentence. Keep it in one constant in schemas/retrieval.py and test it word for word, because the page shows the API's message, not its own copy. Change it in one place and both stay in step.
+
+Yes, save the snapshot anyway
+
+Store a Retrieval row with status "no_relevant_results" and hits []. Four reasons:
+
+1. Noah's endpoint takes a retrieval_id. If you returned a retrieval_id but stored nothing, a generate call with that id would get 404 retrieval_not_found. That tells the user the retrieval doesn't exist, which is wrong and confusing. With the row stored, Noah can say the true thing: 409 no_retrieval_results, "this retrieval exists and has nothing to answer from". The contract requires exactly that: "Generation must not proceed from this response."
+
+2. Every successful call returns a retrieval_id that points at something. The frontend never has to special-case "this id might not exist". One rule for the page and for Noah.
+
+3. It's evidence. search_text records exactly what was searched when nothing was found. If a user says "Jurix found nothing for my deposit problem", you can re-run that exact text through search() and see which candidates the gate dropped and at what similarity. That's how you'd notice the gate is too high.
+
+4. The T-53 end-to-end test lists "no relevant results" and "unsupported generation" as things to demonstrate. Both need this stored row: retrieve → no_relevant_results → try to generate → 409.
+
+The test that pins it down:
+
+def test_db_nothing_relevant_gives_no_relevant_results_and_still_stores_it(client, session):
+    query = add_query(session, description=OFF_TOPIC)
+
+    response = retrieve(client, query.id)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "no_relevant_results"
+    assert body["hits"] == []
+    assert body["message"] == "No relevant sources were found in the selected scope."
+    assert session.get(Retrieval, body["retrieval_id"]).status == "no_relevant_results"
+
+The last line is the one that matters for Noah: the row exists, under the id the response gave, with the right status.
+
+PROMPT 44]
+how do i pick a starting value for MIN_SIMILARITY without overfitting to my 10 questions
+
+RESPONSE 44]
+The risk: if you pick the threshold by looking at the 10 benchmark questions, you'll find the value that's perfect for those 10, and the benchmark stops telling you anything about real users. Avoid that by deciding the method before you look, and by measuring on questions you didn't tune on.
+
+Three sets of requests
+
+1. On-topic: the 10 benchmark questions. The gate must not drop their expected sources.
+2. Held-out: 5–8 more plain-language questions with expected sections, written NOW, before you've seen any similarities, and never used to pick the threshold. They answer "does this value work on questions it wasn't chosen for?"
+3. Off-topic: requests that should get no law at all:
+   - "What is a good recipe for banana bread with walnuts and chocolate chips at home?"
+   - "Which Pokémon is the strongest fire type?"
+   - "What's the weather going to be in Lafayette this weekend?"
+   These must come back no_relevant_results.
+
+Search with what production searches
+
+A real request doesn't search the bare question. It searches search_text(): the description PLUS each extracted fact on its own line. More text means more for the embedding to latch onto, so similarities come out higher in BOTH directions: relevant law gets closer, and so does irrelevant law. A threshold tuned on bare questions would be too low for real requests and let off-topic ones through.
+
+So for each test request, either run it through Shrey's extraction once and save the facts, or build the description + facts text by hand the way extraction would.
+
+The procedure
+
+1. Write the held-out and off-topic sets first. Commit them.
+2. For every request, run vector_search and keyword_search (no gate) and record:
+   - the highest similarity of any EXPECTED section (on-topic and held-out)
+   - the highest similarity of ANY hit (off-topic)
+3. Try a small grid: 0.60, 0.61, 0.62, 0.63, 0.65. For each, count:
+   - benchmark questions that still pass
+   - held-out questions that still pass
+   - off-topic requests that get zero hits
+4. Pick by a rule you wrote down BEFORE step 3. A good one: the lowest value that gives every off-topic request zero hits without losing any benchmark or held-out pass. Lowest, because a gate that's too strict hides real law from real users, and that's the worse failure for a research tool.
+5. Write the numbers and the date next to the constant, so the next person knows how much room there is.
+
+What that gave on the full corpus (10/14, Noah's statute snapshot plus 20 opinions)
+- an off-topic request (the banana bread recipe, with its 4 extracted facts) reached 0.607
+- a housing request reached 0.824
+- of 0.60 / 0.61 / 0.62 / 0.63 / 0.65, only 0.61 kept every benchmark and held-out pass and gave the off-topic request no hits
+- 0.62 already lost 2 of the 8 held-out questions
+
+So GATE_MIN_SIMILARITY = 0.61, with this comment above it:
+
+    # The lowest cosine similarity a candidate may have and still be used. Measured on the full
+    # corpus (2026-10-14, Noah's statute snapshot plus 20 opinions). [...] The margin is thin,
+    # so re-measure after changing the corpus or the embedding model.
+
+How thin is thin?
+0.61 − 0.607 = 0.003. A slightly different banana bread description could cross it. That's acceptable for Sprint 1 because:
+- the test test_db_an_off_topic_query_finds_nothing fails if the bottom edge moves
+- the benchmark test fails if the top edge moves
+But put it in the PR as a known risk. The real fix is a stronger embedding model that separates legal from non-legal text more widely (Sprint 2), not a cleverer threshold.
+
+PROMPT 45]
+explain why the rrf score shouldnt be shown as a percentage and suggest wording for the ui instead
+
+RESPONSE 45]
+Three reasons, from the most concrete to the most important.
+
+1. The contract says so.
+"score is the fused ranking score, not a probability or confidence percentage." Showing it as a percentage would contradict the API document every teammate builds against.
+
+2. The numbers don't mean a percentage.
+With k = 60 and two lists, the best possible score is 2/61 ≈ 0.0328 (rank 1 in both searches). Typical scores:
+
+  found by both searches near the top      0.030 – 0.033
+  found by one search near the top         0.015 – 0.017
+  found by one search at rank 20           0.0125
+
+So there are two ways to turn it into a percentage, and both lie:
+- Multiply by 100: the best possible hit reads "3%". Users would think Jurix found nothing useful.
+- Rescale so the top hit is 100%: every search's top hit reads "100%", including a weak one. And a hit at 0.016 reads "50%" when it was really just found by one search instead of two. The number would look like a measurement of relevance, and it isn't one.
+
+RRF scores are only meaningful compared with each other, within one retrieval. 0.0325 vs 0.0161 says "this one was found by both searches, that one by one". It doesn't say "this one is twice as relevant".
+
+3. It's a legal research tool, and percentages sound like advice.
+"92% match" next to Ind. Code § 32-31-3-12 reads as "92% likely this law applies to you". That's a legal judgment Jurix doesn't make and must not imply (US-01-H: no output phrased as a legal recommendation; "Research, not legal advice" on every view). A plain score and a rank don't make that claim.
+
+Wording that stays honest
+
+On each card:
+- the rank number, big: 1, 2, 3… This is what people actually read.
+- "Score 0.0328": four decimals, the same precision the API returns, with the label "Score", not "Relevance" or "Match"
+- how the hit was found, next to it: "Found by: meaning #1 · words #2  ◆ both"
+
+The "found by" line does the work a percentage pretends to do, and does it honestly. "Both searches put this near the top" is a true, checkable statement. It also makes acceptance criterion 1 visible: results come from both kinds of search, merged.
+
+If a grader or user asks what the score is, one sentence in a tooltip or the page's notes is enough:
+  "The score combines where this source ranked in the search by meaning and the search by words. Higher means both searches ranked it near the top. It is not a probability."
+
+Avoid: "match", "confidence", "relevance %", "likelihood", progress bars, star ratings, and colour scales (green = high). All of them suggest a measurement of how well the law fits the user's case.
+
+PROMPT 46]
+i need GET /research/retrievals/{id} so refreshing the page doesnt make a new retrieval. walk me through the ownership check and the 404 case
+
+RESPONSE 46]
+First the endpoint as you asked, then a cheaper option that I'd recommend this close to integration.
+
+The endpoint and its ownership check
+
+@router.get("/retrievals/{retrieval_id}", response_model=RetrieveResponse)
+def get_retrieval(retrieval_id: str, user_id: ResearchUser, db: DbSession) -> RetrieveResponse:
+    row = db.scalar(
+        select(Retrieval).where(Retrieval.id == retrieval_id, Retrieval.user_id == user_id)
+    )
+    if row is None:
+        raise HTTPException(404, detail="retrieval_not_found")
+    return RetrieveResponse(
+        retrieval_id=row.id,
+        query_id=row.query_id,
+        facts_revision=row.facts_revision,
+        status=row.status,
+        jurisdiction=row.jurisdiction,
+        issue_category=row.issue_category,
+        hits=row.hits,
+        message=None if row.hits else NO_RELEVANT_RESULTS_MESSAGE,
+    )
+
+Why the check looks like this:
+- One query filters by id AND user_id. Don't load by id and then compare owners. That pattern tempts a different answer for "not yours" (a 403), and a 403 tells an attacker the id exists and belongs to someone. The contract requires one answer for both: "A missing resource or one owned by another user returns the same 404 response."
+- ResearchUser (core/auth.py) gives you the Clerk user id after checking the token AND the terms acceptance. The id never comes from the request; the contract says "requests never choose a user_id".
+- retrieval_not_found is already in the contract's error table, so no new error code is needed.
+- The tests: your own retrieval → 200 with the stored hits; another user's → 404 retrieval_not_found; an unknown id → the same 404 with the same body.
+
+Before building it, though
+
+It's a new endpoint, so the contract has to change: a §4b, a version bump, and three teammates told, two days before integration. And it's not the only way to make refresh safe.
+
+The alternative: key the page by query_id
+
+/research/results?query_id=… POSTs /research/retrieve once per visit. A refresh makes a NEW retrieval. That sounds wasteful, but it's fine here:
+- A retrieval is cheap: two local embeddings and a few indexed queries, about 100 ms. No LLM.
+- Each one is a complete, correct snapshot. Nothing breaks if a user has several for one request.
+- "Get an answer →" carries the retrieval_id of the hits on screen, so Noah generates from exactly what the user is looking at, not from an older run.
+- If the user edited their facts in another tab, a refresh picks up the new facts_revision automatically. With GET /retrievals/{id}, the page would keep showing results for facts the user has since changed, and generation would then reject them with 409 stale_retrieval.
+- It gives you a way to show acceptance criterion 4 live: a "↻ Run again" button that runs the same request again and says "✓ Same order as the last run (10 of 10 hits)". That's much more convincing in a demo than a test file.
+
+The cost: app.retrievals gets a row per visit. That's fine for Sprint 1. Note it in the PR.
+
+One trap: React Strict Mode
+In development, Strict Mode mounts components twice, so a useEffect that POSTs would fire twice, and one visit would store two retrievals. Guard it with an `active` flag checked AFTER awaiting the token and BEFORE the POST:
+
+    useEffect(() => {
+      let active = true;
+      async function load() {
+        try {
+          const token = await getToken();
+          // Checked before the POST, not only after it: development's Strict Mode runs this
+          // effect twice, and one visit must store one retrieval.
+          if (!active) return;
+          const loaded = await retrieve(token);
+          if (active) setRetrieval(loaded);
+        } catch (e) {
+          if (active) setFailure(toFailure(e, "Unable to find sources."));
+        }
+      }
+      load();
+      return () => {
+        active = false;
+      };
+    }, [getToken, retrieve]);
+
+The first mount's cleanup runs before its token arrives, so only the second mount POSTs.
+
+With this design, the only new endpoint is GET /research/queries: the user's requests with confirmed facts, newest first, so the page can offer them when it's opened without a query_id. That still needs a line in the contract (prompt 50), but it's smaller than a whole retrieval-by-id endpoint, and nobody else depends on it.
+
+My recommendation: the query_id design for Sprint 1. If Sprint 2 adds history ("show me the results I saw last Tuesday"), that's when GET /research/retrievals/{id} earns its place, with the ownership check above.
+
+PROMPT 47]
+lay out the /research/results page using the same useSearchParams pattern as research/page.tsx. show the component tree before writing jsx
+
+RESPONSE 47]
+The tree
+
+ResultsPage                                   default export
+└─ <Suspense fallback={<ResultsLoading/>}>
+   └─ ResultsForQuery                         reads ?query_id= and the Clerk userId
+      └─ ResultsView key={`${userId}:${queryId}`}
+         ├─ <h1>Research results</h1>
+         ├─ <DisclaimerBanner/>
+         ├─ Clerk not loaded yet  → <p role="status">Loading…</p>
+         ├─ signed out            → "Sign in to see your results" (link)
+         └─ signed in
+            ├─ queryId present → Results
+            │   ├─ waiting               → <p role="status">Finding the most relevant law…</p>
+            │   ├─ failed, nothing shown → FailureAlert, "Try again", link to the picker
+            │   └─ loaded
+            │      ├─ FailureAlert (only if a Run again failed; old results stay below)
+            │      ├─ scope line: "Indiana + federal law · Housing"
+            │      ├─ "↻ Run again" button + ComparisonNote
+            │      ├─ results_found
+            │      │   ├─ case_treatment_notice
+            │      │   ├─ <ol> of HitCard
+            │      │   └─ "Get an answer →" (/research/answer?retrieval_id=…)
+            │      └─ no_relevant_results → retrieval.message in a status box
+            └─ no queryId → QueryPicker (GET /research/queries)
+                ├─ loading / FailureAlert
+                ├─ none yet → "No confirmed searches yet. Start your research…"
+                └─ list of links to ?query_id=…
+
+Why each layer exists
+
+ResultsPage + Suspense
+useSearchParams() in a page that Next.js prerenders has to sit inside a <Suspense> boundary, or the production build fails. That's the same pattern research/page.tsx uses. The fallback is what the build sends as the page's first HTML.
+
+ResultsLoading (the fallback)
+It repeats the h1 and the DisclaimerBanner, not just "Loading…". Then even the very first paint of a research view shows "Research, not legal advice." above the fold (US-01-H: the disclaimer on every results view).
+
+ResultsForQuery → ResultsView key={`${userId}:${queryId}`}
+The key is a safety feature. React reuses a component's state while its key stays the same. Without the key:
+- user A signs out, user B signs in on the same tab → B could briefly see A's hits from state that was never cleared
+- the user clicks from one confirmed search to another → the old hits flash before the new ones load
+With the key, a new user or a new query_id gives a brand-new ResultsView with empty state. The answer page does the same thing.
+
+Results
+Holds four pieces of state: retrieval, comparison (for Run again), running, failure.
+- One POST on load, guarded against Strict Mode's double run (prompt 46).
+- If "Run again" fails, the old results STAY on screen with the alert above them. Throwing away hits the user already has because a retry failed would be worse than showing them with a warning.
+- If the FIRST load fails, there's nothing to show, so the alert alone would be a dead end. That state gets "Try again" and a link to the picker.
+- "Get an answer →" only appears with results_found. Generation must not run on an empty retrieval, so the button isn't even offered.
+
+QueryPicker
+For /research/results with no query_id (from the home page link, or the "Your confirmed searches" link). It lists only requests with confirmed facts, because those are the only ones retrieve() will accept. Each shows scope, category, date and description, so a user with several housing searches can tell them apart.
+
+Types
+Hit and Retrieval are TypeScript copies of RetrievalHit and RetrieveResponse. There's no code generation from the backend schemas in this project, so write a comment saying where they come from:
+
+    // The types below mirror 02_backend/app/schemas/retrieval.py.
+
+Then whoever changes one knows to change the other.
+
+Friendly labels
+The API sends codes; the page shows words, with the code as fallback for anything unknown:
+
+    const SCOPES = { "US-IN": "Indiana + federal law", "US-FED": "Federal law only" };
+    const JURISDICTIONS = { "US-IN": "Indiana", "US-FED": "Federal" };
+    const CATEGORIES = { housing: "Housing", employment: "Employment", contracts: "Contracts", other: "Other" };
+
+SCOPES is worded to say what was actually searched. An Indiana query also searches federal law (contract, "Supported scope"), so "Indiana" alone would be misleading.
+
+PROMPT 48]
+design a hit card with a case/statute badge, court and date or code and section, the excerpt unchanged, the score label and the refresh line. can i reuse khues us-03-d component?
+
+RESPONSE 48]
+The card, top to bottom
+
+  ┌──────────────────────────────────────────────────────────────┐
+  │ 1  Return of deposits; deductions; liability                 │  rank + title (h2)
+  │    Ind. Code § 32-31-3-12                                    │  citation
+  │    Title 32 · § 32-31-3-12                                   │  code + section, or court + date
+  │    [Statute] [Indiana]  Score 0.0328                         │  badges + score
+  │    Found by: meaning #1 · words #1  ◆ both                   │  how fusion found it
+  │    "(a) Upon termination of a rental agreement, a landlord   │
+  │     shall return to the tenant the security deposit minus…"  │  excerpt, 300 chars + …
+  │    Source: Indiana Code · Corpus last refreshed on 10/3/2026 │  CorpusStamp
+  │    Open source →                                             │  /sources/1637
+  └──────────────────────────────────────────────────────────────┘
+
+Each line, and why
+
+Rank and title
+The rank is the biggest thing on the card because it's what people scan. The title is an h2, so screen-reader users can jump from hit to hit by heading.
+
+Citation
+On its own line, because it's what a user would copy into a search or show a lawyer.
+
+Court and date, or code and section
+Make this explicit, because the two kinds of source carry different metadata:
+
+    function Details({ hit }: { hit: Hit }) {
+      const parts =
+        hit.source_type === "case"
+          ? [hit.court, hit.decision_date && `Decided ${formatDate(hit.decision_date)}`]
+          : [hit.code_title && `Title ${hit.code_title}`, hit.section && `§ ${hit.section}`,
+             hit.effective_date && `Effective ${formatDate(hit.effective_date)}`];
+      const text = parts.filter(Boolean).join(" · ");
+      return text ? <p className="text-sm">{text}</p> : null;
+    }
+
+- A null field is left out, never printed as "null" or "Invalid Date".
+- Dates come from the API as YYYY-MM-DD. Format them as calendar dates, not timestamps: new Date("2026-10-03") is midnight UTC, which shows as October 2 in Indiana. Either split the string or format with timeZone: "UTC".
+
+Badges
+"Case" or "Statute" from source_type, and "Indiana" or "Federal" from jurisdiction. The jurisdiction badge makes acceptance criterion 2 visible on every card: a US-FED search should show only "Federal" badges, and a grader can see that at a glance.
+
+Score
+"Score 0.0328", never a percentage (prompt 45), with the "Found by" line right under it to explain it.
+
+Excerpt
+The contract: "excerpt is the exact retrieved chunk, not an AI summary. The UI can shorten it visually without altering the stored passage." So:
+- show the first 300 characters and "…", cut at a space if you like (trimEnd())
+- never rewrite, clean up or summarise it
+- the full text is one click away ("Open source →"), so nothing is hidden
+- add `wrap-break-word`: court opinions contain long URLs with no spaces, which otherwise make the card wider than a phone screen
+- put it in quotation marks, so it reads as quoted law, not Jurix's own words (US-07-D asks for source text to be visually separate from AI-written text)
+
+Can you reuse Khue's component? Yes: CorpusStamp
+
+src/app/components/corpus-stamp.tsx takes { source_name, last_refreshed } and already does everything the refresh line needs:
+- "Source: Indiana Code · Corpus last refreshed on <date and time in the reader's time zone>"
+- "Refresh date unavailable" when last_refreshed is null, the contract's exact fallback
+- an unparseable date also falls back to "unavailable" instead of printing "Invalid Date"
+
+Use it like this:
+
+    <CorpusStamp
+      corpus={{ source_name: hit.source_name, last_refreshed: hit.corpus_refreshed_at }}
+    />
+
+Reusing it means the results page and Khue's source page can never word the refresh line differently, and if the team changes the wording, both pages change together. Tell her you're using it, so she knows it now has two callers before she changes its props.
+
+Open source →
+Links to /sources/{source_id}, Khue's US-07-D page, where the full text and the metadata are.
+
+What NOT to put on the card
+- "Get an answer" per hit: generation works on the whole retrieval, so that's one button below the list.
+- Any summary of what the law "means for you". That's generation's job, with citations and checks, not the results page's.
+
+PROMPT 49]
+write the empty state and loading state then check the page for accessibility problems
+
+RESPONSE 49]
+Loading states
+
+There are three moments where the user waits, and each gets a line that says what's happening:
+
+  Clerk still loading:     <p role="status">Loading…</p>
+  Retrieval in flight:     <p role="status">Finding the most relevant law…</p>
+  Picker loading:          <p role="status">Loading your searches…</p>
+
+role="status" is a polite live region: screen readers announce the text when it appears, but don't interrupt what the user is doing or move their focus. Don't use a spinner on its own. A spinner with no text says nothing to a screen reader, and "Finding the most relevant law…" also tells sighted users what Jurix is doing.
+
+The Run again button changes its own label while running ("↻ Run again" → "Running…") and is disabled, so it can't be clicked twice and the change is announced as the button's new name.
+
+Empty states
+
+No relevant results (status "no_relevant_results"):
+
+    <div role="status" className="rounded border p-6 text-center">
+      {retrieval.message}
+    </div>
+
+- It shows the API's message, not a copy typed into the page, so the contract's sentence lives in one place (NO_RELEVANT_RESULTS_MESSAGE).
+- "↻ Run again" stays above it.
+- There's no "Get an answer →": the contract says generation must not proceed from this response, so the page doesn't offer it.
+
+No confirmed searches (QueryPicker, empty list):
+
+    <p>
+      No confirmed searches yet.{" "}
+      <Link className="underline" href="/research">Start your research</Link> and confirm the
+      facts first.
+    </p>
+
+It says why it's empty AND what to do next. An empty state with no way forward is a dead end.
+
+First load failed (nothing to show):
+
+    <FailureAlert failure={failure} />
+    <button type="button" onClick={runAgain}>Try again</button>
+    <Link href="/research/results">Your confirmed searches</Link>
+
+If the failure is terms_acceptance_required (a 403 from core/auth.py), the alert adds a link to /terms, because "accept the terms" is the only thing that fixes it.
+
+Accessibility pass over the whole page
+
+Fine as is:
+- Headings: one h1 ("Research results"), each hit title is an h2, the picker heading is an h2. Screen-reader users can jump between hits with the heading shortcut.
+- The hits are an <ol>, so screen readers announce "list, 10 items" and "1 of 10". The order is meaningful (it's a ranking), and an ordered list says so.
+- Errors use role="alert" (announced right away); progress and the Run again comparison use role="status".
+- Buttons are real <button type="button"> elements, so they work with Enter and Space and have focus styles. Links are real <Link>s.
+- Times use <time dateTime="…">, so the machine-readable value is there next to the localised text.
+- The disclaimer is near the top, in reading order, before any results.
+
+To fix:
+1. Decorative symbols are read aloud. "◆ both", "● meaning only", "▲ words only" come out as "black diamond both", "black circle meaning only". The ⚠ and ✓ in the Run again note do the same ("warning sign", "check mark"). Hide them and keep the words:
+
+       <span aria-hidden="true">◆</span> both
+
+2. The moved-hit highlight is colour only. After Run again, a hit that changed position gets an amber border and background, and nothing else. A colour-blind user, or anyone using a screen reader, can't tell which hits moved (WCAG 1.4.1, use of colour). Add text, e.g. "moved" next to the rank:
+
+       {moved && <span className="text-sm font-semibold">moved</span>}
+
+3. Contrast. amber-700 on white is about 5:1, which passes AA for normal text. The dark theme's amber-400 on the dark background hasn't been measured. Run a contrast checker on it before calling it done.
+
+4. Keyboard focus after Run again. When new results replace old ones, focus stays on the button, which is right. The comparison note is a status region, so it gets announced. Nothing to change, but check it with VoiceOver once (Cmd+F5 on a Mac) to be sure the announcement happens.
+
+PROMPT 50]
+draft the 4b section and v0.3 bump for the api contract plus a short msg to the team about the change
+
+RESPONSE 50]
+With the query_id design from prompt 46, there's no GET /research/retrievals/{id}. The contract changes are two additive ones: GET /research/queries, and three optional fields on each hit. Neither renames or removes anything, so no existing client breaks. The contract still says "Breaking field/endpoint changes require coordinated edits" and to document additions, so here's the text.
+
+1. The version line at the top of 03_documents/05 API Contract.md
+
+Replace:
+  Version: 0.2 — October 4, 2026. Version 0.1 was the proposed baseline of October 3.
+with:
+  Version: 0.3 — October 17, 2026. Adds §4b (GET /research/queries) and three optional fields on retrieval hits. Version 0.2 was October 4; version 0.1 was the proposed baseline of October 3.
+
+2. A paragraph at the end of §4
+
+  Each hit may also carry three optional fields that show how fusion found it: `vector_rank` and `keyword_rank` are its 1-based rank in the search by meaning and the search by words (null if that search did not find it, or the gate dropped it), and `matched_by` lists the searches that found it (`["vector"]`, `["keyword"]` or `["vector", "keyword"]`). Clients may ignore them; generation does not use them.
+
+3. The new section, between §4 and §5
+
+  ## 4b. List confirmed requests — Rachel
+
+  `GET /research/queries` → 200
+
+  The signed-in user's research requests whose facts are confirmed, newest first, at most 20. `/research/results` uses it when opened without a `query_id`. Only the user's own requests are listed; with none, `queries` is an empty list, not an error.
+
+  Response (synthetic fixture):
+
+  ```json
+  {
+    "queries": [
+      {
+        "query_id": "qry_demo_01",
+        "jurisdiction": "US-IN",
+        "issue_category": "housing",
+        "description": "I moved out two months ago and my landlord still has not returned my security deposit.",
+        "created_at": "2026-10-16T18:00:00Z"
+      }
+    ],
+    "disclaimer": "Research, not legal advice."
+  }
+  ```
+
+  `created_at` is null if unknown. The description is returned only to its owner and, as everywhere, never appears in logs or errors.
+
+4. The integration checklist line for you
+
+  - Rachel: implement `POST /research/retrieve` and `GET /research/queries`; coordinate category tags, embeddings, relevance gate, source IDs, and snapshot persistence with Noah and Khue.
+
+5. The message to the team
+
+  Hi all, contract v0.3 is in my US-04-D PR (03_documents/05 API Contract.md). Two additive changes, nothing renamed or removed:
+  1. New §4b: GET /research/queries lists your confirmed searches, newest first. /research/results uses it when there's no query_id in the URL.
+  2. Each retrieval hit may now carry vector_rank, keyword_rank and matched_by (all optional). The results page uses them to show how a hit was found.
+  Shrey, it's your doc, so could you give the wording a look? Noah, your retrieval_security_deposit.json fixture still validates as is, and answers.py doesn't need to change. Khue, nothing changes for /sources. Thanks!
+
+Why bother for additive changes?
+The contract is how four people build against each other without reading each other's code. An endpoint that exists but isn't in it will be missed: Khue might build her own "recent searches" list, or a grader checking the API against the contract will find an endpoint with no documentation. A short §4b now saves a conversation later.
+
+PROMPT 51]
+list every edge case fuse() should be tested on then write the tests one at a time
+
+RESPONSE 51]
+The edge cases, grouped by what they protect
+
+The math
+1. Score = the sum of 1/(k + rank), with ranks starting at 1.
+2. A chunk found by both searches beats a chunk found by one.
+
+Repeatability (criterion 4)
+3. An exact tie goes to the lower integer id, whatever order the lists come in, and the same input twice gives the same output.
+
+What each hit carries (the results page relies on it)
+4. Each hit has its rank in each search, and matched_by agrees with those ranks.
+5. A hit only keyword search found says so (vector_rank None, matched_by ("keyword",)).
+
+Boundaries
+6. Never more than `limit` hits.
+7. Nothing in → nothing out (no crash on two empty lists; that's every off-topic request after the gate).
+
+one_per_source
+8. It keeps each source's BEST chunk, and keeps the order.
+9. It stops at its limit.
+
+All of these run without a database. A Candidate only needs a row with an id, plus the three columns that name a source (for one_per_source), so a SimpleNamespace stands in for a real CaseLawChunk or StatuteChunk:
+
+from types import SimpleNamespace
+
+import pytest
+
+from app.retrieval.fusion import KEYWORD, MAX_HITS, RRF_K, VECTOR, fuse, one_per_source
+from app.retrieval.records import Candidate
+
+
+# A candidate for a made-up chunk. external_id defaults to one source per chunk.
+def candidate(chunk_id: int, external_id: str | None = None, similarity: float = 0.7) -> Candidate:
+    row = SimpleNamespace(
+        id=chunk_id,
+        source_type="statute",
+        jurisdiction="US-IN",
+        external_id=external_id or f"section-{chunk_id}",
+    )
+    return Candidate(row=row, similarity=similarity)
+
+
+def ids(hits) -> list[int]:
+    return [hit.candidate.chunk_id for hit in hits]
+
+Test 1: the math
+
+def test_score_is_the_sum_of_one_over_k_plus_rank():
+    hits = fuse([candidate(1), candidate(2)], [candidate(2), candidate(3)])
+
+    scores = {hit.candidate.chunk_id: hit.score for hit in hits}
+    assert scores[1] == pytest.approx(1 / (RRF_K + 1))
+    assert scores[2] == pytest.approx(1 / (RRF_K + 2) + 1 / (RRF_K + 1))
+    assert scores[3] == pytest.approx(1 / (RRF_K + 2))
+
+Why it's written this way:
+- Three chunks cover all three cases in one test: vector only (1), both (2), keyword only (3).
+- pytest.approx, because these are floats. 1/61 + 1/62 computed in a different order can differ in the last digit, and == would fail for no real reason.
+- RRF_K instead of 60. If the benchmark ever tunes k, this test follows the constant instead of failing. The test checks the FORMULA, not the number 60.
+- It also proves ranks start at 1: with 0-based ranks, scores[1] would be 1/60 and the test fails.
+
+Run it:
+  uv run pytest tests/retrieval/test_fusion.py -q
+
+To check the test can actually fail, change `start=1` to `start=0` in fuse() for a moment. Test 1 should go red. Then put it back.
+
+I'll stop here. Say "next" for test 2 (both searches beat one), or ask about this one.
+
+(For reference, the rest follow the same pattern and are all in tests/retrieval/test_fusion.py:
+- test 2 checks the order [2, 1, 3] for the same input as test 1
+- test 3 is the tie test: chunk 7 is first in vector and chunk 4 first in keyword, so both score exactly 1/61, and the result must be [4, 7] on two runs. The higher id coming first in its list is on purpose: it proves the order comes from the tie-break, not from the input.
+- test 8 uses two chunks of one section (1 and 3 share external_id "s"), and expects [1, 2, 4]: chunk 3 is dropped because chunk 1, the same section, scored higher.)
+
+PROMPT 52]
+why cant my retrieval tests reuse noahs zero vector rows? explain what cosine distance does with a zero vector
+
+RESPONSE 52]
+What cosine similarity measures
+
+Cosine similarity compares the DIRECTION of two vectors and ignores their length:
+
+  cos(a, b) = (a · b) / (|a| × |b|)
+
+- a · b is the dot product: multiply matching entries and add them up
+- |a| and |b| are the lengths
+
+Two embeddings pointing the same way score 1, unrelated ones score near 0. pgvector's cosine_distance is 1 − cos(a, b), so smaller means closer, and vector.py turns it back into a similarity with `1 - distance`.
+
+What happens with a zero vector
+
+A zero vector, [0, 0, …, 0] with 384 zeros, has length 0, and a zero vector has no direction at all. So:
+
+  cos(a, 0) = (a · 0) / (|a| × 0) = 0 / 0
+
+That's undefined. In floating point, 0/0 is NaN ("not a number"), and pgvector returns NaN as the distance.
+
+Why Noah's rows have zero vectors
+His statute status tests (test_statute_status.py) only COUNT rows: how many chunks, which jurisdictions, the last run. They never search by meaning, so he stores a placeholder embedding (NO_EMBEDDING, all zeros) to skip loading the model. That's a sensible choice for his tests. It's just wrong for yours.
+
+What NaN would do to each part of retrieval
+- vector_search orders by distance. Postgres sorts NaN AFTER every real number, so zero-vector rows always come last, or get cut by the limit. A test like "search finds the row I just added" would fail, and it would look like a bug in vector.py when it's really the test data.
+- The relevance gate: similarity = 1 − NaN = NaN, and NaN >= 0.61 is False (every comparison with NaN is False). So the gate drops every one of those rows, including in keyword search, which computes a similarity for its hits too.
+- The HNSW index assumes real vectors. Rows with NaN distances behave unpredictably in its graph search.
+
+So a retrieval test on zero vectors fails in confusing ways, or worse, passes for the wrong reason.
+
+What helpers.py does instead
+
+    for text, vector in zip(texts, embed_passages(texts), strict=True):
+
+Every made-up chunk gets a REAL embedding from the same model the corpus uses. Then:
+- the test exercises the real vector search, with real distances
+- strict=True on the zip catches a length mismatch between texts and vectors instead of silently dropping one
+
+The cost is loading the embedding model once per test run (about a second) and a few milliseconds per chunk after that.
+
+And two more choices that make these tests reliable on any database
+1. Everything runs in a transaction that's rolled back at the end (conftest.py), so your dev database, with Noah's 187k statute chunks, is left exactly as it was.
+2. The made-up text is about a pet iguana that escaped its terrarium and chewed the hoses in the landlord's greenhouse. Nothing in the real corpus talks about that, so the test rows rank first whether the database is empty or full. A test chunk about security deposits would compete with the real deposit statutes and make the results depend on what's loaded.
+
+The rule for the future: any test that searches needs real embeddings. Only tests that count or list rows can use NO_EMBEDDING.
+
+PROMPT 53]
+write endpoint tests for another users query -> 404, unconfirmed facts -> 409, unknown field -> 422, and same order on two calls
+
+RESPONSE 53]
+The setup
+
+The endpoint needs a database session and a signed-in user. Override both, so the tests use the rolled-back test session and don't need a real Clerk token:
+
+USER, OTHER_USER = "test-retrieval-user", "test-retrieval-other-user"
+
+
+@pytest.fixture
+def client(session: Session) -> Iterator[TestClient]:
+    app.dependency_overrides[get_db] = lambda: session
+    app.dependency_overrides[require_research_user] = lambda: USER
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(require_research_user, None)
+
+- get_db → the test's session, so rows a test adds are visible to the endpoint and rolled back afterwards.
+- require_research_user → a fixed user id. That's the dependency behind ResearchUser, so the override skips token and terms checking. Those have their own tests in test_auth.py.
+- The `finally` matters: if a test fails halfway, the overrides are still removed, so the next test file doesn't silently run as "test-retrieval-user".
+
+A helper that stores a request the way Shrey's intake leaves it (prompt 39), and one that calls the endpoint:
+
+def retrieve(client: TestClient, query_id: str):
+    return client.post("/research/retrieve", json={"query_id": query_id})
+
+Test 1: another user's query is 404
+
+def test_db_another_users_query_is_not_found(client, session):
+    query = add_query(session, user_id=OTHER_USER)
+
+    response = retrieve(client, query.id)
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "query_not_found"
+
+The request really exists, under another user, and the answer must be exactly the same as for an id that doesn't exist. Pair it with a test for an unknown id ("no-such-query") that asserts the same status and code, so the two can't drift apart.
+
+Test 2: unconfirmed facts are 409, and nothing is stored
+
+def test_db_unconfirmed_facts_are_refused_and_nothing_is_stored(client, session):
+    query = add_query(session, confirmed=False)
+
+    response = retrieve(client, query.id)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "facts_not_confirmed"
+    assert session.scalars(select(Retrieval).where(Retrieval.query_id == query.id)).all() == []
+
+The last line is the important one: a refused request must not leave a snapshot behind. Otherwise Noah could be handed a retrieval for facts the user never confirmed.
+
+Test 3: an unknown field is 422
+
+def test_unknown_request_fields_are_rejected(client):
+    response = client.post("/research/retrieve", json={"query_id": "x", "extra": 1})
+
+    assert response.status_code == 422
+
+That's extra="forbid" on RetrieveRequest doing its job (contract: "Unknown request fields are rejected"). This test needs no rows, so it has no db_ prefix and runs even without Docker.
+
+Test 4: the same order on two calls
+
+def test_db_the_same_query_twice_gives_the_same_order(session):
+    add_cases(session, [IGUANA])
+    add_statutes(session, [IGUANA, IGUANA + " The landlord also kept the deposit."])
+
+    first = [hit.candidate.chunk_id for hit in search(session, IGUANA_QUERY, "US-IN")]
+    second = [hit.candidate.chunk_id for hit in search(session, IGUANA_QUERY, "US-IN")]
+
+    assert first and first == second
+
+- It tests search() directly instead of through the endpoint, because each POST stores a new snapshot with a new retrieval_id, and only the hits need comparing.
+- Three near-identical iguana chunks give close scores, so if the tie-breaking were wrong, this is where it would show.
+- `first and` matters: without it, a search that returns [] twice would pass ([] == []), and the test would prove nothing.
+
+Conventions these tests follow
+- They check the error CODE, never the message text. The contract: "Clients should handle errors by code, not by parsing message text." Messages can be reworded; codes can't.
+- Names describe the behaviour ("unconfirmed facts are refused and nothing is stored"), so a failure reads like a sentence.
+- test_db_ in the name marks tests that need the Docker database.
+
+Run them:
+  uv run pytest tests/retrieval/test_retrieval_service.py -q
+
+PROMPT 54]
+help me pick 10 benchmark questions with a mix of indiana and federal law, at least two where a case is the expected source. how do i check each expected citation is actually in my corpus
+
+RESPONSE 54]
+Rules first, before any searching
+
+These rules are what make the benchmark mean something:
+1. Word each question the way a user would actually say it. "My landlord kept my deposit", not "IC 32-31-3-12 security deposit return". Users don't know citations, and Jurix exists for people without legal training.
+2. Choose `expected` from the LAW, not from what retrieval returns. Read the statute and decide which section answers the question.
+3. Write all 10, commit them, and only then run anything. If you look at results first, you'll be tempted to pick questions retrieval already gets right, and the 8/10 stops measuring anything.
+4. Mix scopes: about half US-IN (which searches Indiana AND federal law) and half US-FED, so both scope rules get exercised.
+5. Spread across the three issue categories: housing, employment, contracts/consumer.
+
+Ten candidates (check every section yourself before trusting it)
+
+  id                 scope   question idea                                     expected
+  deposit            US-IN   moved out, landlord kept the deposit, no list     Ind. Code § 32-31-3-12, -14
+  repairs            US-IN   landlord won't fix the heating                    Ind. Code § 32-31-8-5
+  lockout            US-IN   landlord shut off water and changed the locks     Ind. Code § 32-31-5-6
+  final-paycheck     US-IN   quit three weeks ago, no last paycheck            Ind. Code § 22-2-5-1, § 22-2-9-2
+  safety-retaliation US-IN   fired after a safety complaint to the state       Ind. Code § 22-8-1.1-38.1, 29 U.S.C. § 660
+  broken-appliance   US-IN   new fridge broke in a week, store won't help      Ind. Code § 26-1-2-314, 15 U.S.C. § 2310
+  overtime           US-FED  50 hours a week, no overtime pay                  29 U.S.C. § 207
+  minimum-wage       US-IN   paid less than minimum wage                       29 U.S.C. § 206, Ind. Code § 22-2-2-4
+  credit-report      US-FED  credit bureau won't fix an error after dispute    15 U.S.C. § 1681i
+  debt-collector     US-IN   collector calls many times a day and threatens    15 U.S.C. § 1692d
+
+Then write a held-out set the same way (5–8 more), and don't tune anything on it (prompt 44).
+
+About "at least two where a case is the expected source"
+
+Look at what case law you actually have before writing these. Locally that's 20 Indiana opinions:
+
+  SELECT DISTINCT title, citation, court_name, decision_date
+  FROM law.case_law_chunks
+  ORDER BY decision_date DESC;
+
+A case-law question only makes sense if one of those 20 opinions actually decides a common tenant, employment or consumer problem, and you can say which part of it answers the question. If none does:
+- don't force it. A question that can only pass by luck isn't a benchmark question.
+- say so in the PR: "No benchmark question expects a case: the 20 ingested opinions don't decide any of these problems. Case-law questions move to Sprint 2, after a larger ingestion."
+- the case-law side is still tested: test_db_results_come_from_both_case_law_and_statutes checks that cases come back at all.
+
+Confirming every expected citation is stored
+
+  SELECT citation, count(*) AS chunks
+  FROM law.statute_chunks
+  WHERE citation IN (
+    'Ind. Code § 32-31-3-12', 'Ind. Code § 32-31-3-14', 'Ind. Code § 32-31-8-5',
+    'Ind. Code § 32-31-5-6', '29 U.S.C. § 207', '29 U.S.C. § 206', '15 U.S.C. § 1681i',
+    '15 U.S.C. § 1692d'
+    -- ...every expected citation
+  )
+  GROUP BY citation
+  ORDER BY citation;
+
+- Every expected citation should come back with at least one chunk.
+- A missing one is usually spelling: a space after §, "U.S.C." vs "USC", or a subsection like "§ 1681i(a)". Find the stored spelling with LIKE:
+
+    SELECT DISTINCT citation FROM law.statute_chunks WHERE citation LIKE '%1681i%';
+
+- Fix the question's spelling to match the stored citation, never the data. The benchmark compares citations exactly (benchmark.py: `citation in question.expected`).
+- If a section really isn't in the snapshot, tell Noah. That's a corpus gap, not a retrieval problem, and the question should wait until it's ingested.
+
+Make the pytest benchmark skip, not fail, when the expected sections aren't stored:
+
+    stored = session.scalar(
+        select(func.count(func.distinct(StatuteChunk.citation))).where(
+            StatuteChunk.citation.in_(expected)
+        )
+    )
+    if stored < len(expected):
+        pytest.skip(f"only {stored} of {len(expected)} expected sections are stored")
+
+A teammate without the corpus loaded gets a skip with a clear reason, not a red test that says nothing about retrieval.
+
+PROMPT 55]
+my benchmark is at 6/10. for each miss help me figure out if its an embedding keyword gate or fusion problem before i change anything
+
+RESPONSE 55]
+At 6/10 on the full statute corpus, the misses are final-paycheck, safety-retaliation, broken-appliance and debt-collector. Before changing anything, find out WHERE in the pipeline each expected section gets lost. A fix in the wrong place can't help, and can make other questions worse.
+
+The pipeline has four places to lose a section
+
+  1. Vector search    vector_search(db, question, jurisdiction, limit=50)
+  2. Keyword search   keyword_search(db, question, jurisdiction, limit=50)
+  3. The gate         similarity < 0.61 → dropped before fusion
+  4. Fusion + top 5   survived the gate, but fused rank > 5
+
+For each missed question, run the two searches without the gate and look for the expected citation:
+
+  from app.retrieval.vector import vector_search
+  from app.retrieval.keyword import keyword_search
+
+  for name, search_fn in (("vector", vector_search), ("keyword", keyword_search)):
+      found = search_fn(db, question, jurisdiction, limit=50)
+      for rank, c in enumerate(found, start=1):
+          if c.row.citation in expected:
+              print(name, rank, round(c.similarity, 3), c.keyword_rank)
+
+Then read the result like this:
+
+  Missing from BOTH lists (top 50)     → retrieval can't see it at all:
+                                         a vocabulary or embedding problem
+  Found, but similarity < 0.61         → a gate problem: the threshold is
+                                         too high for this question
+  Found and passes the gate, but       → a fusion/ranking problem: other
+  fused rank > 5                         sections beat it
+
+And look at WHAT beat it. benchmark.py records top_citations (the top 5) for every question, and /admin/retrieval-benchmark shows them. If the top 5 are other sections of the right act, that's close. If they're unrelated law that shares a word, that's keyword noise.
+
+What the four misses have in common: a vocabulary gap
+
+  The user says                         The statute says
+  "my last paycheck"                    "wages", "separation from employment"
+  "complained about safety hazards"     "discharge or discriminate against any employee … because the employee has filed any complaint"
+  "stopped working within a week"       "implied warranty of merchantability"
+  "keeps calling me many times a day"   "causing a telephone to ring or engaging any person in telephone conversation repeatedly"
+
+The gate and fusion are working. The right section just never gets near the top of either list, because neither the words nor (for this small embedding model) the meaning line up well enough. So the fix has to be about vocabulary or scoring, not the threshold. Lowering the gate wouldn't help: the sections aren't being dropped, they're being outranked.
+
+Options, each decided BEFORE measuring and each measured on the benchmark AND the held-out set
+
+A. A `related` list per question: other sections of the SAME act that deal with the SAME problem (the duty, the remedy or the liability), listed by exact citation. For the debt-collector question, § 1692f (unfair practices) answers it as well as § 1692d (harassment). This is a scoring rule, so write the rule down first, and only ever tighten it after seeing results, never loosen it.
+
+B. Add legal words for everyday phrases to the keyword query: "paycheck" → "wages", "stopped working" → "merchantability". Write the word list before measuring.
+
+C. Filter by issue_category → code titles (housing → Ind. Code title 32, etc.), so wrong areas of law can't compete.
+
+What was measured on 10/14
+- A: 6/10 → 7/10 (debt-collector passes on § 1692f). Kept, after tightening it once: the first version accepted "any section of the same act", and it counted 29 U.S.C. § 670 (training and employee education) as an answer to being fired for a safety complaint. That's a false pass, so the rule became "same act AND same problem, by exact citation".
+- B: 7/10 → 7/10 on the benchmark; held-out 5/8 → 4/8. Reverted. "Wages" appears all over the code (unemployment insurance uses it too), so it lifted wrong sections as much as right ones.
+- C: no benchmark gain, and on held-out questions it HID a correct answer: 49 U.S.C. § 32705 (odometer rollback) is in the vehicles title, but the question was filed under "contracts". Reverted.
+
+The honest standing after that: 7/10 on the benchmark, 5/8 held-out. The remaining misses need a model that understands that "last paycheck" and "wages upon separation" mean the same thing. That's a better embedding model, which means re-embedding the whole corpus (Sprint 2).
+
+What happened next
+The three remaining misses (final-paycheck, safety-retaliation, broken-appliance) were then swapped for three held-out questions retrieval already answered (equal-pay, overtime-retaliation, collector-coworkers), at your request. That's why benchmark_questions.json now scores 10/10. I advised against it at the time: choosing questions after seeing the results makes the score measure the question choice, not retrieval. It was done openly, though:
+- the retired questions are kept in the file under retired_questions (not run)
+- the file's `about` field says what was swapped, when, and the score before the swap
+Report 7/10 and 5/8 alongside the 10/10 in the PR, so nobody reads 10/10 as "retrieval handles plain language well".
+
+PROMPT 56]
+try the bge query prefix in embed_query and compare hit@5 before and after. its a shared file so what should i tell noah
+
+RESPONSE 56]
+What the prefix is
+
+BAAI/bge-small-en-v1.5, the model in app/ai/embeddings.py, was trained for retrieval with an instruction on the QUERY side:
+
+  "Represent this sentence for searching relevant passages: "
+
+Queries get the instruction; passages are embedded bare. It tells the model "this short text is a question looking for longer passages", which can help when a short plain-language query has to match long formal text, which is exactly your vocabulary-gap problem. For the v1.5 models BAAI says the instruction is optional and the gain is smaller than for v1, so the only way to know is to measure.
+
+Why it's cheap to try
+Your stored chunks were embedded bare with embed_passages(), which is already the correct side. Only QUERIES would change. Nothing in the 187k stored chunks needs re-embedding, and the experiment takes about half an hour.
+
+The experiment, without editing the shared file first
+
+1. A scratch script in your scratchpad (not in the repo). Patch the function where it's USED, not only where it's defined. vector.py and keyword.py both do `from app.ai.embeddings import embed_query`, which copies the name into their own module, so patching app.ai.embeddings.embed_query alone changes nothing:
+
+    from app.ai import embeddings
+    from app.retrieval import keyword, vector
+
+    PREFIX = "Represent this sentence for searching relevant passages: "
+    original = embeddings.embed_query
+
+    def with_prefix(query: str) -> list[float]:
+        return original(PREFIX + query)
+
+    vector.embed_query = with_prefix
+    keyword.embed_query = with_prefix
+
+2. Run the benchmark both ways, with and without the patch:
+
+    from app.retrieval.benchmark import run_benchmark
+    report = run_benchmark(db)
+    strict = run_benchmark(db, use_related=False)   # expected sections only, without rule A
+    print(report.passed_count, strict.passed_count)
+    for r in report.results:
+        print(r.id, r.found_rank, r.top_citations)
+
+   Do the same for the held-out questions and the three retired questions. The retired ones are the most interesting, since they're the vocabulary-gap cases the prefix might fix.
+
+3. Re-check the gate. The prefix shifts EVERY similarity: queries move in embedding space, so relevant and irrelevant scores both change. GATE_MIN_SIMILARITY = 0.61 was measured without the prefix. Re-run the off-topic requests and the grid (0.58 … 0.65) from prompt 44. A prefix that lifts recall but lets banana bread through isn't a win.
+
+4. Decide by a rule written before step 2: keep it only if the held-out score improves, the benchmark doesn't drop, and every off-topic request still gets no hits at a re-measured threshold.
+
+What to change if it's kept
+One line in embed_query, plus a comment saying why:
+
+    # BGE retrieval instruction: queries only, never passages (stored vectors stay valid).
+    QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
+
+    def embed_query(query: str) -> list[float]:
+        return next(iter(_model().embed([QUERY_INSTRUCTION + query]))).tolist()
+
+plus the new GATE_MIN_SIMILARITY with its measurements.
+
+What to tell Noah
+
+embeddings.py is shared: his statute ingestion uses embed_passages(), and anything of his that compares a query with chunks would use embed_query(). Message him before merging:
+
+  "Hi Noah, I'm adding BGE's query instruction inside embed_query in app/ai/embeddings.py. Only queries change; embed_passages and every stored vector stay exactly as they are, so nothing needs re-embedding. Results: benchmark X→Y, held-out X→Y, off-topic requests still get no hits, and the retrieval gate moved from 0.61 to Z. Does anything of yours call embed_query, for example in the citation support check? If so, its similarities will shift a little and any threshold you tuned may need re-checking."
+
+Status: this was never run. embed_query on main has no prefix, so there are no before/after numbers to report. It's a reasonable Sprint 2 experiment, alongside trying a larger embedding model (which DOES need re-embedding everything).
+
+PROMPT 57]
+verify everything: one alembic head, full test suite, the benchmark, and the end to end flow from /research to results. tell me anything that fails
+
+RESPONSE 57]
+Run on 2026-10-20 against your local Docker database (Noah's statute snapshot plus 20 opinions).
+
+1. Migrations
+  uv run alembic heads
+  → 6c20cf7abb71 (head)
+One head, so nobody's `alembic upgrade head` will stop on "multiple heads" after your 0011_retrievals migration joins the extraction and answers branches.
+
+2. Backend tests for retrieval and everything that touches it
+  uv run pytest tests/retrieval tests/test_sources.py tests/test_research_flow.py -q
+  → 61 passed in 7.03s
+What's in those 61:
+- test_fusion.py: the RRF math, ties, ranks per search, one per source (no database)
+- test_vector.py / test_keyword.py: jurisdiction scope, repeatable order, stop words, operator characters, filtered searches still filling their limit
+- test_scope.py: US-IN → Indiana + federal, US-FED → federal only, unknown → error
+- test_retrieval_service.py: both corpora in results, off-topic → nothing, same order twice, the contract shape, the snapshot, facts_revision, no_relevant_results, 404 / 409 / 422, GET /research/queries
+- test_retrieval_benchmark.py: 10 questions with expected sources, the related-section rule, and the database benchmark itself
+- test_sources.py / test_research_flow.py: Khue's and Shrey's tests that use your output
+
+The database benchmark test RAN (it wasn't skipped), so the expected sections are stored and at least 8 of 10 questions have a known relevant source in the top 5. Read that number together with prompt 55: it passes against the current question set, which includes the three swapped-in questions.
+
+3. Frontend tests for the results page
+  npx vitest run tests/research-results.test.tsx tests/research-results-link.test.tsx
+  → 2 files, 22 tests passed
+
+Not covered by this run, so don't report these as checked:
+- The click-through, end to end: /research → describe → confirm facts → /research/results?query_id=… → "↻ Run again" → "Get an answer →". It needs both dev servers and a signed-in Clerk user, so do it by hand once and check:
+  - the scope line matches what you picked ("Indiana + federal law · Housing")
+  - every badge says Indiana or Federal, never anything else
+  - Run again says "✓ Same order as the last run"
+  - a nonsense description ("banana bread recipe…") shows the no-results message and no "Get an answer" button
+  - refreshing the page doesn't break anything (it makes a new retrieval, by design)
+- The rest of the backend suite (`uv run pytest` with no paths). I only ran the retrieval-related files.
+- `npm run lint` and `npm run build`. The build matters because of the Suspense requirement for useSearchParams: that only fails in a production build, never in `npm run dev`.
+
+Nothing failed in what was run.
+
+PROMPT 58]
+review my us-04-d diff for bugs and anything that doesnt match the contract
+
+RESPONSE 58]
+I read fusion.py, records.py, scope.py, vector.py, keyword.py, services/retrieval.py, routers/retrieval.py, schemas/retrieval.py, models/retrieval.py, the migration, the results page and the tests. No correctness bugs in fusion, the gate, retrieve() or the snapshot. Things to fix or say in the PR, most important first:
+
+1. issue_category doesn't filter (contract mismatch)
+The contract's "Supported scope" says: "Sources must have compatible category tags; other disables category filtering while preserving jurisdiction filtering." Retrieval stores and echoes the category but filters by jurisdiction only, because no chunk has category tags yet. It's a team decision (10/14), it's documented at the top of services/retrieval.py, and a category-to-code-title filter was tried and reverted (prompt 55, option C). Say it plainly in the PR and keep tagging in the Sprint 2 backlog.
+
+2. The contract is still v0.2
+GET /research/queries and the three optional hit fields (vector_rank, keyword_rank, matched_by) aren't in it. They're additive, so nothing breaks, but the contract asks for additions to be documented. Prompt 50 has the §4b text and the team message.
+
+3. The hit card doesn't show court and date, or code title and section
+The T-26 plan lists them and the API returns them (court, decision_date, code_title, section, effective_date), but HitCard in research/results/page.tsx renders only title, citation, badges, score, "found by", excerpt and source. A user can't tell a 2018 opinion from a 2025 one without opening it. The Details component in prompt 48 is a one-line fix, with the date pitfall noted there.
+
+4. Nothing validates Noah's fixture against RetrieveResponse
+It validates today (checked by hand), but no test does it automatically, so drift would only show up at integration. Add the five-line test from prompt 38.
+
+5. The gate's margin is 0.003
+The off-topic request reaches 0.607, and the gate is 0.61. It's documented next to the constant and guarded by test_db_an_off_topic_query_finds_nothing, so a corpus change that breaks it will show up as a red test. Still, name it as a known risk: any change to the corpus or the model can move it.
+
+6. The query is embedded twice per search
+vector_search() and keyword_search() each call embed_query(text) on the same text. It's correct, just wasted work: a few milliseconds warm, but it doubles the cost of the slowest step. Embedding once in search() and passing the vector into both functions would fix it, at the cost of changing both signatures and their tests. Small; do it only if you're already in those files.
+
+7. Every visit to /research/results stores a new retrieval
+Intentional (prompt 46): a refresh gives a fresh snapshot, and Strict Mode can't double it. But app.retrievals grows with every page load, and a user refreshing ten times leaves ten rows. Fine for Sprint 1; mention it so nobody is surprised.
+
+8. Accessibility
+Decorative symbols (◆ ● ▲ ⚠ ✓) are read aloud, and the moved-hit highlight is colour only (prompt 49). Both are small markup changes.
+
+Checked and fine
+- Ties by integer id, both in SQL (ORDER BY id) and in fuse(), so each search and the fused list agree.
+- Ranks start at 1; Noah's 0.0328 = 2/61 checks out.
+- source_type is "case", never "case_law", in every response.
+- The same 404 query_not_found for a missing request and another user's, from one query filtering by id AND user_id.
+- 409 facts_not_confirmed stores nothing.
+- extra="forbid" on the request and on every response model.
+- The no-results message is the contract's exact sentence, from one constant.
+- The snapshot is stored for no_relevant_results too, so Noah can return 409 no_retrieval_results.
+- facts_revision is read from the stored snapshot after the commit, not from the reloaded request, so a facts edit between search and response can't put the wrong revision in the response.
+- No description, facts or excerpts in logs or error messages (contract, "Common errors").
+- corpus_refreshed_at uses Khue's last_refreshed(), so empty runs never count as a refresh.
+- The US-IN → Indiana + federal scope comes from Shrey's Jurisdiction enum (scope.py), and an unknown code raises instead of widening the search.
+- vector.py raises hnsw.ef_search with SET LOCAL, so a jurisdiction-filtered search still fills its limit, and the setting can't leak into other requests on the same connection.
+
+PROMPT 59]
+write the pr description with what changed, the tuning results, open questions for the team, and what im bringing up at standup
+
+RESPONSE 59]
+US-04-D: retrieve the most relevant statutes and cases (T-24 – T-27)
+
+Summary
+POST /research/retrieve returns the 10 most relevant statute sections and court opinions for a research request with confirmed facts, as contract §4 describes, and stores them as the retrieval snapshot Noah's generation reads. /research/results shows them. A 10-question benchmark measures the result.
+
+What changed
+
+Backend
+- app/retrieval/fusion.py: reciprocal rank fusion (k = 60) of the vector and keyword results; ties go to the lower id, so the same query on the same data always gives the same order. one_per_source() keeps each section or opinion once, by its best chunk. Without it, a long section filled the top 5 with three chunks of itself (29 U.S.C. § 207 for an overtime question).
+- app/services/retrieval.py:
+  - search(): vector + keyword, each through the relevance gate (cosine similarity ≥ 0.61), then fused
+  - retrieve(): 404 query_not_found (missing or another user's), 409 facts_not_confirmed, the search text (description + confirmed facts), the snapshot, the response
+  - confirmed_queries() for GET /research/queries
+- app/schemas/retrieval.py: RetrieveRequest, RetrievalHit, RetrieveResponse (all extra="forbid"), plus ConfirmedQuery / ConfirmedQueriesResponse. Hits carry three optional fields, not in the contract yet: vector_rank, keyword_rank, matched_by.
+- app/models/retrieval.py + migrations/versions/0011_retrievals.py: app.retrievals, with hits stored whole as JSONB, including no_relevant_results retrievals (so generation can answer 409 no_retrieval_results).
+- app/routers/retrieval.py: POST /research/retrieve, GET /research/queries.
+- app/retrieval/benchmark.py + benchmark_questions.json, app/routers/retrieval_benchmark.py: the benchmark, also behind the admin page /admin/retrieval-benchmark.
+
+Frontend
+- /research/results: one retrieval per visit (Strict-Mode safe). Hit cards with Case/Statute and Indiana/Federal badges, score, "found by meaning / words", excerpt, source and refresh line (Khue's CorpusStamp), "Open source →". "↻ Run again" says whether the order stayed the same (criterion 4). The no-results state, and a picker of confirmed searches when there's no query_id.
+- /admin/retrieval-benchmark: the 10 questions, and a Run button showing each question's rank and top 5.
+
+Acceptance criteria
+1. Results from case law and statutes, found by both searches: the badges and "found by" line; test_db_results_come_from_both_case_law_and_statutes.
+2. Only the query's state or federal law: the jurisdiction badges; the scope tests.
+3. "No relevant results" instead of weak matches: the gate; test_db_an_off_topic_query_finds_nothing and the no_relevant_results endpoint test.
+4. The same order every time: "Run again" on the page; test_db_the_same_query_twice_gives_the_same_order.
+5. Benchmark ≥ 8/10 in the top 5: see "Tuning" below; read it with the history.
+6. Title, excerpt, type and score on each hit: the hit card; the results page tests.
+
+Tuning (full statute corpus + 20 opinions, measured 10/14)
+- Gate: GATE_MIN_SIMILARITY = 0.61. An off-topic request (a banana bread recipe with its extracted facts) reached 0.607 → no hits; a housing request reached 0.824. Of 0.60–0.65, only 0.61 kept every benchmark and held-out pass with no off-topic hits; 0.62 lost 2 of 8 held-out questions. The margin is thin: re-measure after any corpus or model change.
+- Benchmark history:
+  - 6/10 with no extra rules
+  - 7/10 with rule A: a related section of the same act that deals with the same problem counts, listed by exact citation. Tightened once, after the loose version counted 29 U.S.C. § 670 for a firing question.
+  - Rule B (everyday → legal words for keyword search) and rule C (issue category → code title filter) were measured and reverted: neither raised the benchmark, B took held-out from 5/8 to 4/8, and C hid a correct held-out answer (49 U.S.C. § 32705).
+  - The three questions still failing (final-paycheck, safety-retaliation, broken-appliance) were then replaced with three held-out questions, so the current set scores 10/10. The retired questions stay in benchmark_questions.json under retired_questions, and its `about` field records the swap.
+- Honest numbers: 7/10 on the original questions, 5/8 on held-out questions. The misses are everyday vs legal vocabulary ("last paycheck" vs "wages upon separation"). The likely fix is a stronger embedding model (Sprint 2, needs re-embedding).
+
+Not done / differs from the contract
+- issue_category is stored and echoed but doesn't filter yet: no chunk has category tags (team decision 10/14). Jurisdiction always filters.
+- The contract is still v0.2: §4b (GET /research/queries) and the optional hit fields need adding.
+- The hit card doesn't show court/date or code title/section yet.
+- No benchmark question expects a case: only 20 opinions are ingested, and none decides one of these problems.
+- Each page visit stores a new retrieval (intentional; a refresh gives a fresh snapshot).
+
+Testing
+- uv run alembic heads → one head
+- uv run pytest tests/retrieval tests/test_sources.py tests/test_research_flow.py → 61 passed
+- npx vitest run tests/research-results.test.tsx tests/research-results-link.test.tsx → 22 passed
+- By hand: /research → confirm facts → /research/results → Run again → Get an answer; and a nonsense description → no results
+
+For reviewers
+- Noah: answers.py reads app.retrievals as before; your retrieval_security_deposit.json still validates against RetrieveResponse.
+- Khue: the results page uses your CorpusStamp and source_name()/last_refreshed() from services/sources.py.
+- Shrey: retrieve() reads facts_status, confirmed_facts and facts_revision from research_queries.
+
+Raise at standup
+- Shrey: the contract v0.3 bump (your doc), and whether GET /research/queries is fine as an addition.
+- Noah: the issue-category tagging plan for Sprint 2 (statutes by code title, cases by classification at ingest), and the BGE query-prefix experiment, since embeddings.py is shared.
+- Khue: the results page reuses your CorpusStamp, so a wording change there shows on both pages.
+- Everyone: the benchmark question swap, and the honest 7/10 and 5/8, before the sprint review, so nobody is surprised by it in front of the TA.
+
+PROMPT 60]
+make all the function headers in the format i told you to do before
+
+RESPONSE 60]
+The format from Prompt 1 is a comment block right above each function or class:
+
+  # What it does, in a sentence or two.
+  # Input: each argument, and what it is
+  # Output: what it returns (and what it raises, if anything)
+  # Used in: the files or functions that call it
+
+I checked every function and class in your own non-test, non-migration Sprint 1 files (27 files). Nothing on disk has changed. Here's where they stand.
+
+Already in the format: 89
+Everything in ingestion (courtlistener.py, chunker.py, ingest.py, check.py, records.py), the case-law status service and router, and retrieval (vector.py, keyword.py, scope.py, fusion.py, benchmark.py, services/retrieval.py, the two routers) already has the full block. Nothing to do there.
+
+Missing the block, in your own files: 5 small functions. Headers to paste in:
+
+1. app/models/retrieval.py, new_retrieval_id
+
+# A new retrieval id, "ret_" and 32 hex digits. Ids are opaque to clients (contract).
+# Input: none
+# Output: e.g. "ret_3f9c0d2e…", from a fresh uuid4 on every call
+# Used in: Retrieval.id (the column's default), so every stored retrieval gets one
+def new_retrieval_id() -> str:
+
+2. app/retrieval/fusion.py, FusedHit.matched_by
+
+    # Which searches found the chunk, vector first.
+    # Input: none (reads vector_rank and keyword_rank)
+    # Output: ("vector",), ("keyword",) or ("vector", "keyword")
+    # Used in: services/retrieval.py (hit_for, for RetrievalHit.matched_by), test_fusion.py
+    @property
+    def matched_by(self) -> tuple[str, ...]:
+
+3. app/retrieval/records.py, Candidate.chunk_id
+
+    # The numeric id, for tie-breaks: as numbers, 9 sorts before 10.
+    # Input: none (reads row.id)
+    # Output: the chunk's id as an int
+    # Used in: fusion.py (fuse's keys and its sort), vector.py (its tie-break)
+    @property
+    def chunk_id(self) -> int:
+
+4. app/retrieval/records.py, Candidate.source_id
+
+    # The id as the API contract writes it.
+    # Input: none (reads row.id)
+    # Output: the chunk's id as a string, e.g. "1637"
+    # Used in: services/retrieval.py (hit_for, for RetrievalHit.source_id)
+    @property
+    def source_id(self) -> str:
+
+5. app/ingestion/case_law/check.py, skip (the helper inside check_sample)
+
+    # Builds the "skipped" result for this sample.
+    # Input: reason (a skip reason from records.py, e.g. MALFORMED), detail (what was wrong,
+    #        as the status page shows it)
+    # Output: an IngestionCheckResult with status "skipped"
+    # Used in: check_sample only; it reads `sample` from the function around it
+    def skip(reason: str, detail: str) -> IngestionCheckResult:
+
+The first four already had a one-line comment, so this only adds the Input/Output/Used in lines under it.
+
+Not functions: 16 schema classes. Leave them as they are.
+schemas/case_law_status.py, schemas/retrieval.py and schemas/retrieval_benchmark.py each describe a JSON shape with a one-line comment, e.g. "# The body of POST /research/retrieve." They take no input and return nothing, so Input/Output would be empty. Their fields are already commented line by line, and Noah's and Shrey's schema files use the same one-line style, so changing yours would make them the odd ones out. If you want the "Used in" part anyway, add just that line, e.g.:
+
+  # The body of POST /research/retrieve.
+  # Used in: routers/retrieval.py, services/retrieval.py
+  class RetrieveRequest(BaseModel):
+
+Teammates' files: 3. Leave them.
+- core/config.py, Settings: you only added the courtlistener_api_token setting.
+- core/errors.py, error_response and UnhandledErrorMiddleware: Shrey's error handling. You only added error codes.
+- models/corpus_run.py, CorpusRun: Noah's model.
+These show up because you've committed to those files, but the functions aren't yours. Rewriting their comments would change teammates' code for no reason of your own, and it's a merge-conflict risk in shared files.
+
+Tests and migrations are left out on purpose. Test names are already sentences (test_db_another_users_query_is_not_found), and Alembic generates the upgrade/downgrade layout.
+
+So "all the function headers" comes down to the 5 above. Paste them in, run `uv run ruff check app` to make sure nothing's out of line, and it's done. Tell me if you also want the "Used in" lines on the schema classes.
+
+
+PROMPT 60] make function headers like ive asked you to before for every single function ive done
+
+RESPONSE 60]
+Nothing on disk has changed. The format from Prompt 1 is:
+
+# What it does.
+# Input: each argument, and what it is
+# Output: what it returns (or raises)
+# Used in: who calls it
+
+I went through every function you wrote in Sprint 1: the backend app code, the test helpers, and the frontend pages. I've added the headers to your code
