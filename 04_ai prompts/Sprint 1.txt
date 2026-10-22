@@ -2,7 +2,7 @@ SPRINT 1 PROMPTS
 
 ***********************************************************************
 
-Total Count: 386 (Rachel 61, Noah 249, Shrey 76)
+Total Count: 386 (Rachel 61, Noah 249, Shrey 76, Khue 45)
 
 ***********************************************************************
 
@@ -74,6 +74,467 @@ RACHEL:
 
 KHUE:
 
+1)
+02_backend/app/
+  main.py        FastAPI app; register new routers here
+  core/          settings and database session
+  models/        SQLAlchemy models (import each one in models/__init__.py)
+  routers/       one file per feature area
+  services/      business logic
+  ingestion/     case_law/ and statutes/ ingestion scripts
+  ai/            AiClient interface (the only place that talks to the model provider)
+                 and embeddings.py (the shared embedding model, dimension, and chunk limit)
+if i want to make my user databases for authentication, where should i start
+ 
+2)
+is it save to store my hash password
+ 
+3)
+is there any 3rd party that would be more secure
+ 
+4)
+from collections.abc import Iterator
+from typing import Annotated
+ 
+from fastapi import Depends
+from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+ 
+from app.core.config import settings
+ 
+# User-owned data lives in APP_SCHEMA; the read-only legal corpus lives in LAW_SCHEMA.
+APP_SCHEMA = "app"
+LAW_SCHEMA = "law"
+ 
+engine = create_engine(settings.database_url, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+ 
+ 
+class Base(DeclarativeBase):
+    pass
+ 
+ 
+def get_db() -> Iterator[Session]:
+    """FastAPI dependency: one session per request."""
+    with SessionLocal() as session:
+        yield session
+ 
+ 
+DbSession = Annotated[Session, Depends(get_db)]
+what are schemas in here
+ 
+5)
+in this case would you recommend using clerk then store the clerk user id or store our own password hash
+ 
+6)
+if im using clerk, what is my next step after creating the model
+ 
+7)
+[Pasted: 04 Sprint 1 Planning Document, Group 8 - Jurix (with Gantt.pdf), about 33,965 characters, omitted here]
+so im supposed to do user story 01-A, and i need to spend 13.5 hours on it, what is my best plan
+ 
+8)
+now that ive done the entire user authentication flow through clerk, how do i connect with fastapi and postgresql
+ 
+9)
+from fastapi import APIRouter, Depends
+ 
+from app.core.auth import get_current_user
+ 
+from app.core.db import DbSession
+ 
+from app.models.user import User
+ 
+router = APIRouter(prefix="/auth", tags=["auth"])
+ 
+ 
+@router.get("/me")
+ 
+def get_me(
+ 
+    user: User = Depends(get_current_user),
+ 
+):
+ 
+    return {
+ 
+        "id": user.id,
+ 
+        "clerk_user_id": user.clerk_user_id,
+ 
+        "email": user.email,
+ 
+    }
+is this correct
+ 
+10)
+Access to fetch at 'http://localhost:8000/auth/me' from origin 'http://localhost:3000' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin' header is present on the requested resource.
+page
+ 
+11)
+GET http://localhost:8000/auth/me 401 (Unauthorized)
+ 
+12)
+how do i check out my table
+ 
+13)
+how do i add route protection middleware, or is that already an option for me?
+ 
+14)
+INFO:     127.0.0.1:54483 - "OPTIONS /auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54483 - "GET /auth/me HTTP/1.1" 401 Unauthorized
+when i try signing in normally again i get this
+ 
+15)
+INFO:     Application startup complete.
+Token:  eyJhbGciOiJSUzI1NiIsImNhdCI6ImNsX0I3ZDRQ
+INFO:     127.0.0.1:54648 - "GET /auth/me HTTP/1.1" 401 Unauthorized
+ 
+16)
+Algorithm not supported
+ 
+17)
+no clerk session token found in sso-callback, this is because we need to finalize signin/signup first before getting a token
+ 
+18)
+eturn self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1962, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2332, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1943, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 1180, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\ADMIN\Downloads\projects\Jurix\02_backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.ProgrammingError: (psycopg.errors.UndefinedColumn) column users.role does not exist
+LINE 1: ...ers.id, app.users.clerk_user_id, app.users.email, app.users....
+                                                             ^
+[SQL: SELECT app.users.id, app.users.clerk_user_id, app.users.email, app.users.role, app.users.created_at
+FROM app.users
+WHERE app.users.clerk_user_id = %(clerk_user_id_1)s::VARCHAR]
+[parameters: {'clerk_user_id_1': 'user_3K1pLrlxy4xPTIyHGkW3MBk6g3Z'}]
+(Background on this error at: https://sqlalche.me/e/21/f405)
+ 
+19)
+Build GET /sources/{id} returning full text + metadata (title, citation, jurisdiction, date, source URL) from the case-law and statute tables
+this is what i want to use
+this is the repo
+https://github.com/ShreyAgarwal71/Jurix
+this is the readme
+[Attached: README (Jurix local setup, backend layout, ingestion, statute snapshot, admin page)]
+ 
+20)
+[Attached: StatuteChunk model (law.statute_chunks), CaseLawChunk model
+(law.case_law_chunks), the auth router and the terms router. No typed text.]
+ 
+21)
+Frontend: quote-block source view, visually separate from AI text, with a 'view full text' link and a 404 state. Now can you create the frontend for this?
+i believe i attached the correct frontend page for this? /research route?
+[Attached: app/research/page.tsx (intake form version)]
+ 
+22)
+[Attached: lib/api.ts]
+this is lib/api.ts
+ 
+23)
+Now can you Combine frontend and backend for source view + Write tests
+Unit tests: valid id, unknown id (404), case vs statute metadata, component renders excerpt and link
+Integration: link the answer page's citation markers to the source view using real source ids
+ 
+24)
+[Attached: app/research/page.tsx with fact extraction and review steps]
+this is the /research page
+ 
+25)
+1. there is no conftest.py, all tests are in the test folder with their own config
+2. CorpusRun fields are:
+[Attached: CorpusRun model: id, corpus_type, source_name, status, records_added,
+started_at, finished_at]
+ 
+26)
+all of my previous frontend are in /tests folder, and the new tests all have this kind of error:Property 'toBeInTheDocument' does not exist on type 'Assertion<HTMLElement>'.ts(2339)
+ 
+27)
+[Attached: package.json excerpt showing "vitest": "^4.0.0" and "jsdom": "^27.0.0"]
+i have this
+ 
+28)
+Show source name and "corpus last refreshed" date on results and source views, read from corpus_runs
+Unit tests: latest run date shown, fallback text when no run is recorded
+no can you help me with these 2 tasks
+ 
+29)
+Server-side advice-language check middleware that flags directive phrasing ("you should", "file a claim") before responses are returned
+Wire the shared disclaimer banner into the results, answer, and source views
+Unit tests: directive phrases flagged, neutral text passes, banner present on every covered view
+can you do these tasks for me
+ 
+30)
+how can i display so that it can show these acceptance critirias:
+ 
+3. Given a generated answer contains a directive phrase such as "you should" or "file a claim", when it passes through the server, then it is flagged and rewritten or held back before I see it.
+4. Given a generated answer only explains what the law says, when it passes through the server, then it is returned unchanged.
+ 
+31)
+* Acceptance criterion #2
+   * Old: Given the disclaimer text is changed once in the shared component, when I open any covered view, then the new text appears everywhere.
+   * Reason for adjustment: This criterion is removed because the current implementation does not support changing the disclaimer text without directly changing the source code.
+   * New: Not doable
+* Acceptance criterion #3
+   * Old: Given a generated answer contains a directive phrase such as "you should" or "file a claim", when it passes through the server, then it is flagged and rewritten or held back before I see it.
+   * Reason for adjustment: The frontend needs to make the safeguard visible to users so they can tell when an answer has been flagged or rewritten by the server.
+   * New: Given a generated answer contains a directive phrase such as "you should" or "file a claim", when it passes through the server, then it is flagged and rewritten or held back, and the frontend displays that the answer was flagged or rewritten.
+* Acceptance criterion #4
+   * Old: Given a generated answer only explains what the law says, when it passes through the server, then it is returned unchanged.
+   * Reason for adjustment: The frontend needs to make the safeguard visible to users so they can tell when an answer has been flagged or rewritten by the server.
+   * New: Given a generated answer only explains what the law says, when it passes through the server, then it is returned unchanged, and the frontend does not display that the answer was flagged|
+ 
+ignore the earlier acceptance criteria, given new ones, can you fix the code so that it matches the criteria
+ 
+32)
+im not gonna show the demo on the admin page, ill show it on the user frontend and prompt engineer so that the answer shows up accordingly
+ 
+33)
+i think the research comes from POST /research/retrieve, which has already been implemented, can you integrate it into this? this is from /research/page.tsx, /research/results/page.tsx, /research/answer/page.tsx
+[Attached: the three pages: app/research/page.tsx, app/research/results/page.tsx,
+app/research/answer/page.tsx]
+ 
+34)
+give me the full code file for research and /research/answer, ignore the advice check for now
+ 
+35)
+this is the flow: intake → extraction → retrieval → generation
+→ validation → source view
+ 
+36)
+[Attached: the FastAPI router for POST /research/generate]
+INFO:     127.0.0.1:54800 - "POST /research/generate HTTP/1.1" 404 Not Found
+im getting 404
+ 
+37)
+[Attached: app/services/answers.py (generate_answer, find_snapshot, with_local_ids)]
+[Attached: error response body: code retrieval_not_found, message "Retrieval not found.",
+request_id f6cd252d-7b18-448e-96ae-02511ea44a14]
+ 
+38)
+[Attached: current app/research/page.tsx, still containing the answer and flagged blocks]
+where is answer coming from?
+ 
+39)
+```python
+import json
+import logging
+import re
+ 
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+ 
+from app.services.advice_check import check_payload
+ 
+logger = logging.getLogger(__name__)
+ 
+# (method, path, AI-written fields to scan). Verbatim source text is never listed here.
+COVERED = [
+    ("POST", re.compile(r"^/intake/[^/]+/answer$"), ("answer",)),
+    ("POST", re.compile(r"^/advice-check/preview$"), ("answer",)),
+]
+ 
+FLAGGED_ERROR = {
+    "error": {
+        "code": "advice_language_detected",
+        "message": "This answer was flagged for advice-style wording and held back.",
+    }
+}
+ 
+ 
+class AdviceLanguageMiddleware(BaseHTTPMiddleware):
+    """Checks AI-written fields of covered responses for directive phrasing.
+ 
+    Clean answer:   returned byte for byte; only an X-Advice-Check: clean header is added.
+    Flagged answer: held back. The caller gets a 502 with error.code "advice_language_detected"
+                    in the {"error": {...}} shape the frontend's apiRequest reads.
+    """
+ 
+    def __init__(self, app, covered=COVERED):
+        super().__init__(app)
+        self.covered = covered
+ 
+    def _fields_for(self, request: Request):
+        for method, pattern, fields in self.covered:
+            if request.method == method and pattern.match(request.url.path):
+                return fields
+        return None
+ 
+    async def dispatch(self, request: Request, call_next):
+        fields = self._fields_for(request)
+        response = await call_next(request)
+        if (
+            fields is None
+            or response.status_code != 200
+            or "application/json" not in response.headers.get("content-type", "")
+        ):
+            return response
+ 
+        body = b"".join([chunk async for chunk in response.body_iterator])
+        headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
+            return Response(content=body, status_code=response.status_code, headers=headers)
+ 
+        flags = check_payload(payload, fields)
+        if not flags:
+            headers["X-Advice-Check"] = "clean"
+            return Response(content=body, status_code=200, headers=headers)
+ 
+        # Rule names only: the phrases come from text that may echo the user's situation.
+        logger.warning(
+            "advice language held back on %s: %s", request.url.path, sorted({f.rule for f in flags})
+        )
+        return JSONResponse(
+            status_code=502, content=FLAGGED_ERROR, headers={"X-Advice-Check": "flagged"}
+        )
+ 
+```
+ 
+given these files, how do i purposefully make it so that the answer includes "you should" and how can i display that to the frontend that the text has been flagged
+ 
+40)
+```python
+import re
+from dataclasses import dataclass
+ 
+ 
+@dataclass(frozen=True)
+class AdviceFlag:
+    field: str
+    rule: str
+    phrase: str
+ 
+ 
+# Start of a sentence, or right after a sequencing word: where an imperative would sit.
+# "may file a claim" and "right to file a claim" are descriptions, so they don't match.
+_START = r"(?:^|[.!?:;]\s+|\b(?:then|first|next|now|also|please|finally)\b,?\s+)"
+_FILING = r"(?:file|bring|submit|serve|send) (?:a|an|your|the) (?:claim|lawsuit|suit|complaint|motion|petition|demand letter|notice of claim)"
+ 
+RULES: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "second_person_directive",
+        re.compile(
+            r"\byou(?: (?:should|must|need to|ought to|have to|had better|would be wise to)"
+            r"|'d (?:be wise to|better))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "recommendation",
+        re.compile(
+            r"\b(?:i|we)(?: (?:strongly |would )?|'d )(?:recommend|advise|suggest|urge)\b"
+            r"|\bmy (?:advice|recommendation|suggestion) is\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "best_course",
+        re.compile(
+            r"\bthe (?:best|safest|wisest|smartest) (?:course of action|option|move|step|approach) (?:is|would be)\b"
+            r"|\bit(?: is|'s| would be) (?:best|advisable|wise|recommended)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "legal_action_imperative",
+        re.compile(_START + rf"(?:{_FILING}|sue (?:your|the|him|her|them))\b", re.IGNORECASE),
+    ),
+    (
+        "prohibition_imperative",
+        re.compile(
+            _START
+            + r"(?:do not|don't|never|stop) (?:sign|pay|ignore|admit|withhold|move out|talk|speak)\b",
+            re.IGNORECASE,
+        ),
+    ),
+]
+ 
+ 
+def _normalize(text: str) -> str:
+    text = text.replace("\u2019", "'").replace("\u2018", "'")
+    text = re.sub(r"[*_`]", "", text)  # markdown emphasis
+    return re.sub(r"\s+", " ", text).strip()
+ 
+ 
+def check_text(text: str, field: str = "text") -> list[AdviceFlag]:
+    clean = _normalize(text)
+    flags = []
+    for rule, pattern in RULES:
+        for match in pattern.finditer(clean):
+            flags.append(AdviceFlag(field, rule, match.group(0).lstrip(".!?:; ")))
+    return flags
+ 
+ 
+def check_payload(payload: dict, fields: tuple[str, ...]) -> list[AdviceFlag]:
+    flags = []
+    for field in fields:
+        value = payload.get(field)
+        if isinstance(value, str):
+            flags += check_text(value, field)
+    return flags
+ 
+```
+ 
+this is advice-check.py, the one that needs to be check is the POST /research/generate, give me the full run down of what to fix
+ 
+41)
+now i need a way to live demonstrate it, so i need to brute force the error. first, rewrite the code so that the advice check works on the frontned. second find a way to show the error on the screen
+ 
+42)
+how do you do this, also as a live demo, i need to show these 2 criteria within a short amount of time. how do i do this most efficiently
+Given a generated answer contains a directive phrase such as "you should" or "file a claim", when it passes through the server, then it is flagged and rewritten or held back, and the frontend displays that the answer was flagged or rewritten.
+Given a generated answer only explains what the law says, when it passes through the server, then it is returned unchanged, and the frontend display that the answer was not flagged.
+ 
+43)
+ok scratch that i just need a badge that shows whether the response was held back or rewritten, i dont need to force a flagged response
+ 
+----------------------------------------------------------------------
+Other prompts in the Jurix project (not in Khue.txt)
+----------------------------------------------------------------------
+ 
+44)
+can you turn this entire conversation into a .txt file with the format:
+Prompt:
+Answer:
+ 
+45)
+[Uploaded: Khue.txt]
+ 
+can you extract all the prompts IN THE TXT FILE and output it in this format
+ 
+1)
+ 
+2)
+ 
+and include any other prompts in Jurix project
 
 
 ***********************************************************************
