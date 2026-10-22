@@ -2,7 +2,7 @@ SPRINT 1 PROMPTS
 
 ***********************************************************************
 
-Total Count: 310 (Rachel 61, Noah 249)
+Total Count: 386 (Rachel 61, Noah 249, Shrey 76)
 
 ***********************************************************************
 
@@ -2933,3 +2933,79 @@ Can you tell me what corresponds to what exact criteria. US-X and criteria #.
 ***********************************************************************
 
 SHREY:
+1) Read my docs and help me understand what im supposed to do and how my part connects to everyone elses work.
+2) Okay how do I complete T-41? Help me figure out the data we need to pass between intake extraction retrieval and the answer.
+3) Ive written DTOs before so should we start there? Explain what should come from the user and what the server creates itself.
+4) Okay i wrote an attempt at how the intake DTOs should look. Check it and help me fix and finish them.
+5) I understand the request and response models but why do we need a seperate database model? Isnt the backend just saving what the frontend sends?
+6) Help me implement the database model and migration. Explain the ownership field and how the request gets its id.
+7) I tried putting together the intake endpoint but im not sure where the route ends and the service starts. Review what i have and finish the database save part.
+8) Write the intake tests please and explain what each one actually proves. Include the validation and checking that the right users information gets saved.
+9) Give me a quick overview of everything we just wrote and ran. Also tell me the git commands to make my branch, but leave running those to me.
+10) Okay lets do the landing page and terms part. Explain what the user should see and what needs to happen before they can use research.
+11) Im trying the terms checkbox and landing page wording myself. Can you check those and help me finish connecting the signup flow?
+12) Why do we need terms versions instead of just accepted true or false on the user? Walk me through where the acceptance gets stored.
+13) Help me implement the terms tables and backend endpoints. I need the version timestamp and user to be saved and research blocked if they havent accepted.
+14) What happens if somebody signs up through Clerk but never accepts the terms? When exactly does our backend create their Jurix user?
+15) Write the acceptance tests and check they cant bypass the checkbox by calling the API. Explain what our backend handles versus what needs configuring in Clerk.
+16) Lets add the reusable disclaimer and jurisdiction and category selectors. I started the form but help me finish the validation and connect it to intake.
+17) I added the keys for Clerk, does it work now? Tell me what i still need to test myself in the browser.
+18) How the hell does Clerk work? Walk me through signup and login and when and where the user data gets stored.
+19) One more thing how are everyones tokens stored? If i close the browser and come back how does it remember me and what does that have to do with emails?
+20) I pulled everyones changes and have merge conflicts. Help me resolve them without losing their work or mine.
+21) The migrations are giving me errors too. Help me check whats actually in my database before we change anything.
+22) Am I done for this week? Tell me whats complete and explain the tests and code before i commit and push.
+23) We have to do week 2 now. Check the pulled changes and tell me the first thing we need to build.
+24) The description box is already there so how do we turn that into the editable facts step? Explain the whole flow before we start.
+25) I tried making the fact type and a couple editable rows, it didnt work atall. Review my attempt and finish this small part so i can see it working.
+26) Explain the map and filter stuff in those rows. How does it know which fact im changing when i delete one and all the numbers move?
+27) Give me the commands to run the frontend and backend so i can try it myself.
+28) I tried to create an account and got this password breach error. We dont have that kind of data, is this something we implemented?
+29) Very cool ive tested the sample facts now. Lets connect them to the backend instead of keeping them hardcoded on the page.
+30) Help me define the extraction response models. Keep it straightforward and explain why we need a model for one fact and another for the full response.
+31) Write the mock extraction endpoint and connect the page to it. Check the saved request belongs to the logged in user before returning anything.
+32) Okay i can edit and delete facts but they arent saved yet. How should the confirmation part work?
+33) Help me finish the confirmation endpoint and database storage. It needs to save what is currently on the page, not the original facts.
+34) Write tests that edit one fact and delete another then check the corrected list is actually sent and saved.
+35) So now we have the facts saved, how do we extract them from the users paragraph instead of returning the same examples?
+36) Explain how to use the Purdue client Noah wrote.
+37) I tried connecting the extraction service to the client. Check what i have and finish the prompt and structured JSON response handling.
+38) Write the tests for valid and invalid responses and help me check the real model too.
+39) Okay the key is added. Try a fictional description and check the response works with our models.
+40) Whats left for this week? I tested it in the browser so explain everything we changed and give me the commands to commit and push.
+41) Lets start week 3. Compare our extraction code with the API contract and tell me whats missing before we write more stuff.
+42) Ill try the first small changes myself. Explain where the character limit and maximum number of facts need to go.
+43) Okay i added those limits. Check that 500 characters and 20 facts work and the values above those get rejected.
+44) Help me finish the rest of this tasks. Tell me what youre changing and why we need it.
+45) Explain the ready for review and needs detail states. How do the clarification questions show up without pretending extraction failed?
+46) Why do we need to save the original extracted candidates too? Help me check that users cant send random fact ids when they confirm.
+47) Finish the facts revision tracking and tests. Explain how changing confirmed facts makes an earlier search outdated.
+48) These acceptance criteria look difficult to show in a 20 min demo. Help me explain which ones i can show in the app and which ones need prepared test evidence.
+49) Lets move on to the next task. What failure handling is already there and whats still missing?
+50) I changed the timeout handler so it retries on the first attempt. Does it look right? I dont want it calling the model more than twice.
+51) Are those two attempts automatic or are we telling the user to click retry? Explain the difference between the backend retry and the button.
+52) Update the retry tests for me. Include timeout then success, two timeouts, and invalid output mixed with a timeout.
+53) Check the browser recovery too. If extraction fails it should reuse the saved intake, and if confirmation fails i shouldnt lose my edits or deleted rows.
+54) Okay is that task complete? Tell me whats left and what still depends on my teammates.
+55) Can we finish T-52 without retrieval being ready? Explain the tests we still need instead of rewriting tests we already have.
+56) I tried adding an employment example to the extraction tests. Review that and write the remaining cases for me.
+57) Include realistic descriptions, weird model responses that should be flagged, and checks for a failed extractios.
+58) Okay lets commit and push this work while we wait for the full retrieval flow. Give me the commands and leave running git to me.
+59) Raia's retrieval stuff is ready now. Lets pull and finish T-53, just that task.
+60) The migration command says there are multiple heads. I thought we had pulled everyones work, are we still waiting on somebody or is this just a migration issue?
+61) I merged the migration heads and ran the upgrade. Now check what still needs connecting between our services.
+62) Help finish the real retrieval to generation handoff and write the full flow test.
+63) Check that my edited facts reach generation, deleted facts stay deleted, and the selected jurisdiction is used in the search.
+64) Also check the citations open the right source text and that unsupported sentences dont get shown. What happens if validation itself fails?
+65) Run the relevant tests and explain what is real in this integration test versus what were simulating.
+66) Real quick explain all the code you wrote for this task at a high level before we push.
+67) I made a minor fix earlier on another branch and forgot to push it. Help me find it and check whether its already in the current code before i apply it again.
+68) Give me the commands to push the integration work and that fix. Explain how it gets from my branch into main.
+69) Im getting a 502 when i submit a description. The intake saves but extraction keeps failing.
+70) Is this because i dont have the legal embeddings on my computer? Explain which parts need the legal database and which parts just use the paragraph.
+71) This is the description that fails: Got bit by an unleashed dog on my morning run. I suffered major injuries and want compensation.
+72) Okay so its returning facts and questions together and our validator rejects that. Fix the prompt and retry instructions but keep the validation strict.
+73) Add a test for that exact failure and check the description against the live model again.
+74) Give me the commands to push the fix.
+75) How would i trigger a 401 for the demo?
+76) Explain everything we finished so i can present it. Separate my intake and extraction work from what Noah Khue and Raia built, and tell me any remaining limitations.
