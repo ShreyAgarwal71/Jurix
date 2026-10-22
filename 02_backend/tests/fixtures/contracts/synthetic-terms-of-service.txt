@@ -1,0 +1,129 @@
+TERMS OF SERVICE (SAMPLE)
+
+1. Definitions. In these Terms, the words below have the meanings given to them.
+
+1.1 "Service" means the online marketplace, the website and the mobile apps we
+    run, where users buy and sell items.
+
+1.2 "Account" means the profile you create to use the Service, with your
+    username and password.
+
+1.3 "Content" means any text, photo, review or other material that you post on
+    the Service.
+
+1.4 "Subscription" means a paid plan that gives your Account extra selling
+    features for a monthly fee.
+
+2. Accepting These Terms. By creating an Account or using the Service, you agree
+to these Terms. If you do not agree to them, you may not use the Service.
+
+2.1 You must be at least 16 years old to use the Service. If you are under 18,
+    you may use the Service only with the consent of a parent or guardian.
+
+2.2 If you use the Service for a business or other organization, you agree to
+    these Terms on its behalf and promise that you have the authority to do so.
+
+3. Your Account. You need an Account to buy or sell items on the Service.
+
+3.1 You are responsible for everything that happens under your Account. You must
+    keep your password secret and tell us at once if you think someone else has
+    used your Account.
+
+3.2 You must give us accurate information when you create your Account and keep
+    that information up to date.
+
+3.3 You may not have more than one Account at a time. Photos you upload must be
+    in JPEG or PNG format.
+
+4. Buying and Selling. The Service lets you buy items from other users and sell
+items to them. We are not a party to any sale between users.
+
+4.1 When you list an item, you must describe it accurately, and you must own it
+    or have the right to sell it.
+
+4.2 You must pay for items only through the checkout of the Service. Never pay a
+    seller outside the Service. A payment made outside the Service is not
+    covered by our buyer protection.
+
+5. Subscriptions and Payment
+
+5.1 A Subscription costs $9.99 per month, plus any tax that applies. We charge
+    the fee to your payment method at the start of each billing period.
+
+5.2 Your Subscription renews automatically at the end of each billing period.
+    You may cancel it at any time in your Account settings, but to avoid the
+    next charge you must cancel at least 48 hours before the renewal date.
+
+5.3 Fees you have paid are not refundable, except where the law requires a
+    refund.
+
+6. Your Content. This section covers the Content you post on the Service.
+
+6.1 You keep ownership of your Content.
+
+6.2 You grant us a worldwide, non-exclusive, royalty-free licence to host, copy,
+    display and distribute your Content in order to run and promote the Service.
+    This licence ends when you delete your Content or your Account, except for
+    copies kept in our backups for up to 90 days.
+
+6.3 We may remove any Content that breaks these Terms, without notice to you. We
+    recommend that you keep a copy of your content.
+
+7. Acceptable Use. You agree to use the Service only as these Terms allow.
+
+7.1 You may not use the Service to sell stolen, counterfeit or illegal items, or
+    to send spam.
+
+7.2 You may not copy data from the Service with bots or scrapers, or try to get
+    around any of its security measures.
+
+8. Termination. You or we may end your use of the Service as this section
+describes.
+
+8.1 You may close your Account at any time in your Account settings. Closing
+    your Account does not cancel a sale that is already under way.
+
+8.2 We may suspend or close your Account if you break these Terms. We will tell
+    you before we do so, unless the law or the safety of other users prevents
+    it. Sections 6.2, 9, 10 and 11 still apply after your Account is closed.
+
+9. DISCLAIMER OF WARRANTIES. THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE",
+WITHOUT WARRANTIES OF ANY KIND, WHETHER EXPRESS OR IMPLIED, INCLUDING ANY
+WARRANTY OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE OR
+NON-INFRINGEMENT. WE DO NOT PROMISE THAT THE SERVICE WILL BE UNINTERRUPTED,
+SECURE OR FREE OF ERRORS, OR THAT ANY ITEM SOLD THROUGH IT WILL MATCH ITS
+LISTING.
+
+10. Limitation of Liability
+
+10.1 To the fullest extent the law allows, we are not liable for any indirect,
+     incidental, special or consequential damages, or for any loss of profits,
+     data or goodwill, that arises from your use of the Service.
+
+10.2 Our total liability to you for all claims that arise from these Terms or
+     the Service is limited to the greater of $100 or the fees you paid us in
+     the 12 months before the claim arose.
+
+11. Disputes and Arbitration. Please read this section carefully: it affects how
+you and we resolve disputes.
+
+11.1 You and we agree to resolve any dispute that arises from these Terms or the
+     Service by binding individual arbitration instead of in court, and you give
+     up any right to take part in a class action.
+
+11.2 However, either party may bring a claim in small claims court if the claim
+     qualifies there.
+
+11.3 You may opt out of this arbitration agreement by sending an email to
+     support@example.com within 30 days after you first accept these Terms. If
+     you opt out, neither you nor we are bound to arbitrate.
+
+12. General
+
+12.1 These Terms are governed by the laws of the State of Indiana, without
+     regard to its rules on conflicts of laws.
+
+12.2 We may change these Terms from time to time. The current version is always
+     at https://www.example.com/terms, and you may send questions about these
+     Terms to support@example.com. If you keep using the Service after a change
+     takes effect, you accept the changed Terms.
