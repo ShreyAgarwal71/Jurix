@@ -46,6 +46,28 @@ uv run alembic upgrade head                        # apply migrations
 
 If Alembic reports "multiple heads" after you pull, two people added migrations in parallel. Run `uv run alembic merge heads -m "merge"` and commit the result; do not edit someone else's migration.
 
+## Checks on every change
+
+A GitHub Actions workflow, "Jurix gates" (`.github/workflows/gates.yml`), runs on every pull request and on every push to `main`, as two jobs side by side. "Backend gates" runs `ruff check`, `ruff format --check`, the migrations on a fresh PostgreSQL + pgvector container, and then the whole pytest suite; "Frontend gates" runs `npm ci`, `next build`, tsc, eslint, and vitest. Each gate is its own step, so a red check names the gate that failed.
+
+To run the same checks on your laptop, use these commands in this order, starting from the repository root. The build comes before tsc because tsc reads a type that `next build` writes under `.next/types`.
+
+```bash
+cd 02_backend                # backend gates (needs the database running)
+uv run ruff check .
+uv run ruff format --check .
+uv run alembic upgrade head
+uv run pytest
+cd ../01_frontend            # frontend gates
+npm ci
+npm run build
+npx tsc --noEmit
+npm run lint
+npm test
+```
+
+Once the branch rule for `main` is turned on, `main` takes a change only through a pull request whose two checks are green. The two job names, "Backend gates" and "Frontend gates", are the required checks in that rule, so do not rename them. The first run after a dependency change is slower, because the runner downloads the new packages and saves fresh caches of them and of the embedding model; later runs reuse those caches.
+
 ## The model (Purdue GenAI)
 
 Answer generation and fact extraction call Purdue GenAI through `app/ai/purdue_genai.py`. Each teammate needs a personal key: in [GenAI Studio](https://genai.rcac.purdue.edu) open your avatar, then Settings > Account > API keys. Put it into the `.env` at the repository root as `GENAI_API_KEY` (copy `.env.example` to `.env` if you have none), and set `GENAI_MODEL` to the model `.env.example` names, so that everyone's answers come from the same model. Never commit the key, and never paste it into a chat or into `04_ai prompts`.
