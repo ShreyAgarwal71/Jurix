@@ -17,6 +17,8 @@ from pydantic import ValidationError
 from app.ai.client import ModelTimeoutError
 from app.schemas.generation import Citation
 from app.services.generation import (
+    CITATION_QUESTION,
+    CITATION_TASK,
     INVALID_JSON,
     MAX_ATTEMPTS,
     MAX_WORDS,
@@ -26,6 +28,8 @@ from app.services.generation import (
     REPLY_FORMAT,
     RETRY_NOTE,
     RULES,
+    STATES_NONE,
+    STATES_PART,
     SUPPORT_QUESTION,
     SUPPORT_TASK,
     SUPPORTED,
@@ -38,6 +42,7 @@ from app.services.generation import (
     NoVerdictError,
     Passage,
     build_prompt,
+    citation_text,
     draft_answer,
     facts_block,
     finish_answer,
@@ -129,17 +134,21 @@ class FakeAiClient:
         verdict = self.verdicts.pop(0)
         if isinstance(verdict, Exception):
             raise verdict
+        # A real client returns only one of the labels it was given.
+        assert verdict in labels, f"the test gave {verdict!r} to a question with labels {labels}"
         return verdict
 
 
 class ApprovingJudge:
-    """A judge that finds every sentence supported, for the tests of the other finishing rules."""
+    """A judge that approves everything: every sentence supported, every citation stating part of
+    its sentence, for the tests of the other finishing rules.
+    """
 
     def generate(self, prompt: str) -> str:
         raise AssertionError("finishing an answer never asks for a draft")
 
     def classify(self, text: str, labels: list[str]) -> str:
-        return SUPPORTED
+        return labels[0]  # the approving label: SUPPORTED, or STATES_PART for a citation
 
 
 # A well-formed reply for the fixture, as test data: each sentence cites the passages it rests on
@@ -162,6 +171,9 @@ GOOD_DRAFT = [
 ]
 # The same answer as the model would write it.
 GOOD_REPLY = json.dumps({"sentences": [sentence.model_dump() for sentence in GOOD_DRAFT]})
+# The verdicts that approve GOOD_DRAFT: its first sentence supported; its second, which cites
+# three passages, "states part of it" for each of them (T-85), then supported.
+GOOD_VERDICTS = [SUPPORTED, STATES_PART, STATES_PART, STATES_PART, SUPPORTED]
 
 
 # --- The fixture and the types -------------------------------------------------------------------
@@ -568,7 +580,8 @@ def test_finish_answer_drops_a_sentence_the_judge_finds_unsupported_and_numbers_
         DraftSentence(sentence="A.", source_ids=["1640"]),
         DraftSentence(sentence="B.", source_ids=["1637", "1640"]),
     ]
-    judge = FakeAiClient([], verdicts=[NOT_SUPPORTED, SUPPORTED])
+    # A. is judged unsupported; B. cites two passages, so each is asked about first (T-85).
+    judge = FakeAiClient([], verdicts=[NOT_SUPPORTED, STATES_PART, STATES_PART, SUPPORTED])
 
     [kept] = finish_answer(draft, [passage("1637"), passage("1640")], judge)
 
@@ -580,12 +593,17 @@ def test_finish_answer_drops_a_sentence_the_judge_finds_unsupported_and_numbers_
 
 def test_finish_answer_judges_each_cited_sentence_with_its_passages_once_in_order():
     draft = [DraftSentence(sentence="A.", source_ids=["1640", "1637", "1640"])]
-    judge = FakeAiClient([], verdicts=[SUPPORTED])
+    judge = FakeAiClient([], verdicts=[STATES_PART, STATES_PART, SUPPORTED])
 
     finish_answer(draft, [passage("1637"), passage("1640")], judge)
 
-    # Its passages each once, in the order it cited them (1640 first), not the retrieval's.
-    assert judge.judged == [support_text("A.", [passage("1640"), passage("1637")])]
+    # Its passages each once, in the order it cited them (1640 first), not the retrieval's:
+    # each on its own (T-85), then together (T-39).
+    assert judge.judged == [
+        citation_text("A.", passage("1640")),
+        citation_text("A.", passage("1637")),
+        support_text("A.", [passage("1640"), passage("1637")]),
+    ]
 
 
 def test_finish_answer_never_judges_a_sentence_with_a_failed_citation():
@@ -619,6 +637,101 @@ def test_a_reply_that_is_neither_label_is_no_verdict():
 
     with pytest.raises(NoVerdictError):
         finish_answer(draft, [passage("1")], judge)
+
+
+# --- Checking each citation (T-85) ---------------------------------------------------------------
+
+
+def test_citation_text_holds_the_task_the_sentence_one_passage_and_the_question():
+    text = citation_text("A.", passage("1637"))
+
+    assert text.startswith(CITATION_TASK)
+    assert "<sentence>\nA.\n</sentence>" in text
+    assert passages_block([passage("1637")]) in text
+    assert text.endswith(CITATION_QUESTION)
+
+
+def test_finish_answer_drops_the_padding_citations_and_keeps_the_sentence(caplog):
+    draft = [DraftSentence(sentence="A.", source_ids=["1637", "1640", "1641"])]
+    judge = FakeAiClient([], verdicts=[STATES_NONE, STATES_PART, STATES_NONE, SUPPORTED])
+
+    with caplog.at_level(logging.INFO, logger="app.services.generation"):
+        [kept] = finish_answer(draft, [passage("1637"), passage("1640"), passage("1641")], judge)
+
+    # Each citation is asked about on its own, then the sentence against the one citation left.
+    assert judge.judged == [
+        citation_text("A.", passage("1637")),
+        citation_text("A.", passage("1640")),
+        citation_text("A.", passage("1641")),
+        support_text("A.", [passage("1640")]),
+    ]
+    [citation] = kept.citations
+    assert (citation.source_id, citation.citation_number) == ("1640", 1)
+    # The count T-86 will store, in a fixed text that never holds the sentence.
+    assert caplog.messages == [
+        "The judge found 1 of 1 cited sentences supported; padding citations dropped: 2"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "support_question"),
+    [
+        # No citation left: the support question is never asked.
+        ([STATES_NONE, STATES_NONE], []),
+        # The one citation left does not carry the sentence.
+        ([STATES_PART, STATES_NONE, NOT_SUPPORTED], [support_text("A.", [passage("1637")])]),
+    ],
+)
+def test_finish_answer_drops_a_sentence_its_kept_citations_do_not_support(
+    verdicts, support_question
+):
+    draft = [DraftSentence(sentence="A.", source_ids=["1637", "1640"])]
+    judge = FakeAiClient([], verdicts=verdicts)
+
+    assert finish_answer(draft, [passage("1637"), passage("1640")], judge) == []
+    # Each citation on its own, then the sentence against the citation left, if any.
+    assert judge.judged == [
+        citation_text("A.", passage("1637")),
+        citation_text("A.", passage("1640")),
+        *support_question,
+    ]
+
+
+def test_finish_answer_keeps_every_citation_that_states_part_of_the_sentence():
+    draft = [DraftSentence(sentence="A.", source_ids=["1637", "1640", "1641"])]
+    judge = FakeAiClient([], verdicts=[STATES_PART] * 3 + [SUPPORTED])
+
+    [kept] = finish_answer(draft, [passage("1637"), passage("1640"), passage("1641")], judge)
+
+    assert [citation.source_id for citation in kept.citations] == ["1637", "1640", "1641"]
+    assert [citation.citation_number for citation in kept.citations] == [1, 2, 3]
+    # Three citation questions, then the sentence against all three passages.
+    assert judge.judged == [
+        citation_text("A.", passage("1637")),
+        citation_text("A.", passage("1640")),
+        citation_text("A.", passage("1641")),
+        support_text("A.", [passage("1637"), passage("1640"), passage("1641")]),
+    ]
+
+
+def test_finish_answer_never_asks_the_citation_question_of_a_single_citation():
+    draft = [DraftSentence(sentence="A.", source_ids=["1"])]
+    judge = FakeAiClient([], verdicts=[SUPPORTED])
+
+    finished = finish_answer(draft, [passage("1")], judge)
+
+    assert [item.text for item in finished] == ["A."]
+    assert judge.judged == [support_text("A.", [passage("1")])]  # the support question alone
+
+
+def test_a_citation_reply_that_is_neither_label_is_no_verdict():
+    draft = [DraftSentence(sentence="A.", source_ids=["1", "2"])]
+    # AiClient.classify raises ValueError when the model's reply is neither label.
+    judge = FakeAiClient([], verdicts=[ValueError("no label")])
+
+    with pytest.raises(NoVerdictError):
+        finish_answer(draft, [passage("1"), passage("2")], judge)
+    assert judge.judged == [citation_text("A.", passage("1"))]  # the citation question
 
 
 # --- The whole path on the fixture (T-37) --------------------------------------------------------
@@ -704,7 +817,7 @@ def test_the_answer_of_october_5_finishes_unchanged(facts, passages):
 
 
 def test_a_malformed_first_reply_is_retried_then_finished(facts, passages):
-    client = FakeAiClient(["Sorry.", GOOD_REPLY], verdicts=[SUPPORTED] * 2)
+    client = FakeAiClient(["Sorry.", GOOD_REPLY], verdicts=GOOD_VERDICTS)
 
     finished = finish_answer(draft_answer(client, facts, passages), passages, client)
 
