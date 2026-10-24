@@ -1,0 +1,149 @@
+from pathlib import PurePosixPath
+
+from fastapi import HTTPException
+from pydantic import TypeAdapter
+from sqlalchemy.orm import Session
+
+from app.models.documents import Document
+from app.schemas.documents import DocumentTitle, PasteDocumentRequest
+from app.services.document_processing import extract_with_timeout
+
+MAX_PASTE_CHARACTERS = 100_000
+MAX_FILE_BYTES = 20_000_000
+SUPPORTED_FILE_FORMATS = {"pdf", "docx", "txt"}
+
+
+def normalize_document_text(text: str) -> str:
+    """Remove a leading BOM and normalize line endings."""
+    return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def create_pasted_document(
+    db: Session,
+    user_id: str,
+    request: PasteDocumentRequest,
+) -> Document:
+    """Validate, normalize, and save a pasted document."""
+    if len(request.text) > MAX_PASTE_CHARACTERS:
+        raise HTTPException(
+            status_code=422,
+            detail="paste_too_long",
+        )
+
+    text = normalize_document_text(request.text)
+
+    if not text.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="empty_document",
+        )
+
+    if "\x00" in text:
+        raise HTTPException(
+            status_code=422,
+            detail="document_unreadable",
+        )
+
+    document = Document(
+        user_id=user_id,
+        title=request.title,
+        kind="paste",
+        format="text",
+        file_name=None,
+        size_bytes=None,
+        character_count=len(text),
+        text=text,
+        status="ready",
+    )
+
+    db.add(document)
+
+    try:
+        db.commit()
+        db.refresh(document)
+    except Exception:
+        db.rollback()
+        raise
+
+    return document
+
+
+def create_uploaded_document(
+    db: Session,
+    user_id: str,
+    content: bytes,
+    file_name: str,
+    title: str | None = None,
+) -> Document:
+    """Validate an uploaded file, extract its text, and save it."""
+    if len(content) > MAX_FILE_BYTES:
+        raise HTTPException(413, detail="file_too_large")
+
+    if not content:
+        raise HTTPException(422, detail="empty_document")
+
+    # Handle both Unix and Windows path separators.
+    safe_name = file_name.replace("\\", "/").rsplit("/", 1)[-1]
+
+    if (
+        not safe_name.strip()
+        or len(safe_name) > 255
+        or any(ord(character) < 32 for character in safe_name)
+    ):
+        raise HTTPException(422, detail="invalid_file_name")
+
+    file_path = PurePosixPath(safe_name)
+    file_format = file_path.suffix.lower().removeprefix(".")
+
+    if file_format not in SUPPORTED_FILE_FORMATS:
+        raise HTTPException(415, detail="unsupported_file_type")
+
+    # Recognize obvious content/extension mismatches.
+    looks_like_pdf = content.startswith(b"%PDF-")
+    looks_like_zip = content.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"))
+
+    if file_format == "pdf" and not looks_like_pdf:
+        raise HTTPException(415, detail="unsupported_file_type")
+
+    if file_format == "docx" and not looks_like_zip:
+        raise HTTPException(415, detail="unsupported_file_type")
+
+    if file_format == "txt" and (looks_like_pdf or looks_like_zip):
+        raise HTTPException(415, detail="unsupported_file_type")
+
+    if title is None:
+        document_title = file_path.stem.strip()[:120] or "Uploaded document"
+    else:
+        document_title = TypeAdapter(DocumentTitle).validate_python(title)
+
+    extracted_text = extract_with_timeout(content, file_format)
+    text = normalize_document_text(extracted_text)
+
+    if not text.strip():
+        raise HTTPException(422, detail="no_readable_text")
+
+    if "\x00" in text:
+        raise HTTPException(422, detail="document_unreadable")
+
+    document = Document(
+        user_id=user_id,
+        title=document_title,
+        kind="upload",
+        format=file_format,
+        file_name=safe_name,
+        size_bytes=len(content),
+        character_count=len(text),
+        text=text,
+        status="ready",
+    )
+
+    db.add(document)
+
+    try:
+        db.commit()
+        db.refresh(document)
+    except Exception:
+        db.rollback()
+        raise
+
+    return document
