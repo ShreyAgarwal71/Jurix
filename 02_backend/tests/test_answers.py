@@ -28,9 +28,16 @@ from app.models.answer import Answer
 from app.schemas.retrieval import RetrievalHit
 from app.services import answers
 from app.services.answers import RetrievalSnapshot
-from app.services.generation import NOT_SUPPORTED, SUPPORTED, finish_answer
+from app.services.generation import NOT_SUPPORTED, finish_answer
 from tests.retrieval.helpers import add_run
-from tests.test_generation import GOOD_DRAFT, GOOD_REPLY, ApprovingJudge, FakeAiClient, load_fixture
+from tests.test_generation import (
+    GOOD_DRAFT,
+    GOOD_REPLY,
+    GOOD_VERDICTS,
+    ApprovingJudge,
+    FakeAiClient,
+    load_fixture,
+)
 
 PATH = "/research/generate"
 # The demo fixture's retrieval, which find_snapshot serves to every research user until
@@ -100,11 +107,11 @@ def session() -> Iterator[Session]:
 
 @pytest.fixture
 def fake(monkeypatch: pytest.MonkeyPatch) -> FakeAiClient:
-    """The model every request asks, with one good reply (GOOD_REPLY) and a verdict of supported
-    for each of its two sentences. A test that needs other replies or verdicts sets fake.replies
-    and fake.verdicts; fake.prompts and fake.judged record each call.
+    """The model every request asks, with one good reply (GOOD_REPLY) and the verdicts that approve
+    it (GOOD_VERDICTS, tests/test_generation.py). A test that needs other replies or verdicts sets
+    fake.replies and fake.verdicts; fake.prompts and fake.judged record each call.
     """
-    model = FakeAiClient([GOOD_REPLY], verdicts=[SUPPORTED, SUPPORTED])
+    model = FakeAiClient([GOOD_REPLY], verdicts=GOOD_VERDICTS)
     monkeypatch.setattr(answers, "generation_client", lambda: model)
     return model
 
@@ -202,7 +209,7 @@ def test_db_each_user_gets_their_own_answer(client, session, fake):
     first = client.post(PATH, json=REQUEST)
     app.dependency_overrides[require_research_user] = lambda: "another-owner"
     fake.replies.append(GOOD_REPLY)
-    fake.verdicts += [SUPPORTED, SUPPORTED]
+    fake.verdicts += GOOD_VERDICTS
     second = client.post(PATH, json=REQUEST)
 
     assert second.json()["answer_id"] != first.json()["answer_id"]
@@ -247,7 +254,8 @@ def test_db_a_provider_failure_stores_nothing(client, session, fake, replies, st
 
 
 def test_db_a_sentence_the_judge_rejects_is_left_out_of_the_stored_answer(client, session, fake):
-    fake.verdicts = [SUPPORTED, NOT_SUPPORTED]
+    # The verdicts that approve GOOD_REPLY, but with the second sentence rejected at the end.
+    fake.verdicts = GOOD_VERDICTS[:-1] + [NOT_SUPPORTED]
 
     response = client.post(PATH, json=REQUEST)
 
