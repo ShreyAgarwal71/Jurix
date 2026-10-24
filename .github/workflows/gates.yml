@@ -1,0 +1,113 @@
+# Jurix gates: the checks every pull request and every push to main must pass (US-07-H, T-89).
+# Two jobs run side by side: the backend gates against a fresh PostgreSQL + pgvector container
+# and the frontend gates. Each gate is its own step, so a red check names the gate that failed.
+# The same commands run on a laptop (README.md, "Checks on every change").
+name: Jurix gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push to a pull request cancels the run still going for its previous push (the group is
+# the branch); a push to main gets a group of its own (the run id), so every commit on main
+# keeps its result even when several land in a row.
+concurrency:
+  group: gates-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        # The image, user and database of docker-compose.yml. The container trusts every
+        # connection instead of holding a password (the repository's secret scanner flags a
+        # password literal here), so the default DATABASE_URL of app/core/config.py reaches it
+        # without any .env file: a trusted server ignores the password the URL carries.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: jurix
+          POSTGRES_DB: jurix
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jurix -d jurix"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: 02_backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          # A full version: this action keeps no floating major tag past v7 (checked 10/22).
+          # uv downloads a managed Python 3.13 (the runner's own is older) and keeps its
+          # package cache between runs.
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install the locked dependencies
+        run: uv sync --locked
+      - name: ruff check
+        run: uv run ruff check .
+      - name: ruff format
+        run: uv run ruff format --check .
+      - name: Cache the embedding model
+        # app/ai/embeddings.py loads BAAI/bge-small-en-v1.5 (fastembed's copy, about 65 MB)
+        # from this directory. The key follows uv.lock, so a fastembed upgrade gets a fresh
+        # entry; restore-keys hands a new key the previous files, which fastembed reuses or
+        # replaces.
+        id: model-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/fastembed
+          key: fastembed-${{ hashFiles('02_backend/uv.lock') }}
+          restore-keys: fastembed-
+      - name: Download the embedding model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        run: uv run python -c "from app.ai.embeddings import embed_query; embed_query('warm up')"
+      - name: Apply the migrations
+        run: uv run alembic upgrade head
+      - name: pytest
+        run: uv run pytest -q
+
+  frontend:
+    name: Frontend gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: 01_frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: 01_frontend/package-lock.json
+      - name: Install the locked dependencies
+        run: npm ci
+      - name: next build
+        # Before tsc: the build writes the LayoutProps type to .next/types, and it catches
+        # build-only errors that tsc, eslint and vitest miss.
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: tsc
+        run: npx tsc --noEmit
+      - name: eslint
+        run: npm run lint
+      - name: vitest
+        run: npm test

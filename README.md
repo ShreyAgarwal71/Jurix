@@ -46,6 +46,28 @@ uv run alembic upgrade head                        # apply migrations
 
 If Alembic reports "multiple heads" after you pull, two people added migrations in parallel. Run `uv run alembic merge heads -m "merge"` and commit the result; do not edit someone else's migration.
 
+## Checks on every change
+
+A GitHub Actions workflow, "Jurix gates" (`.github/workflows/gates.yml`), runs on every pull request and on every push to `main`, as two jobs side by side. "Backend gates" runs `ruff check`, `ruff format --check`, the migrations on a fresh PostgreSQL + pgvector container, and then the whole pytest suite; "Frontend gates" runs `npm ci`, `next build`, tsc, eslint, and vitest. Each gate is its own step, so a red check names the gate that failed.
+
+To run the same checks on your laptop, use these commands in this order, starting from the repository root. The build comes before tsc because tsc reads a type that `next build` writes under `.next/types`.
+
+```bash
+cd 02_backend                # backend gates (needs the database running)
+uv run ruff check .
+uv run ruff format --check .
+uv run alembic upgrade head
+uv run pytest
+cd ../01_frontend            # frontend gates
+npm ci
+npm run build
+npx tsc --noEmit
+npm run lint
+npm test
+```
+
+Once the branch rule for `main` is turned on, `main` takes a change only through a pull request whose two checks are green. The two job names, "Backend gates" and "Frontend gates", are the required checks in that rule, so do not rename them. The first run after a dependency change is slower, because the runner downloads the new packages and saves fresh caches of them and of the embedding model; later runs reuse those caches.
+
 ## The model (Purdue GenAI)
 
 Answer generation and fact extraction call Purdue GenAI through `app/ai/purdue_genai.py`. Each teammate needs a personal key: in [GenAI Studio](https://genai.rcac.purdue.edu) open your avatar, then Settings > Account > API keys. Put it into the `.env` at the repository root as `GENAI_API_KEY` (copy `.env.example` to `.env` if you have none), and set `GENAI_MODEL` to the model `.env.example` names, so that everyone's answers come from the same model. Never commit the key, and never paste it into a chat or into `04_ai prompts`.
@@ -122,7 +144,7 @@ IDs from the current intake's candidates. Changed confirmed facts increment the 
 identical repeats keep it. Retrieval integration must compare this revision with its snapshot
 before generating a new answer. Existing confirmed lists are preserved by the migration.
 
-Answer generation (US-05-D) is `POST /research/generate` with a `retrieval_id` (`02_backend/app/services/answers.py` says what it does). The answer page, `/research/answer`, answers a retrieval made on `/research/results` (the "Get an answer →" link below its results) and shows the answer with a numbered marker after every sentence linking to its source. The demo fixture's id `ret_demo_01` still works too: after signing in and accepting the terms, open `/research/answer?retrieval_id=ret_demo_01`. Before an answer is stored, the model is asked once per sentence, as a judge, whether the passages the sentence cites support it (US-06-D); a sentence it finds unsupported is left out, and when the judge fails the request ends with 503 `validation_unavailable` instead of an unchecked answer. A repeat request returns the stored answer, and a retrieval whose research request's facts were confirmed again since is refused with 409 `stale_retrieval` (run the search again). To generate an answer again, delete the row on your own database: `docker compose exec db psql -U jurix -d jurix -c "DELETE FROM app.answers WHERE retrieval_id = 'ret_demo_01'"`. Generation tests use a fake client and spend no provider quota.
+Answer generation (US-05-D) is `POST /research/generate` with a `retrieval_id` (`02_backend/app/services/answers.py` says what it does). The answer page, `/research/answer`, answers a retrieval made on `/research/results` (the "Get an answer →" link below its results) and shows the answer with a numbered marker after every sentence linking to its source. The demo fixture's id `ret_demo_01` still works too: after signing in and accepting the terms, open `/research/answer?retrieval_id=ret_demo_01`. Before an answer is stored, the model is asked, as a judge, whether the passages each sentence cites support it (US-06-D); when a sentence cites several passages, the judge is first asked about each one on its own, and a passage that states no part of the sentence is dropped from its citations (T-85). A sentence it finds unsupported is left out, and when the judge fails the request ends with 503 `validation_unavailable` instead of an unchecked answer. A repeat request returns the stored answer, and a retrieval whose research request's facts were confirmed again since is refused with 409 `stale_retrieval` (run the search again). To generate an answer again, delete the row on your own database: `docker compose exec db psql -U jurix -d jurix -c "DELETE FROM app.answers WHERE retrieval_id = 'ret_demo_01'"`. Generation tests use a fake client and spend no provider quota.
 
 T-53 regression: from `02_backend`, run `uv run pytest tests/test_research_flow.py` after
 applying migrations. It exercises intake → extraction → edit/confirm → real hybrid retrieval
