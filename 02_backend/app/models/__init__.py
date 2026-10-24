@@ -2,6 +2,7 @@
 from app.models.answer import Answer
 from app.models.case_law_chunk import CaseLawChunk
 from app.models.corpus_run import CorpusRun
+from app.models.documents import Document
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
@@ -12,6 +13,7 @@ __all__ = [
     "Answer",
     "CaseLawChunk",
     "CorpusRun",
+    "Document",
     "ResearchQuery",
     "Retrieval",
     "StatuteChunk",

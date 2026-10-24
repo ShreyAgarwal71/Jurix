@@ -1,0 +1,20 @@
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONUTF8=1
+
+WORKDIR /worker
+
+RUN pip install --no-cache-dir \
+    fastapi==0.142.2 \
+    pypdf==6.21.2 \
+    python-docx==1.2.0
+
+COPY app/services/document_worker.py \
+    app/services/document_extraction.py \
+    ./app/services/
+
+USER 10001:10001
+
+ENTRYPOINT ["python", "-m", "app.services.document_worker"]

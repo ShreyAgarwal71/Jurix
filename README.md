@@ -18,6 +18,22 @@ Open http://localhost:8000/health. It should return `{"status":"ok","database":"
 
 If you already run Postgres on port 5432, copy `.env.example` to `.env` and change the port in both variables.
 
+## Document extraction worker
+
+File uploads require Docker Desktop (or a Linux Docker engine) and the extraction image. From `02_backend`, build it before using uploads:
+
+```bash
+docker build -f Dockerfile.document-worker -t jurix-document-worker:dev .
+```
+
+Rebuild after changing `app/services/document_worker.py`, `app/services/document_extraction.py`, or the worker Dockerfile. The image copies only the worker and extraction helpers; it does not receive the backend environment file or database credentials. Pasted text does not use the worker.
+
+`POST /documents` accepts JSON (`text` and optional `title`) or multipart form data (`file` and optional `title`). Files may be PDF, DOCX, or UTF-8 TXT, up to 20,000,000 bytes; pasted text may contain up to 100,000 Unicode code points. The total request body is limited to 21,000,000 bytes, including form overhead. The endpoint requires sign-in and current terms acceptance.
+
+Each upload creates a separate non-root, read-only extraction container with no network, a 512 MiB memory limit and no additional swap. Extraction has a 15-second execution timeout, plus separate setup/cleanup timeouts; worker JSON output is capped at 40,000,000 bytes. The runner attempts forced container removal on success and failure and logs cleanup failures without document content. Missing Docker/image availability returns `document_worker_unavailable`; there is no unrestricted local fallback. The backend process needs access to the Docker CLI and engine.
+
+If Docker is interrupted during processing, check for leftover `jurix-extract-` containers with `docker ps -a --filter name=jurix-extract-`. Only remove a container once it is known to be abandoned; another request may still be processing it.
+
 ## Backend layout
 
 ```
