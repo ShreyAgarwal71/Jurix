@@ -5,6 +5,7 @@ import Home from "../src/app/page";
 const mocks = vi.hoisted(() => ({
   signedIn: false,
   role: "user",
+  displayName: null as string | null,
   getToken: async () => "test-token",
   apiRequest: vi.fn(),
 }));
@@ -23,9 +24,13 @@ afterEach(cleanup);
 beforeEach(() => {
   mocks.signedIn = false;
   mocks.role = "user";
+  mocks.displayName = null;
   mocks.apiRequest.mockReset();
-  // GET /auth/me, the only request the home page makes
-  mocks.apiRequest.mockImplementation(async () => ({ role: mocks.role }));
+  // GET /auth/me (the admin links) and GET /users/me (the greeting), the two requests the home
+  // page makes
+  mocks.apiRequest.mockImplementation(async (path: string) =>
+    path === "/users/me" ? { display_name: mocks.displayName } : { role: mocks.role },
+  );
 });
 
 describe("landing page", () => {
@@ -88,5 +93,35 @@ describe("landing page", () => {
     render(<Home />);
     expect(mocks.apiRequest).not.toHaveBeenCalled();
     expect(screen.queryByRole("link", { name: "Your research results" })).toBeNull();
+  });
+
+  it("greets a signed-in user by their display name", async () => {
+    mocks.signedIn = true;
+    mocks.displayName = "Rachel";
+    render(<Home />);
+    expect(await screen.findByText("Welcome back, Rachel.")).toBeTruthy();
+  });
+
+  it("shows no greeting when no display name is set", async () => {
+    mocks.signedIn = true;
+    render(<Home />);
+    await vi.waitFor(() =>
+      expect(mocks.apiRequest).toHaveBeenCalledWith("/users/me", "test-token"),
+    );
+    expect(screen.queryByText(/Welcome back/)).toBeNull();
+  });
+
+  it("shows no greeting when the settings can't be loaded", async () => {
+    mocks.signedIn = true;
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/users/me") throw new Error("Something went wrong on our side.");
+      return { role: mocks.role };
+    });
+    render(<Home />);
+    await vi.waitFor(() =>
+      expect(mocks.apiRequest).toHaveBeenCalledWith("/users/me", "test-token"),
+    );
+    expect(screen.queryByText(/Welcome back/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
