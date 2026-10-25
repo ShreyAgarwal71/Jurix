@@ -565,22 +565,20 @@ GET /users/me → 200:
 
 ```json
 {
-  "user_id": "usr_demo_01",
-  "display_name": "Shrey",
   "email": "shrey@example.com",
+  "display_name": "Shrey",
   "default_jurisdiction": "US-IN",
-  "theme": "light",
+  "theme": "system",
   "walkthrough_seen": false,
-  "updated_at": "2026-10-24T13:00:00Z",
   "disclaimer": "Research, not legal advice."
 }
 ```
 
-`user_id` is the local app account ID, not a Clerk subject; clients treat both as opaque. `email` is supplied by verified identity and is **read-only on this settings endpoint**, matching T-76. This contract adds no email-change flow. Existing `/auth/me` retains its existing `id`, `clerk_user_id`, `email`, `role` response for compatibility and is not renamed.
+`email` is supplied by verified identity and is **read-only on this settings endpoint**, matching T-76. This contract adds no email-change flow. Existing `/auth/me` retains its existing `id`, `clerk_user_id`, `email`, `role` response for compatibility and is not renamed. Both routes require a signed-in user who accepted the current terms: 401 `authentication_required` without a valid sign-in, 403 `terms_acceptance_required` before acceptance.
 
-PATCH /users/me accepts any nonempty subset of `display_name`, `default_jurisdiction`, `theme`, `walkthrough_seen`; return the complete saved settings. Display name is 1–80 trimmed code points; default jurisdiction is `US-IN` or `US-FED`; theme is `light` or `dark`; walkthrough flag is a strict boolean. Null is rejected for all four. Email, role, user ID, and provider IDs are rejected as unknown editable fields.
+PATCH /users/me accepts any subset of `display_name`, `default_jurisdiction`, `theme`, `walkthrough_seen` and returns the complete saved settings; fields left out keep their saved values. Unlike the section 7 PATCH rule, an empty body is accepted and changes nothing. Display name is 1–80 code points after trimming; default jurisdiction is `US-IN` or `US-FED`, and null clears it; theme is `light`, `dark` or `system`; walkthrough flag is a boolean. Null is rejected for display name, theme and walkthrough flag. Email, role, user ID, and provider IDs are rejected as unknown fields. Every refusal is 422 `validation_error` naming the field in `details`, and nothing is saved.
 
-Defaults for new and migrated users: verified provider display name capped at 80, falling back to `User`; `US-IN`; `light`; walkthrough false. Settings changes do not change prior research scope or matter metadata. Research UI preselects the default for new requests, but POST intake still requires an explicit jurisdiction. Theme persists per account and is loaded on a new browser/device.
+Defaults for new and migrated users: display name null (the home page shows no greeting until one is saved), default jurisdiction null (the research form preselects nothing, as in Sprint 1), theme `system`, walkthrough false. A display name that was saved can be changed but not cleared. Settings changes do not change prior research scope or matter metadata. Research UI preselects the default for new requests, but POST intake still requires an explicit jurisdiction. Theme persists per account and is loaded on a new browser/device; `system` follows the device's light or dark setting.
 
 Skip or finishing the tour PATCHes `walkthrough_seen: true`. “Show the tour again” opens it locally even when true; closing it keeps true. First-login state is account-wide. Example queries and empty-state copy are frontend assets, with no model call or endpoint needed until the user submits.
 
