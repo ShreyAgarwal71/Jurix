@@ -115,6 +115,37 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
         ),
         "admin_required": "You don't have permission to do that.",
         "sample_not_found": "Sample opinion not found.",
+        "paste_too_long": ("Pasted text exceeds the 100,000-character limit. Try shorter text."),
+        "empty_document": "Document text must not be blank.",
+        "document_unreadable": ("The document contains unreadable or unsupported text."),
+        "file_too_large": ("Upload failed: file over 20 MB. Try a smaller file."),
+        "unsupported_file_type": (
+            "Upload failed: unsupported file type. Choose a PDF, DOCX, or TXT file."
+        ),
+        "invalid_file_name": ("Upload failed: the filename is invalid or exceeds 255 characters."),
+        "no_readable_text": "No readable text was found in this file",
+        "invalid_json": "The request body must contain valid JSON.",
+        "invalid_document_form": (
+            "Submit one file and, optionally, one title. "
+            "Unexpected or duplicate fields are not allowed."
+        ),
+        "file_required": "Choose a PDF, DOCX, or TXT file to upload.",
+        "unsupported_media_type": (
+            "Use application/json for pasted text or multipart/form-data for a file upload."
+        ),
+        "document_request_too_large": (
+            "The document request exceeds the 21 MB total limit. "
+            "Upload a file no larger than 20 MB."
+        ),
+        "document_extraction_timeout": (
+            "Text extraction exceeded the processing time limit. "
+            "Try a simpler document or paste its text."
+        ),
+        "document_worker_unavailable": (
+            "Document processing is temporarily unavailable. "
+            "Try again after the extraction worker is available."
+        ),
+        "document_processing_failed": ("Document processing failed unexpectedly."),
     }
     if isinstance(exc.detail, str) and exc.detail in messages:
         response = error_response(
