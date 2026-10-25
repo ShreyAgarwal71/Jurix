@@ -8,6 +8,8 @@ from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
 from app.models.terms import TermsAcceptance, TermsVersion
 from app.models.user import User
+from app.models.matter import Matter
+from app.models.matter_item import MatterItem
 
 __all__ = [
     "Answer",
@@ -20,4 +22,6 @@ __all__ = [
     "TermsAcceptance",
     "TermsVersion",
     "User",
+    "Matter",
+    "MatterItem"
 ]
