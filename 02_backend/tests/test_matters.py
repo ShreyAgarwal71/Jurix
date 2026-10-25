@@ -8,6 +8,7 @@ from app.main import app
 from app.models.research_query import ResearchQuery
 from app.models.user import User
 
+
 @pytest.fixture
 def matter_session():
     with engine.connect() as connection:
@@ -35,6 +36,7 @@ def users(matter_session):
     matter_session.add_all([owner, other])
     matter_session.flush()
     return owner, other
+
 
 @pytest.fixture
 def client(matter_session, users):
@@ -161,4 +163,3 @@ def test_cannot_link_another_users_or_missing_research_request(client, matter_se
     listed = client.get("/matters")
     assert listed.status_code == 200
     assert listed.json() == []
-

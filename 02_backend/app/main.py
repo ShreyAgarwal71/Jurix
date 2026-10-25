@@ -15,14 +15,14 @@ from app.routers import (
     documents,
     health,
     intake,
+    matter_items,
+    matters,
     research,
     retrieval,
     retrieval_benchmark,
     sources,
     statute_status,
     terms,
-    matters,
-    matter_items
 )
 
 app = FastAPI(title="Jurix API")

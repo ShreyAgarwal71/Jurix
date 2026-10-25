@@ -11,7 +11,6 @@ from pydantic import (
 
 from app.schemas.intake import Jurisdiction
 
-
 MatterStatus = Literal["open", "archived"]
 
 MatterName = Annotated[

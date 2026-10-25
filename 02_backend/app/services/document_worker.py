@@ -11,6 +11,7 @@ from app.services.document_extraction import (
 
 MAX_WORKER_OUTPUT_BYTES = 40_000_000
 
+
 def main() -> None:
     file_format = sys.argv[1]
     content = sys.stdin.buffer.read()
