@@ -3,25 +3,25 @@ from app.models.answer import Answer
 from app.models.case_law_chunk import CaseLawChunk
 from app.models.corpus_run import CorpusRun
 from app.models.documents import Document
+from app.models.matter import Matter
+from app.models.matter_item import MatterItem
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
 from app.models.terms import TermsAcceptance, TermsVersion
 from app.models.user import User
-from app.models.matter import Matter
-from app.models.matter_item import MatterItem
 
 __all__ = [
     "Answer",
     "CaseLawChunk",
     "CorpusRun",
     "Document",
+    "Matter",
+    "MatterItem",
     "ResearchQuery",
     "Retrieval",
     "StatuteChunk",
     "TermsAcceptance",
     "TermsVersion",
     "User",
-    "Matter",
-    "MatterItem"
 ]
