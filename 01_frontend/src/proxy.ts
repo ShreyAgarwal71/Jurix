@@ -3,7 +3,7 @@ import { clerkMiddleware } from "@clerk/nextjs/server";
 // Pages a visitor must be signed in to open. The landing page, the terms page (the sign-up form
 // links to it) and the authentication pages stay public. A plain path check rather than Clerk's
 // createRouteMatcher, which Clerk 7 logs as deprecated.
-const PROTECTED_PREFIXES = ["/research", "/sources", "/admin"];
+const PROTECTED_PREFIXES = ["/research", "/sources", "/admin", "/settings"];
 
 function isProtected(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
