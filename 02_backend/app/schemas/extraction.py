@@ -2,6 +2,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from app.schemas.urgency import ModelUrgencyFlag, UrgencyResponse
+
 FactText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, strict=True)
 ]
@@ -37,6 +39,7 @@ class ExtractionResponse(BaseModel):
     facts: list[ExtractedFact] = Field(max_length=20)
     clarifying_questions: list[FactText] = Field(max_length=3)
     disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
+    urgency: UrgencyResponse = Field(default_factory=UrgencyResponse)
 
     @model_validator(mode="after")
     def valid_review_state(self) -> Self:
@@ -62,6 +65,10 @@ class ModelFacts(BaseModel):
     model_config = ConfigDict(extra="forbid")
     facts: list[FactText] = Field(max_length=20)
     clarifying_questions: list[FactText] = Field(max_length=3)
+    urgency_flags: list[ModelUrgencyFlag] = Field(
+        default_factory=list,
+        max_length=20,
+    )
 
     @model_validator(mode="after")
     def facts_or_questions(self) -> Self:

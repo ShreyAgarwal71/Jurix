@@ -44,6 +44,7 @@ def extract_intake(monkeypatch, client):
         user_id="owner",
         description="A situation description.",
         facts_status="not_extracted",
+        urgency_dismissed=False,
     )
     return extract_intake_facts(FakeSession(query), "owner", "query-1")
 
@@ -206,4 +207,10 @@ def test_retry_note_states_the_reply_shape():
     assert result.clarifying_questions == []
     assert len(client.prompts) == 2
     assert "even when additional details are unknown" in client.prompts[0]
-    assert "Never populate both lists or leave both empty" in client.prompts[1]
+    assert (
+        "Never populate both facts and clarifying_questions or leave both empty"
+        in client.prompts[1]
+    )
+    assert (
+        "Use exactly the fields facts, clarifying_questions, and urgency_flags" in client.prompts[1]
+    )
