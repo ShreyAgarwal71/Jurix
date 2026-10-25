@@ -2,15 +2,38 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { getSettings } from "@/lib/settings";
 import { AdminLinks } from "./components/admin-links";
 import { DisclaimerBanner } from "./components/disclaimer-banner";
 
 export default function Home() {
-  const { isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const [displayName, setDisplayName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+    let active = true;
+    async function load() {
+      try {
+        const settings = await getSettings(await getToken());
+        if (active) setDisplayName(settings.display_name);
+      } catch {
+        if (active) setDisplayName(null);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [getToken, isLoaded, isSignedIn]);
 
   return (
     <main className="mx-auto w-full max-w-4xl space-y-8 px-6 py-10">
       <section className="space-y-4">
+        {isSignedIn && displayName && (
+          <p className="text-xl font-semibold">Welcome back, {displayName}.</p>
+        )}
         <p className="text-sm font-semibold uppercase tracking-wide">Legal research made understandable</p>
         <h1 className="text-4xl font-bold">Start with your situation. Understand the sources.</h1>
         <p className="max-w-2xl text-lg">Jurix explains statutes and court opinions in plain language, with a citation on every sentence, so you can check the original sources yourself.</p>

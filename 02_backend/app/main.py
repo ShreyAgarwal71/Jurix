@@ -23,6 +23,7 @@ from app.routers import (
     sources,
     statute_status,
     terms,
+    users,
 )
 
 app = FastAPI(title="Jurix API")
@@ -62,3 +63,4 @@ app.include_router(retrieval_benchmark.router)
 app.include_router(matters.router)
 app.include_router(matter_items.router)
 app.include_router(documents.router)
+app.include_router(users.router)

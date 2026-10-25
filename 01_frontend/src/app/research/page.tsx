@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/api";
+import { getSettings } from "@/lib/settings";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 
 type Intake = {
@@ -46,6 +47,7 @@ export default function ResearchPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [jurisdiction, setJurisdiction] = useState("");
+  const [defaultJurisdiction, setDefaultJurisdiction] = useState("");
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [saved, setSaved] = useState<Intake | null>(null);
@@ -72,8 +74,18 @@ export default function ResearchPage() {
       try {
         const status = await apiRequest("/terms/status", await getToken());
         if (!active) return;
-        if (!status.accepted) router.replace("/terms");
-        else setReady(true);
+        if (!status.accepted) {
+          router.replace("/terms");
+          return;
+        }
+        try {
+          const settings = await getSettings(await getToken());
+          if (!active) return;
+          const saved = settings.default_jurisdiction ?? "";
+          setDefaultJurisdiction(saved);
+          setJurisdiction((current) => current || saved);
+        } catch {}
+        if (active) setReady(true);
       } catch (e) {
         if (active)
           setError(
@@ -396,7 +408,7 @@ export default function ResearchPage() {
               disabled={busy}
               className="underline disabled:opacity-50"
               onClick={() => {
-                setJurisdiction("");
+                setJurisdiction(defaultJurisdiction);
                 setCategory("");
                 setDescription("");
                 backToForm();
