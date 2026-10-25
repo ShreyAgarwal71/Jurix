@@ -1,0 +1,5 @@
+**
+!app/
+!app/services/
+!app/services/document_worker.py
+!app/services/document_extraction.py
