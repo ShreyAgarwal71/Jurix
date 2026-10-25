@@ -46,11 +46,7 @@ def create_matter(
         user_id=user.id,
         name=request.name,
         description=request.description,
-        jurisdiction=(
-            request.jurisdiction.value
-            if request.jurisdiction is not None
-            else None
-        ),
+        jurisdiction=(request.jurisdiction.value if request.jurisdiction is not None else None),
         status=request.status,
         tags=list(dict.fromkeys(request.tags)),
         research_query_id=request.research_query_id,

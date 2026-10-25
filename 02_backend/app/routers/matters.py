@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends
 
 from app.core.auth import get_current_user
 from app.core.db import DbSession
-from app.schemas.matters import MatterResponse, MatterCreate, MatterUpdate
 from app.models.user import User
+from app.schemas.matters import MatterCreate, MatterResponse, MatterUpdate
 from app.services import matters as matter_service
 
 router = APIRouter(prefix="/matters", tags=["matters"])
@@ -16,6 +16,7 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 def post_matter(request: MatterCreate, user: CurrentUser, db: DbSession) -> MatterResponse:
     matter = matter_service.create_matter(db, user, request)
     return MatterResponse.model_validate(matter)
+
 
 @router.get("", response_model=list[MatterResponse])
 def get_matters(
