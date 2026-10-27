@@ -13,8 +13,8 @@ class Answer(Base):
 
     One row per user, retrieval and facts revision: a repeat request for the same retrieval
     returns the stored row instead of calling the model again (Noah, 2026-10-12). No foreign
-    keys yet: the retrieval snapshot table does not exist (Rachel, T-24 to T-27), and the demo
-    fixture's query id names no row of app.research_queries.
+    keys this sprint (Noah, 2026-10-27): the demo fixture's retrieval and query ids name no row
+    of app.retrievals or app.research_queries.
     """
 
     __tablename__ = "answers"
@@ -35,6 +35,14 @@ class Answer(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     sentences: Mapped[list[dict]] = mapped_column(JSONB, nullable=False)  # AnswerSentence objects
     word_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The ValidationReport of app/schemas/generation.py, as finish_answer made it (T-86); null
+    # on a legacy answer.
+    validation_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # "two_check_v1" for an answer stored with its report; "legacy" for a row stored before
+    # T-86, which only the support check passed (migration 0014 gave those rows this value).
+    validation_version: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="legacy"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

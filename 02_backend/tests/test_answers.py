@@ -1,4 +1,5 @@
-"""Specification of POST /research/generate (app/routers/research.py, app/services/answers.py).
+"""Specification of POST /research/generate (app/routers/research.py, app/services/answers.py)
+and GET /answers/{answer_id} (app/routers/answers.py).
 
 Tests named test_db_* need the Docker database running and migrated (app.answers, app.retrievals).
 Each one runs inside a transaction that is rolled back at the end, and the endpoint reads and
@@ -25,17 +26,20 @@ from app.core.db import engine, get_db
 from app.main import app
 from app.models import ResearchQuery, Retrieval, StatuteChunk
 from app.models.answer import Answer
+from app.schemas.generation import ValidationReport
 from app.schemas.retrieval import RetrievalHit
 from app.services import answers
 from app.services.answers import RetrievalSnapshot
-from app.services.generation import NOT_SUPPORTED, finish_answer
+from app.services.generation import NOT_SUPPORTED, STATES_PART, SUPPORTED, finish_answer, word_count
 from tests.retrieval.helpers import add_run
 from tests.test_generation import (
+    GOOD_CLAIMS,
     GOOD_DRAFT,
     GOOD_REPLY,
     GOOD_VERDICTS,
     ApprovingJudge,
     FakeAiClient,
+    counts,
     load_fixture,
 )
 
@@ -46,7 +50,8 @@ REQUEST = {"retrieval_id": "ret_demo_01"}
 # The research user every request comes from, unless a test signs in someone else.
 OWNER = "test-answer-owner"
 # What finish_answer makes of GOOD_DRAFT on the fixture, as the response and the stored row hold
-# it: citations are numbered in order of first appearance, so 1637 is 1 in both sentences.
+# it: citations are numbered in order of first appearance, so 1637 is 1 in both sentences, and
+# each passed both checks (T-86).
 FINISHED = [
     {
         "sentence_id": "sent_1",
@@ -58,6 +63,8 @@ FINISHED = [
                 "citation_number": 1,
                 "source_id": "1637",
                 "validated": True,
+                "support_check": "passed",
+                "independent_check": "passed",
                 "citation": "Ind. Code § 32-31-3-12",
                 "title": "Return of deposits; deductions; liability",
             }
@@ -73,6 +80,8 @@ FINISHED = [
                 "citation_number": 2,
                 "source_id": "1640",
                 "validated": True,
+                "support_check": "passed",
+                "independent_check": "passed",
                 "citation": "Ind. Code § 32-31-3-14",
                 "title": "Notice of damages; refund of remaining deposits",
             },
@@ -80,6 +89,8 @@ FINISHED = [
                 "citation_number": 3,
                 "source_id": "1641",
                 "validated": True,
+                "support_check": "passed",
+                "independent_check": "passed",
                 "citation": "Ind. Code § 32-31-3-15",
                 "title": "Remittance of full deposit",
             },
@@ -87,6 +98,8 @@ FINISHED = [
                 "citation_number": 1,
                 "source_id": "1637",
                 "validated": True,
+                "support_check": "passed",
+                "independent_check": "passed",
                 "citation": "Ind. Code § 32-31-3-12",
                 "title": "Return of deposits; deductions; liability",
             },
@@ -107,11 +120,12 @@ def session() -> Iterator[Session]:
 
 @pytest.fixture
 def fake(monkeypatch: pytest.MonkeyPatch) -> FakeAiClient:
-    """The model every request asks, with one good reply (GOOD_REPLY) and the verdicts that approve
-    it (GOOD_VERDICTS, tests/test_generation.py). A test that needs other replies or verdicts sets
-    fake.replies and fake.verdicts; fake.prompts and fake.judged record each call.
+    """The model every request asks, with one good reply (GOOD_REPLY), the verdicts that approve
+    it (GOOD_VERDICTS) and the second-check replies that pass its two sentences (GOOD_CLAIMS,
+    tests/test_generation.py). A test that needs other replies or verdicts sets fake.replies and
+    fake.verdicts; fake.prompts and fake.judged record each call.
     """
-    model = FakeAiClient([GOOD_REPLY], verdicts=GOOD_VERDICTS)
+    model = FakeAiClient([GOOD_REPLY, *GOOD_CLAIMS], verdicts=GOOD_VERDICTS)
     monkeypatch.setattr(answers, "generation_client", lambda: model)
     return model
 
@@ -175,6 +189,9 @@ def test_db_generate_stores_and_returns_the_finished_answer(client, session):
         "sentences",
         "word_count",
         "message",
+        "validation_version",
+        "validation_report",
+        "advice_check",
         "disclaimer",
         "case_treatment_notice",
     }
@@ -201,14 +218,14 @@ def test_db_a_repeat_request_returns_the_stored_answer_without_the_model(client,
     second = client.post(PATH, json=REQUEST)
 
     assert second.json() == first.json()
-    assert len(fake.prompts) == 1
+    assert len(fake.prompts) == 3  # the draft and the second check of its two sentences, once
     assert len(stored(session)) == 1
 
 
 def test_db_each_user_gets_their_own_answer(client, session, fake):
     first = client.post(PATH, json=REQUEST)
     app.dependency_overrides[require_research_user] = lambda: "another-owner"
-    fake.replies.append(GOOD_REPLY)
+    fake.replies += [GOOD_REPLY, *GOOD_CLAIMS]
     fake.verdicts += GOOD_VERDICTS
     second = client.post(PATH, json=REQUEST)
 
@@ -232,6 +249,72 @@ def test_db_an_answer_with_no_cited_sentence_is_insufficient_support(client, ses
     )
     [row] = stored(session)
     assert row.status == "insufficient_support"
+    # Finished by the two-check pipeline (T-86): its report, and no advice_check, as no
+    # sentence is published.
+    assert body["validation_version"] == "two_check_v1"
+    assert counts(ValidationReport.model_validate(body["validation_report"])) == (1, 0, 1, 0)
+    assert body["advice_check"] is None
+
+
+def test_db_a_new_answer_is_stored_with_its_validation_report(client, session):
+    body = client.post(PATH, json=REQUEST).json()
+
+    row = session.get(Answer, body["answer_id"])
+    assert row.validation_version == "two_check_v1"
+    report = ValidationReport.model_validate(row.validation_report)
+    assert counts(report) == (2, 2, 0, 0)
+    assert (report.removed_sentences, report.removed_citations) == ([], [])
+    # The response carries the stored report, and the advice rules passed every sentence.
+    assert body["validation_version"] == "two_check_v1"
+    assert body["validation_report"] == row.validation_report
+    assert body["advice_check"] == "not_flagged"
+
+
+# A citation as the rows stored before T-86 hold it: no support_check or independent_check.
+LEGACY_CITATION = {
+    "citation_number": 1,
+    "source_id": "1637",
+    "validated": True,
+    "citation": "Ind. Code § 32-31-3-12",
+    "title": "Return of deposits; deductions; liability",
+}
+
+
+def add_legacy_answer(session: Session, text: str, user_id: str = OWNER) -> Answer:
+    """Store a one-sentence answer to the demo retrieval as a row stored before T-86 is: no
+    report, no checks on its citation, and the validation_version "legacy" that the database
+    gives a row that sets none (migration 0014).
+    """
+    snapshot = answers.demo_snapshot()
+    row = Answer(
+        user_id=user_id,
+        query_id=snapshot.query_id,
+        retrieval_id=snapshot.retrieval_id,
+        facts_revision=snapshot.facts_revision,
+        status="answered",
+        sentences=[{"sentence_id": "sent_1", "text": text, "citations": [LEGACY_CITATION]}],
+        word_count=word_count([text]),
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def test_db_a_legacy_answer_is_returned_without_a_report_or_checks(client, session, fake):
+    add_legacy_answer(session, FINISHED[0]["text"])
+
+    response = client.post(PATH, json=REQUEST)
+
+    assert response.status_code == 200
+    body = response.json()
+    # Returned as stored, never labelled as checked twice (contract, section 16).
+    assert body["validation_version"] == "legacy"
+    assert body["validation_report"] is None
+    assert body["advice_check"] is None
+    [citation] = body["sentences"][0]["citations"]
+    assert (citation["support_check"], citation["independent_check"]) == (None, None)
+    assert citation["validated"] is True
+    assert fake.prompts == []
 
 
 @pytest.mark.parametrize(
@@ -289,6 +372,25 @@ def test_db_a_judge_failure_is_503_and_stores_nothing(client, session, fake, fai
     assert len(fake.prompts) == 1
 
 
+@pytest.mark.parametrize(
+    "claims",
+    [
+        ["Every part is stated.", '{"unstated": "none"}'],  # malformed twice: no verdict
+        [ModelTimeoutError("slow")],
+    ],
+)
+def test_db_a_second_check_failure_is_503_and_stores_nothing(client, session, fake, claims):
+    fake.replies = [GOOD_REPLY, *claims]
+
+    response = client.post(PATH, json=REQUEST)
+
+    # As for the first check: an error, never an answer the second check did not pass.
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "validation_unavailable"
+    assert response.json()["error"]["retryable"] is True
+    assert stored(session) == []
+
+
 def test_db_a_second_store_for_the_same_retrieval_returns_the_first_row(session):
     snapshot = answers.demo_snapshot()
     passages = snapshot.passages
@@ -297,8 +399,11 @@ def test_db_a_second_store_for_the_same_retrieval_returns_the_first_row(session)
     )
 
     # Two requests at once both found no stored answer and both asked the model; the one that
-    # stores second breaks the unique constraint and gets the first one's row instead.
-    second = answers.store_answer(session, OWNER, snapshot, [])
+    # stores second breaks the unique constraint and gets the first one's row instead. Its
+    # answer here has no sentence, and a report of 0 candidates.
+    second = answers.store_answer(
+        session, OWNER, snapshot, finish_answer([], passages, ApprovingJudge())
+    )
 
     assert second.id == first.id
     assert second.status == "answered"
@@ -359,14 +464,20 @@ def renumber_first_passage(db: Session, snapshot: RetrievalSnapshot) -> Retrieva
 
 
 def test_db_generate_drafts_from_the_snapshot_with_local_ids(client, fake, monkeypatch):
-    # The stand-in renumbers the first passage; GOOD_REPLY then cites no hit of the snapshot,
-    # so the answer is insufficient_support and the judge is never asked.
+    # The stand-in renumbers the first passage, 1637. GOOD_REPLY's first sentence then cites no
+    # hit of the snapshot and is removed; its second goes on with 1640 and 1641, its 1637
+    # dropped (T-86), so the judge is asked about those two citations first.
     monkeypatch.setattr(answers, "with_local_ids", renumber_first_passage)
+    fake.verdicts = [STATES_PART, STATES_PART, SUPPORTED]
 
     response = client.post(PATH, json=REQUEST)
 
     assert response.status_code == 200
     assert "source_id: 999001\n" in fake.prompts[0]  # the model read the id it was given
+    body = response.json()
+    [kept] = body["sentences"]
+    assert [citation["source_id"] for citation in kept["citations"]] == ["1640", "1641"]
+    assert counts(ValidationReport.model_validate(body["validation_report"])) == (2, 1, 1, 2)
 
 
 # The confirmed facts of add_retrieval's research request, worded unlike the fixture's.
@@ -509,18 +620,66 @@ def test_the_request_body_is_checked(client_without_db, body):
     assert response.json()["error"]["retryable"] is False
 
 
-def test_unverified_request_is_denied_before_database_access():
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [("post", PATH, REQUEST), ("get", "/answers/ans_any", None)],  # generate; GET /answers (T-86)
+)
+def test_unverified_request_is_denied_before_database_access(method, path, body):
     def forbidden_db():
         pytest.fail("Unauthenticated requests must not open a database session")
 
     app.dependency_overrides[get_db] = forbidden_db
     try:
         with TestClient(app) as client:
-            response = client.post(PATH, json=REQUEST)
+            response = client.request(method, path, json=body)
             assert response.status_code == 401
             assert response.json()["error"]["code"] == "authentication_required"
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+# GET /answers/{answer_id} (T-86) returns a stored answer again, to its owner only.
+
+
+def test_db_get_answer_returns_the_stored_answer_exactly_as_generated(client, fake):
+    generated = client.post(PATH, json=REQUEST).json()
+    fake.prompts.clear()
+    fake.judged.clear()
+
+    response = client.get(f"/answers/{generated['answer_id']}")
+
+    assert response.status_code == 200
+    assert response.json() == generated
+    # Read from the stored row: nothing is generated or checked again.
+    assert (fake.prompts, fake.judged) == ([], [])
+
+
+def test_db_get_answer_is_404_for_another_user_and_for_an_unknown_id(client):
+    generated = client.post(PATH, json=REQUEST).json()
+    app.dependency_overrides[require_research_user] = lambda: "another-owner"
+
+    another_users = client.get(f"/answers/{generated['answer_id']}")
+    unknown = client.get("/answers/ans_unknown")
+
+    # The same answer for both, so a 404 never tells that an id exists.
+    for response in (another_users, unknown):
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "answer_not_found"
+
+
+def test_db_get_answer_holds_back_a_stored_legacy_answer_with_a_directive(client, session):
+    # Stored before T-86, so the advice rules of finish_answer never read it; Khue's middleware
+    # covers GET /answers too and holds it back.
+    row = add_legacy_answer(session, "You must sue your landlord to get the deposit back.")
+
+    response = client.get(f"/answers/{row.id}")
+
+    body = response.json()
+    assert response.status_code == 502
+    assert response.headers["x-advice-check"] == "flagged"
+    assert body["error"]["code"] == "advice_language_detected"
+    assert body["error"]["rules"] == ["second_person_directive"]
+    assert "sentences" not in body
 
 
 def test_demo_snapshot_is_the_fixtures_retrieval():
