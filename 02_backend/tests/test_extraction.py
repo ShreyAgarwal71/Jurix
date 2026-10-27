@@ -123,6 +123,16 @@ def test_provider_unavailability_is_not_retried():
     assert len(client.prompts) == 1
 
 
+def test_a_refusal_for_the_pace_carries_retry_after():
+    # What the pacer raises when a call would wait past its ceiling (app/ai/pacing.py, T-100).
+    refusal = ModelUnavailableError("the shared model budget is used up", retry_after=60.5)
+    client = FakeClient(refusal)
+    with pytest.raises(HTTPException) as error:
+        extract_facts(client, "A situation description.")
+    assert error.value.status_code == 503
+    assert error.value.headers == {"Retry-After": "61"}  # whole seconds, rounded up
+
+
 def test_timeout_then_success_returns_facts():
     client = FakeClient(
         ModelTimeoutError(),

@@ -2,29 +2,39 @@
 
 urllib's urlopen is replaced in every test, so no test uses the network or a key: the fake
 answers with a canned body or raises what urllib would. The settings tests set the values on
-the settings object for the test only.
+the settings object for the test only. The tests of the shared pace (T-100) give the client a
+pacer of its own on a fake clock (tests/test_pacing.py), never the app's PACER.
 """
 
+import dataclasses
 import http.client
 import io
 import json
 import logging
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 
 import pytest
 from pydantic import SecretStr
 
 from app.ai import purdue_genai
-from app.ai.client import ModelTimeoutError, ModelUnavailableError
+from app.ai.client import ModelRateLimitedError, ModelTimeoutError, ModelUnavailableError
+from app.ai.pacing import MAX_WAIT_SECONDS, PACER, Pacer
 from app.ai.purdue_genai import (
     CHAT_PATH,
     DEFAULT_TIMEOUT_SECONDS,
     MAX_OUTPUT_TOKENS,
+    RATE_LIMIT_HOLD_SECONDS,
     TEMPERATURE,
     PurdueGenAiClient,
     client_from_settings,
+    retry_after_seconds,
 )
+from app.services.clause_explanation import explanation_client
+from app.services.extraction import extraction_client
+from tests.test_pacing import FakeClock, fake_pacer
 
 CLIENT = PurdueGenAiClient(
     api_key="test-key", model="test-model", base_url="https://genai.test/api"
@@ -221,3 +231,176 @@ def test_client_from_settings_reads_the_three_settings_and_trims_them(monkeypatc
         api_key="settings-key", model="settings-model", base_url="https://genai.test/api"
     )
     assert client.timeout_seconds == DEFAULT_TIMEOUT_SECONDS
+
+
+# --- The shared pace (T-100, app/ai/pacing.py) ---------------------------------------------------
+
+
+def paced(**fields) -> tuple[PurdueGenAiClient, Pacer, FakeClock]:
+    """CLIENT with `fields` changed and a pacer of its own on a fake clock."""
+    pacer, clock = fake_pacer()
+    return dataclasses.replace(CLIENT, pacer=pacer, **fields), pacer, clock
+
+
+def http_429(retry_after: str | None) -> urllib.error.HTTPError:
+    """A 429 as urllib raises it, with this Retry-After header or with none."""
+    headers = {} if retry_after is None else {"Retry-After": retry_after}
+    return urllib.error.HTTPError("u", 429, "Too Many Requests", headers, None)
+
+
+def test_generate_waits_its_turn_and_logs_the_wait(monkeypatch, caplog):
+    stub_urlopen(monkeypatch, chat_reply("OK", {"prompt_tokens": 15, "completion_tokens": 7}))
+    client, pacer, clock = paced()
+    pacer.hold(2.5)  # a refusal a moment ago: no call may start for 2.5 seconds
+
+    with caplog.at_level(logging.INFO, logger="app.ai.purdue_genai"):
+        client.generate("Reply with OK.")
+
+    assert clock.sleeps == [2.5]
+    assert list(pacer._starts) == [2.5]  # the call started when the pacer admitted it
+    [message] = caplog.messages
+    assert message.startswith("GenAI test-model answered in ")
+    assert message.endswith(" s after a 2.5 s wait: 15 prompt tokens, 7 completion tokens")
+
+
+def test_a_call_that_would_wait_past_the_ceiling_is_refused_before_it_is_sent(monkeypatch):
+    calls = stub_urlopen(monkeypatch, chat_reply("OK"))
+    client, pacer, clock = paced()
+    pacer.hold(200)  # longer than the MAX_WAIT_SECONDS a request may wait
+
+    with pytest.raises(ModelUnavailableError, match="shared model budget") as caught:
+        client.generate("Reply with OK.")
+
+    # The pacer is asked before the request, and a refused turn sends nothing.
+    assert calls == []
+    assert clock.sleeps == []
+    assert caught.value.retry_after == 200  # the seconds the 503's Retry-After names
+
+
+def test_a_client_without_a_ceiling_waits_as_long_as_it_takes(monkeypatch):
+    calls = stub_urlopen(monkeypatch, chat_reply("OK"))
+    client, pacer, clock = paced(wait_ceiling=None)  # a job's client
+    pacer.hold(200)
+
+    assert client.generate("Reply with OK.") == "OK"
+    assert clock.sleeps == [200]
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "held"),
+    [(None, 60), ("7", 7)],  # an absent header, and one retry_after_seconds reads
+)
+def test_a_429_fails_the_call_and_holds_the_pacer_as_the_service_asked(
+    monkeypatch, retry_after, held
+):
+    calls = stub_urlopen(monkeypatch, http_429(retry_after))
+    client, pacer, _ = paced()
+
+    with pytest.raises(ModelRateLimitedError, match="429") as caught:
+        client.generate("What must a landlord do?")
+
+    # Still a ModelUnavailableError, so the caller of the refused call answers it with its 503.
+    assert isinstance(caught.value, ModelUnavailableError)
+    assert caught.value.retry_after == held
+    assert pacer.wait_seconds() == held  # every later call waits that long
+    assert len(calls) == 1  # never a retry
+
+
+def test_after_a_429_only_the_later_calls_wait(monkeypatch):
+    client, _, clock = paced()
+    stub_urlopen(monkeypatch, http_429("7"))
+    with pytest.raises(ModelRateLimitedError):
+        client.generate("The first question.")
+    calls = stub_urlopen(monkeypatch, chat_reply("OK"))
+
+    assert client.generate("The second question.") == "OK"
+
+    assert clock.sleeps == [7]  # the refused call did not wait; the next one waited 7 s
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        urllib.error.HTTPError("u", 401, "Unauthorized", {}, None),
+        # A Retry-After on another status is not a rate limit.
+        urllib.error.HTTPError("u", 503, "Unavailable", {"Retry-After": "30"}, None),
+        chat_reply(None),  # a reply with no text, which is not the null of the rate limit
+        b'{"choices": []}',
+    ],
+)
+def test_other_failures_hold_nothing(monkeypatch, outcome):
+    stub_urlopen(monkeypatch, outcome)
+    client, pacer, _ = paced()
+
+    with pytest.raises(ModelUnavailableError) as caught:
+        client.generate("What must a landlord do?")
+
+    assert not isinstance(caught.value, ModelRateLimitedError)
+    assert pacer.wait_seconds() == 0
+
+
+def test_a_null_reply_is_the_rate_limit_and_holds_the_pacer_a_minute(monkeypatch):
+    stub_urlopen(monkeypatch, b"null")
+    client, pacer, _ = paced()
+
+    with pytest.raises(ModelRateLimitedError, match="no reply text") as caught:
+        client.generate("What must a landlord do?")
+
+    assert caught.value.retry_after == RATE_LIMIT_HOLD_SECONDS == 60
+    assert pacer.wait_seconds() == 60
+
+
+def test_every_client_the_app_builds_shares_the_one_pacer(monkeypatch):
+    monkeypatch.setattr(purdue_genai.settings, "genai_api_key", SecretStr("settings-key"))
+    monkeypatch.setattr(purdue_genai.settings, "genai_model", "settings-model")
+
+    client = client_from_settings()
+    # dataclasses.replace builds the copies extraction and clause explanation use.
+    copies = [
+        dataclasses.replace(client, timeout_seconds=30.0),
+        extraction_client(),
+        explanation_client(),
+    ]
+
+    assert client.pacer is PACER
+    assert all(copy.pacer is PACER for copy in copies)
+    assert client.wait_ceiling == MAX_WAIT_SECONDS
+    assert "pacer" not in repr(client)
+
+
+def test_model_unavailable_error_still_needs_no_argument():
+    # tests/test_extraction.py and tests/test_intake.py build it bare.
+    error = ModelUnavailableError()
+
+    assert str(error) == ""
+    assert error.retry_after is None  # and then its 503 carries no Retry-After
+
+
+@pytest.mark.parametrize(
+    ("value", "seconds"),
+    [
+        (None, 60.0),
+        ("", 60.0),
+        ("soon", 60.0),
+        ("1.5", 60.0),  # neither a whole number of seconds nor a date
+        ("inf", 60.0),
+        ("7", 7.0),
+        ("-3", 0.0),
+        ("86400", 120.0),
+        ("Wed, 21 Oct 2015 07:28:00 GMT", 0.0),  # a date already past
+    ],
+)
+def test_retry_after_seconds(value, seconds):
+    assert retry_after_seconds(value) == seconds
+
+
+@pytest.mark.parametrize("usegmt", [True, False])
+def test_retry_after_seconds_reads_an_http_date(usegmt):
+    # With usegmt the date ends in "GMT"; without it, in "-0000", which reads back as a date
+    # without a zone. The date is in whole seconds, so up to a second of the 30 is gone.
+    when = datetime.now(UTC) + timedelta(seconds=30)
+    header = format_datetime(when if usegmt else when.replace(tzinfo=None), usegmt=usegmt)
+
+    assert 28 < retry_after_seconds(header) <= 30

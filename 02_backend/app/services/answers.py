@@ -49,6 +49,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.client import AiClient, ModelTimeoutError, ModelUnavailableError
 from app.ai.purdue_genai import client_from_settings
+from app.core.errors import retry_after_headers
 from app.models.answer import Answer
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
@@ -199,15 +200,21 @@ def answer_sentences(snapshot: RetrievalSnapshot) -> FinishedAnswer:
         # Inside the try: without a key, generation_client() raises ModelUnavailableError too.
         client = generation_client()
         draft = draft_answer(client, snapshot.facts, snapshot.passages)
-    except ModelUnavailableError:
-        raise HTTPException(503, detail="model_unavailable") from None
+    except ModelUnavailableError as error:
+        raise HTTPException(
+            503, detail="model_unavailable", headers=retry_after_headers(error)
+        ) from None
     except ModelTimeoutError:
         raise HTTPException(504, detail="generation_timeout") from None
     except GenerationOutputError:
         raise HTTPException(502, detail="generation_invalid_output") from None
     try:
         return finish_answer(draft, snapshot.passages, client)
-    except (ModelUnavailableError, ModelTimeoutError, NoVerdictError):
+    except ModelUnavailableError as error:
+        raise HTTPException(
+            503, detail="validation_unavailable", headers=retry_after_headers(error)
+        ) from None
+    except (ModelTimeoutError, NoVerdictError):
         # The same timeout is 504 from the writer but 503 here: the contract reports a check
         # that could not run as validation_unavailable, never as an unchecked answer.
         raise HTTPException(503, detail="validation_unavailable") from None
