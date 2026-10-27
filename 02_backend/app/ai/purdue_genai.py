@@ -15,6 +15,9 @@ Try it from 02_backend, with GENAI_API_KEY and GENAI_MODEL set in .env:
 What a reader must know:
 - One request per call and never a retry. Callers decide what a failure means: the contract
   gives malformed output one retry, and reports a provider failure as 503 or 504.
+- Every call first waits its turn in the app's one pace (app/ai/pacing.py, T-100). A 429 or a
+  null reply is ModelRateLimitedError: the refused call still fails, and the pace holds every
+  later call for the seconds the service asked (RATE_LIMIT_HOLD_SECONDS when it did not say).
 - A reply cut off at MAX_OUTPUT_TOKENS is an error, not a reply: the same prompt would be cut
   off again, so a caller's retry would only spend the quota. A reasoning model's thinking
   counts against the limit.
@@ -29,9 +32,12 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
-from app.ai.client import ModelTimeoutError, ModelUnavailableError
+from app.ai.client import ModelRateLimitedError, ModelTimeoutError, ModelUnavailableError
+from app.ai.pacing import MAX_WAIT_SECONDS, PACER, Pacer
 from app.core.config import settings
 
 log = logging.getLogger(__name__)
@@ -48,6 +54,9 @@ DEFAULT_TIMEOUT_SECONDS = 10.0
 MAX_OUTPUT_TOKENS = 1024
 # Deterministic answers: the same facts and passages give the same explanation.
 TEMPERATURE = 0
+# How long a refusal for the rate limit holds every later call when the service does not say:
+# the guide's limit is per minute, so a minute later every earlier call has left its window.
+RATE_LIMIT_HOLD_SECONDS = 60.0
 
 
 @dataclass(frozen=True)
@@ -60,6 +69,11 @@ class PurdueGenAiClient:
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     output_schema: dict | None = None
     structured_backend: str = "vllm"
+    # The one pace of the process; dataclasses.replace keeps it, so every copy shares it.
+    pacer: Pacer = field(default=PACER, repr=False)
+    # A call that would wait longer than this for its turn is refused instead (its caller's 503);
+    # None for a job, which waits as long as it takes.
+    wait_ceiling: float | None = MAX_WAIT_SECONDS
 
     def generate(self, prompt: str) -> str:
         """The model's reply to `prompt`, sent as one user message with no system prompt."""
@@ -78,14 +92,23 @@ class PurdueGenAiClient:
                     "type": "json_schema",
                     "json_schema": {"name": "extracted_facts", "schema": self.output_schema},
                 }
+        # The turn comes first, outside the timed part: the wait is no part of the model's time.
+        waited = self.pacer.acquire(self.wait_ceiling)
         started = time.monotonic()
-        reply = post_json(self.base_url + CHAT_PATH, self.api_key, body, self.timeout_seconds)
-        content = reply_content(reply)
+        try:
+            reply = post_json(self.base_url + CHAT_PATH, self.api_key, body, self.timeout_seconds)
+            content = reply_content(reply)
+        except ModelRateLimitedError as error:
+            # This call is lost (its caller's 503); the calls after it wait as the service asked.
+            self.pacer.hold(error.retry_after)
+            raise
         usage = reply.get("usage") or {}
         log.info(
-            "GenAI %s answered in %.1f s: %s prompt tokens, %s completion tokens",
+            "GenAI %s answered in %.1f s after a %.1f s wait: %s prompt tokens, "
+            "%s completion tokens",
             self.model,
             time.monotonic() - started,
+            waited,
             usage.get("prompt_tokens"),
             usage.get("completion_tokens"),
         )
@@ -148,7 +171,12 @@ def post_json(url: str, api_key: str, body: dict, timeout_seconds: float) -> Any
         with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        raise ModelUnavailableError(f"the model service answered HTTP {error.code}") from None
+        message = f"the model service answered HTTP {error.code}"
+        if error.code == 429:
+            # Over the rate limit. headers is None on an error built without any.
+            retry_after = retry_after_seconds((error.headers or {}).get("Retry-After"))
+            raise ModelRateLimitedError(message, retry_after) from None
+        raise ModelUnavailableError(message) from None
     except urllib.error.URLError as error:
         # A timeout while connecting arrives wrapped in URLError; one while reading does not.
         if isinstance(error.reason, TimeoutError):
@@ -175,20 +203,46 @@ def timeout_message(timeout_seconds: float) -> str:
     return f"the model did not answer within {timeout_seconds:g} seconds"
 
 
+def retry_after_seconds(value: str | None) -> float:
+    """The seconds a 429's Retry-After header asks for: a whole number of seconds, or an HTTP
+    date. RATE_LIMIT_HOLD_SECONDS when the header is missing or unreadable ("1.5" is neither
+    form). Kept between 0 and MAX_WAIT_SECONDS, so a wrong header cannot stop every call for a
+    day.
+    """
+    if not value:
+        return RATE_LIMIT_HOLD_SECONDS
+    try:
+        seconds = float(int(value))
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(value)
+        except ValueError:  # text that is no date
+            return RATE_LIMIT_HOLD_SECONDS
+        if when.tzinfo is None:  # a date written with "-0000" comes back without a zone
+            when = when.replace(tzinfo=UTC)
+        seconds = (when - datetime.now(UTC)).total_seconds()
+    return min(max(seconds, 0.0), MAX_WAIT_SECONDS)
+
+
 def reply_content(reply: Any) -> str:
     """The text of the model's message, or ModelUnavailableError when the reply holds none.
 
-    Over the rate limit the service may answer null instead of an error status (the guide),
-    so the shape is checked before it is read. A reply cut off at the token limit is refused
-    too: when the limit hits during a reasoning model's thinking there is no text at all, and
-    when it hits later the JSON is truncated; either way the same prompt would be cut again.
+    Over the rate limit the service may answer null instead of an error status (the guide):
+    that is ModelRateLimitedError, so that the pace holds the calls after it. Other shapes are
+    checked before they are read. A reply cut off at the token limit is refused too: when the
+    limit hits during a reasoning model's thinking there is no text at all, and when it hits
+    later the JSON is truncated; either way the same prompt would be cut again.
     """
+    if reply is None:
+        raise ModelRateLimitedError(
+            "the model service sent no reply text (over the rate limit)", RATE_LIMIT_HOLD_SECONDS
+        )
     try:
         choice = reply["choices"][0]
         content = choice["message"]["content"]
     except (TypeError, KeyError, IndexError):
         raise ModelUnavailableError(
-            "the model service sent no reply text (over the rate limit, or an unexpected reply)"
+            "the model service sent no reply text (an unexpected reply)"
         ) from None
     if choice.get("finish_reason") == "length":
         raise ModelUnavailableError(f"the reply was cut off at {MAX_OUTPUT_TOKENS} tokens")

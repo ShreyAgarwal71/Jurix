@@ -373,6 +373,34 @@ def test_db_a_judge_failure_is_503_and_stores_nothing(client, session, fake, fai
 
 
 @pytest.mark.parametrize(
+    ("at", "code"), [("the draft", "model_unavailable"), ("the judge", "validation_unavailable")]
+)
+def test_db_a_refusal_for_the_pace_carries_retry_after(client, session, fake, at, code):
+    # What the pacer raises when a call would wait past its ceiling (app/ai/pacing.py, T-100).
+    refusal = ModelUnavailableError("the shared model budget is used up", retry_after=60.5)
+    if at == "the draft":
+        fake.replies = [refusal]
+    else:
+        fake.verdicts = [refusal]
+
+    response = client.post(PATH, json=REQUEST)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == code
+    assert response.headers["Retry-After"] == "61"  # whole seconds, rounded up
+    assert stored(session) == []
+
+
+def test_db_a_503_without_a_known_wait_carries_no_retry_after(client, session, fake):
+    fake.replies = [ModelUnavailableError("down")]
+
+    response = client.post(PATH, json=REQUEST)
+
+    assert response.status_code == 503
+    assert "Retry-After" not in response.headers
+
+
+@pytest.mark.parametrize(
     "claims",
     [
         ["Every part is stated.", '{"unstated": "none"}'],  # malformed twice: no verdict
