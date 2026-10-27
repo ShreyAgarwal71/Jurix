@@ -18,7 +18,7 @@ from app.core.db import engine, get_db
 from app.main import app
 from app.models import Answer, ResearchQuery, Retrieval
 from app.services import answers, extraction
-from app.services.generation import NOT_SUPPORTED, SUPPORTED
+from app.services.generation import CLAIM_REPLY_FORMAT, NOT_SUPPORTED, SUPPORTED
 from tests.retrieval.helpers import add_cases, add_statutes
 
 OWNER = "test-full-flow-owner"
@@ -48,6 +48,8 @@ class WriterAndJudge:
 
     def generate(self, prompt):
         self.prompts.append(prompt)
+        if CLAIM_REPLY_FORMAT in prompt:  # T-86: nothing unstated
+            return json.dumps({"unstated": []})
         return json.dumps(
             {
                 "sentences": [
@@ -152,14 +154,14 @@ def test_complete_flow_uses_corrected_facts_and_opens_validated_evidence(flow):
     assert source.json()["source_url"] == statute.source_url
     # Reload returns stored validation rather than asking the external model again.
     assert client.post("/research/generate", json={"retrieval_id": snapshot.id}).json() == answer
-    assert len(writer.prompts) == 1
+    assert len(writer.prompts) == 2  # T-86: the draft and one second check for the kept sentence
     # Changed facts invalidate even a cached answer for an older retrieval.
     fact["text"] += " The amount remains disputed."
     client.put(f"/intake/{query_id}/facts", json={"facts": [fact]})
     stale = client.post("/research/generate", json={"retrieval_id": snapshot.id})
     assert stale.status_code == 409
     assert stale.json()["error"]["code"] == "stale_retrieval"
-    assert len(writer.prompts) == 1
+    assert len(writer.prompts) == 2  # T-86: still the draft and the one second check
 
 
 def test_real_retrieval_cannot_be_generated_by_another_user(flow):

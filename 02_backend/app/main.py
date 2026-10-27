@@ -10,6 +10,7 @@ from app.core.advice_middleware import AdviceLanguageMiddleware
 from app.core.document_limits import DocumentRequestLimitMiddleware
 from app.core.errors import UnhandledErrorMiddleware, http_error_handler, validation_error_handler
 from app.routers import (
+    answers,
     auth,
     case_law_status,
     documents,
@@ -54,6 +55,7 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(intake.router)
 app.include_router(research.router)
+app.include_router(answers.router)
 app.include_router(retrieval.router)
 app.include_router(statute_status.router)
 app.include_router(terms.router)

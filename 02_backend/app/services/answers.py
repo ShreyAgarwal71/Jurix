@@ -1,9 +1,11 @@
-"""POST /research/generate: the answer for a retrieval snapshot, stored and returned.
+"""POST /research/generate and GET /answers/{answer_id}: the answer for a retrieval snapshot,
+stored and returned.
 
-The flow (03_documents/05 API Contract.md, section 5): find the retrieval snapshot, refuse one
-without results, return the answer already stored for it, else draft one with the model
-(app/services/generation.py), finish it (uncited sentences dropped, each sentence's support
-judged by the model, the 200-word limit, the citations numbered), store it and return it.
+The flow (03_documents/05 API Contract.md, sections 5 and 16): find the retrieval snapshot,
+refuse one without results, return the answer already stored for it, else draft one with the
+model (app/services/generation.py), finish it (finish_answer, whose docstring lists its checks
+in order), store it with its validation report and return it. GET /answers/{answer_id} returns
+a stored answer again, unchanged (get_answer).
 
 What a reader must know:
 - A retrieval snapshot is the user's row of app.retrievals, stored by Rachel's
@@ -16,17 +18,23 @@ What a reader must know:
   for every signed-in research user (Noah, 2026-10-14). Its source ids are those of the database
   it was copied from, so with_local_ids looks each citation up in the database the request runs
   against before a new answer is written; a stored retrieval's ids are this database's already.
-  The fixture and with_local_ids are deleted together in Sprint 2, and the foreign keys of
-  app.answers come then too.
+  The fixture and with_local_ids stay this sprint, and app.answers gets no foreign keys this
+  sprint (Noah, 2026-10-27).
 - A provider failure is the contract's 503 or 504 and a reply malformed twice its 502, as
   codes app/core/errors.py turns into messages. Nothing the model wrote is logged.
-- A failure while the model judges the sentences (T-39: a timeout, the service down, a reply
-  that is no verdict) is the contract's 503 validation_unavailable; nothing is stored, so the
-  next request tries again.
-- The advice-language guard (contract: 503 answer_check_unavailable) is Khue's T-09 to T-11
-  and is not applied yet; its place is between finish_answer and the store. When it lands, the
-  rows stored before it must go, as migration 0010 did for the support check: a stored answer is
-  returned unchanged.
+- A failure while the model judges the sentences (T-39 to T-86: a timeout, the service down, a
+  reply that is no verdict, a second-check reply malformed twice) is the contract's 503
+  validation_unavailable; nothing is stored, so the next request tries again.
+- generate_answer ends its transaction before the model is asked, so a request waiting on the
+  model holds none of the connections of the database pool.
+- Khue's advice rules (app/services/advice_check.py) are applied per sentence inside
+  finish_answer: a sentence that reads as advice is removed and reported as
+  advice_check_flagged, and an answer with sentences is returned with advice_check
+  "not_flagged". Her middleware (app/core/advice_middleware.py) remains the outer guard over
+  both routes, so a stored answer that reads as advice is still held back with a 502.
+- Rows stored before T-86 stay (migration 0014 deletes none): a stored answer is returned
+  unchanged, and theirs with validation_version "legacy", a null report and null checks, as the
+  contract says such an answer must look.
 """
 
 import json
@@ -45,8 +53,10 @@ from app.models.answer import Answer
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
-from app.schemas.generation import AnswerSentence, GenerateRequest, GenerateResponse
+from app.schemas.generation import GenerateRequest, GenerateResponse
 from app.services.generation import (
+    VALIDATION_VERSION,
+    FinishedAnswer,
     GenerationOutputError,
     NoVerdictError,
     Passage,
@@ -56,7 +66,7 @@ from app.services.generation import (
 )
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests/fixtures/retrieval_security_deposit.json"
-# The fixture's retrieval id, answered for every research user until Sprint 2.
+# The fixture's retrieval id, answered for every research user this sprint.
 DEMO_RETRIEVAL_ID = "ret_demo_01"
 # The contract's wording for an answer with no sentence left.
 NO_SUPPORT_MESSAGE = "The retrieved sources did not support an answer that could be validated."
@@ -162,6 +172,10 @@ def generate_answer(db: Session, user_id: str, request: GenerateRequest) -> Gene
         # would move a hit on a later chunk of a section to the section's first chunk.
         if snapshot.retrieval_id == DEMO_RETRIEVAL_ID:
             snapshot = with_local_ids(db, snapshot)
+        # The reads are done: ending the transaction gives the connection back to the pool
+        # during the model calls that follow (the draft, then two or more per sentence), which
+        # can take a while; store_answer starts a new transaction.
+        db.commit()
         answer = store_answer(db, user_id, snapshot, answer_sentences(snapshot))
     return response_for(answer)
 
@@ -177,9 +191,9 @@ def stored_answer(db: Session, user_id: str, snapshot: RetrievalSnapshot) -> Ans
     )
 
 
-def answer_sentences(snapshot: RetrievalSnapshot) -> list[AnswerSentence]:
-    """Draft an answer with the model and finish it, the model judging each sentence's support;
-    a failure is the contract's error code.
+def answer_sentences(snapshot: RetrievalSnapshot) -> FinishedAnswer:
+    """Draft an answer with the model and finish it, the model judging each sentence and its
+    citations (finish_answer); a failure is the contract's error code.
     """
     try:
         # Inside the try: without a key, generation_client() raises ModelUnavailableError too.
@@ -200,9 +214,12 @@ def answer_sentences(snapshot: RetrievalSnapshot) -> list[AnswerSentence]:
 
 
 def store_answer(
-    db: Session, user_id: str, snapshot: RetrievalSnapshot, sentences: list[AnswerSentence]
+    db: Session, user_id: str, snapshot: RetrievalSnapshot, finished: FinishedAnswer
 ) -> Answer:
-    """Save the finished answer, or return the one a request running at the same time saved."""
+    """Save the finished answer with its validation report, or return the one a request running
+    at the same time saved.
+    """
+    sentences = finished.sentences
     answer = Answer(
         user_id=user_id,
         query_id=snapshot.query_id,
@@ -211,6 +228,8 @@ def store_answer(
         status="answered" if sentences else "insufficient_support",
         sentences=[sentence.model_dump() for sentence in sentences],
         word_count=word_count([sentence.text for sentence in sentences]),
+        validation_report=finished.report.model_dump(),
+        validation_version=VALIDATION_VERSION,
     )
     db.add(answer)
     try:
@@ -224,7 +243,9 @@ def store_answer(
 
 
 def response_for(answer: Answer) -> GenerateResponse:
-    """The contract's response for a stored answer; message appears only without support."""
+    """The contract's response for a stored answer: message appears only without support, and a
+    legacy answer (stored before T-86) has no report and no advice_check.
+    """
     return GenerateResponse(
         answer_id=answer.id,
         query_id=answer.query_id,
@@ -234,4 +255,22 @@ def response_for(answer: Answer) -> GenerateResponse:
         sentences=answer.sentences,
         word_count=answer.word_count,
         message=None if answer.status == "answered" else NO_SUPPORT_MESSAGE,
+        validation_version=answer.validation_version,
+        validation_report=answer.validation_report,  # the stored dict, validated as sentences is
+        # The advice rules passed each sentence of a two-check answer (finish_answer); an answer
+        # without sentences, or a legacy one, has no advice_check (contract, section 16).
+        advice_check=(
+            "not_flagged" if answer.validation_version != "legacy" and answer.sentences else None
+        ),
     )
+
+
+def get_answer(db: Session, user_id: str, answer_id: str) -> GenerateResponse:
+    """GET /answers/{answer_id}: this user's stored answer, exactly as POST /research/generate
+    returned it; nothing is generated or checked again. Another user's id gets the same 404
+    answer_not_found as an unknown one, so a 404 never tells whether an id exists.
+    """
+    answer = db.scalar(select(Answer).where(Answer.id == answer_id, Answer.user_id == user_id))
+    if answer is None:
+        raise HTTPException(404, detail="answer_not_found")
+    return response_for(answer)

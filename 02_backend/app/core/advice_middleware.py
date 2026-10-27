@@ -15,6 +15,8 @@ COVERED = [
     ("POST", re.compile(r"^/intake/[^/]+/answer$"), ("answer",)),
     ("POST", re.compile(r"^/advice-check/preview$"), ("answer",)),
     ("POST", re.compile(r"^/research/generate$"), ("sentences[].text",)),
+    # T-86: a stored answer, a legacy one included, comes out through GET /answers/{answer_id}.
+    ("GET", re.compile(r"^/answers/[^/]+$"), ("sentences[].text",)),
 ]
 
 
