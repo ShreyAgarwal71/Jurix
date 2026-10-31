@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.ai.client import AiClient, ModelTimeoutError, ModelUnavailableError
 from app.ai.purdue_genai import client_from_settings
 from app.core.config import settings
+from app.core.errors import retry_after_headers
 from app.models.research_query import ResearchQuery
 from app.schemas.extraction import (
     ConfirmationResponse,
@@ -67,8 +68,10 @@ def extract_facts(client: AiClient, description: str) -> ModelFacts:
                 )
                 continue
             raise HTTPException(504, detail="extraction_timeout") from None
-        except ModelUnavailableError:
-            raise HTTPException(503, detail="model_unavailable") from None
+        except ModelUnavailableError as error:
+            raise HTTPException(
+                503, detail="model_unavailable", headers=retry_after_headers(error)
+            ) from None
         try:
             result = ModelFacts.model_validate_json(reply)
         except ValidationError:

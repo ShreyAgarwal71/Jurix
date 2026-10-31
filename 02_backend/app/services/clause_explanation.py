@@ -30,7 +30,6 @@ Try it from 02_backend:
 
 import argparse
 import dataclasses
-import json
 import logging
 import re
 import time
@@ -42,11 +41,10 @@ from app.ai.client import AiClient, ModelTimeoutError, ModelUnavailableError
 from app.ai.purdue_genai import client_from_settings
 from app.services.advice_check import check_text
 from app.services.generation import (
-    INVALID_JSON,
     MAX_ATTEMPTS,
-    NO_JSON_OBJECT,
     WRONG_SHAPE,
     MalformedReplyError,
+    json_object,
     word_count,
 )
 
@@ -178,21 +176,13 @@ def parse_reply(reply: str, numbers: list[str]) -> dict[str, str]:
     """The reply's explanations of the clauses `numbers` names, in that order, each with its
     spacing collapsed; or MalformedReplyError, which says why and never what.
 
-    The object is found as in generation.parse_reply: after a reasoning model's thinking, from
-    the first "{" to the last "}". A number the reply leaves out, or gives a null, blank or
+    The object is found by generation.json_object: after a reasoning model's thinking, from the
+    first "{" to the last "}". A number the reply leaves out, or gives a null, blank or
     non-text value, is only missing from the result: the other explanations are still good. A
     reply with none of the asked numbers is malformed: its numbering went wrong, and asking
     again may put it right. Numbers that were not asked are ignored and counted in a warning.
     """
-    # A reasoning model may put its thinking, which can draft some JSON, before the answer.
-    reply = reply.rpartition("</think>")[2]
-    start, end = reply.find("{"), reply.rfind("}")
-    if start == -1 or end < start:
-        raise MalformedReplyError(NO_JSON_OBJECT)
-    try:
-        data = json.loads(reply[start : end + 1])
-    except json.JSONDecodeError:
-        raise MalformedReplyError(INVALID_JSON) from None
+    data = json_object(reply)
     # Text that starts with "{" and parses is a JSON object, so `data` is a dict.
     explanations = data.get("explanations")
     if not isinstance(explanations, dict):

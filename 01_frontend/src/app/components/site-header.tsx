@@ -19,7 +19,10 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 w-full max-w-4xl items-center justify-between px-6">
         <Link href="/" className="text-xl font-bold">Jurix</Link>
         {isLoaded && (isSignedIn ? (
-          <SignOutButton />
+          <nav aria-label="Account" className="flex items-center gap-4">
+            <Link href="/settings" className="font-semibold">Settings</Link>
+            <SignOutButton />
+          </nav>
         ) : (
           <Link href="/authentication/sign-in" className="rounded-lg border px-4 py-2 font-semibold">
             Sign in

@@ -1,4 +1,5 @@
 import logging
+import math
 from collections.abc import Mapping
 from uuid import uuid4
 
@@ -7,6 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+
+from app.ai.client import ModelUnavailableError
 
 log = logging.getLogger(__name__)
 
@@ -34,10 +37,86 @@ def error_response(
     )
 
 
-# Our words for the contract's 500 internal_error (Common errors gives only the code).
-INTERNAL_ERROR_MESSAGE = (
-    "Something went wrong on our side. Try again, and tell the team if it keeps happening."
-)
+# The message for each error code: http_error_handler reads it for an HTTPException's detail,
+# and a failed job (app/services/jobs.py) for the error it stores.
+ERROR_MESSAGES = {
+    "stale_retrieval": "Your reviewed facts changed. Run the search again before generating an answer.",
+    "facts_not_ready": "Extract facts before confirming them.",
+    "facts_already_confirmed": "These facts are already confirmed. Start a new request to extract again.",
+    "invalid_fact_id": "Confirm only facts from this request’s current extracted list.",
+    "model_unavailable": "The model is temporarily unavailable. Try again later.",
+    "extraction_timeout": "Fact extraction timed out. Try again.",
+    "extraction_invalid_output": "Fact extraction returned an invalid response. Try again.",
+    "description_needs_detail": "Add concrete details about what happened, then submit a new request.",
+    "intake_not_found": "Research request not found.",
+    "retrieval_not_found": "Retrieval not found.",
+    "query_not_found": "Research request not found.",
+    "facts_not_confirmed": "Confirm the facts of this request before searching.",
+    "no_retrieval_results": ("No relevant sources were found, so there is nothing to answer from."),
+    "generation_invalid_output": "Answer generation returned an invalid response. Try again.",
+    "generation_timeout": "Answer generation timed out. Try again.",
+    "validation_unavailable": "Citation checking is temporarily unavailable. Try again.",
+    "answer_not_found": "Answer not found.",
+    "terms_acceptance_required": "Accept the current research terms to continue.",
+    "terms_version_changed": "The terms changed. Reload and review the current version.",
+    "terms_unavailable": "Terms are temporarily unavailable. Try again later.",
+    "authentication_unavailable": "Sign-in verification is temporarily unavailable.",
+    "email_claim_required": "Your session is missing an email address. Contact the team.",
+    "email_already_registered": (
+        "This email address is already linked to another Jurix profile. Contact the team to "
+        "free it."
+    ),
+    "admin_required": "You don't have permission to do that.",
+    "sample_not_found": "Sample opinion not found.",
+    "paste_too_long": ("Pasted text exceeds the 100,000-character limit. Try shorter text."),
+    "empty_document": "Document text must not be blank.",
+    "document_unreadable": ("The document contains unreadable or unsupported text."),
+    "file_too_large": ("Upload failed: file over 20 MB. Try a smaller file."),
+    "unsupported_file_type": (
+        "Upload failed: unsupported file type. Choose a PDF, DOCX, or TXT file."
+    ),
+    "invalid_file_name": ("Upload failed: the filename is invalid or exceeds 255 characters."),
+    "no_readable_text": "No readable text was found in this file",
+    "invalid_json": "The request body must contain valid JSON.",
+    "invalid_document_form": (
+        "Submit one file and, optionally, one title. "
+        "Unexpected or duplicate fields are not allowed."
+    ),
+    "file_required": "Choose a PDF, DOCX, or TXT file to upload.",
+    "unsupported_media_type": (
+        "Use application/json for pasted text or multipart/form-data for a file upload."
+    ),
+    "document_request_too_large": (
+        "The document request exceeds the 21 MB total limit. Upload a file no larger than 20 MB."
+    ),
+    "document_extraction_timeout": (
+        "Text extraction exceeded the processing time limit. "
+        "Try a simpler document or paste its text."
+    ),
+    "document_worker_unavailable": (
+        "Document processing is temporarily unavailable. "
+        "Try again after the extraction worker is available."
+    ),
+    "document_processing_failed": ("Document processing failed unexpectedly."),
+    # Model jobs (T-100, app/services/jobs.py).
+    "job_not_found": "Job not found.",
+    "job_interrupted": "The server restarted while this job was running. Start it again.",
+    "explanation_timeout": "Clause explanation timed out. Try again.",
+    # Our words for the contract's 500 internal_error (Common errors gives only the code).
+    "internal_error": (
+        "Something went wrong on our side. Try again, and tell the team if it keeps happening."
+    ),
+    "document_not_found": "Document not found.",
+}
+
+
+def retry_after_headers(error: ModelUnavailableError) -> dict[str, str] | None:
+    """The Retry-After header for a 503 caused by `error`: the whole seconds it says to wait,
+    rounded up, or no header when it does not say (a 503 is retryable either way).
+    """
+    if error.retry_after is None:
+        return None
+    return {"Retry-After": str(math.ceil(error.retry_after))}
 
 
 class UnhandledErrorMiddleware(BaseHTTPMiddleware):
@@ -56,7 +135,7 @@ class UnhandledErrorMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         except Exception:
             log.exception("Unhandled error on %s %s", request.method, request.url.path)
-            return error_response(500, "internal_error", INTERNAL_ERROR_MESSAGE)
+            return error_response(500, "internal_error", ERROR_MESSAGES["internal_error"])
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -85,72 +164,9 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             "Sign in to continue.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    messages = {
-        "stale_retrieval": "Your reviewed facts changed. Run the search again before generating an answer.",
-        "facts_not_ready": "Extract facts before confirming them.",
-        "facts_already_confirmed": "These facts are already confirmed. Start a new request to extract again.",
-        "invalid_fact_id": "Confirm only facts from this request’s current extracted list.",
-        "model_unavailable": "The model is temporarily unavailable. Try again later.",
-        "extraction_timeout": "Fact extraction timed out. Try again.",
-        "extraction_invalid_output": "Fact extraction returned an invalid response. Try again.",
-        "description_needs_detail": "Add concrete details about what happened, then submit a new request.",
-        "intake_not_found": "Research request not found.",
-        "retrieval_not_found": "Retrieval not found.",
-        "query_not_found": "Research request not found.",
-        "facts_not_confirmed": "Confirm the facts of this request before searching.",
-        "no_retrieval_results": (
-            "No relevant sources were found, so there is nothing to answer from."
-        ),
-        "generation_invalid_output": "Answer generation returned an invalid response. Try again.",
-        "generation_timeout": "Answer generation timed out. Try again.",
-        "validation_unavailable": "Citation checking is temporarily unavailable. Try again.",
-        "terms_acceptance_required": "Accept the current research terms to continue.",
-        "terms_version_changed": "The terms changed. Reload and review the current version.",
-        "terms_unavailable": "Terms are temporarily unavailable. Try again later.",
-        "authentication_unavailable": "Sign-in verification is temporarily unavailable.",
-        "email_claim_required": "Your session is missing an email address. Contact the team.",
-        "email_already_registered": (
-            "This email address is already linked to another Jurix profile. Contact the team to "
-            "free it."
-        ),
-        "admin_required": "You don't have permission to do that.",
-        "sample_not_found": "Sample opinion not found.",
-        "paste_too_long": ("Pasted text exceeds the 100,000-character limit. Try shorter text."),
-        "empty_document": "Document text must not be blank.",
-        "document_unreadable": ("The document contains unreadable or unsupported text."),
-        "file_too_large": ("Upload failed: file over 20 MB. Try a smaller file."),
-        "unsupported_file_type": (
-            "Upload failed: unsupported file type. Choose a PDF, DOCX, or TXT file."
-        ),
-        "invalid_file_name": ("Upload failed: the filename is invalid or exceeds 255 characters."),
-        "no_readable_text": "No readable text was found in this file",
-        "invalid_json": "The request body must contain valid JSON.",
-        "invalid_document_form": (
-            "Submit one file and, optionally, one title. "
-            "Unexpected or duplicate fields are not allowed."
-        ),
-        "file_required": "Choose a PDF, DOCX, or TXT file to upload.",
-        "unsupported_media_type": (
-            "Use application/json for pasted text or multipart/form-data for a file upload."
-        ),
-        "document_request_too_large": (
-            "The document request exceeds the 21 MB total limit. "
-            "Upload a file no larger than 20 MB."
-        ),
-        "document_extraction_timeout": (
-            "Text extraction exceeded the processing time limit. "
-            "Try a simpler document or paste its text."
-        ),
-        "document_worker_unavailable": (
-            "Document processing is temporarily unavailable. "
-            "Try again after the extraction worker is available."
-        ),
-        "document_processing_failed": ("Document processing failed unexpectedly."),
-        "document_not_found": "Document not found.",
-    }
-    if isinstance(exc.detail, str) and exc.detail in messages:
+    if isinstance(exc.detail, str) and exc.detail in ERROR_MESSAGES:
         response = error_response(
-            exc.status_code, exc.detail, messages[exc.detail], headers=exc.headers
+            exc.status_code, exc.detail, ERROR_MESSAGES[exc.detail], headers=exc.headers
         )
         return response
     return error_response(
