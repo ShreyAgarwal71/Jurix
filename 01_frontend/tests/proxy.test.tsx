@@ -42,7 +42,7 @@ describe("signed-in pages", () => {
     expect(mocks.protect).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["/", "/terms", "/authentication/sign-in", "/settingsx"])(
+  it.each(["/", "/terms", "/authentication/sign-in", "/settingsx", "/documentsx"])(
     "leaves %s open",
     async (pathname) => {
       await visit(pathname);
@@ -51,7 +51,7 @@ describe("signed-in pages", () => {
     },
   );
 
-  it.each(["/research", "/sources/1", "/admin/statute-status"])(
+  it.each(["/research", "/sources/1", "/admin/statute-status", "/documents", "/documents/doc-1"])(
     "still protects %s",
     async (pathname) => {
       await visit(pathname);

@@ -2,14 +2,19 @@ from pathlib import PurePosixPath
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.clause import Clause
 from app.models.documents import Document
-from app.schemas.documents import DocumentTitle, PasteDocumentRequest
+from app.schemas.documents import (
+    DocumentListResponse,
+    DocumentSummary,
+    DocumentTitle,
+    PasteDocumentRequest,
+)
 from app.services.clause_splitting import split_clauses
-from app.services.document_processing import extract_with_timeout
+from app.services.document_processing import extract_document_with_timeout
 
 MAX_PASTE_CHARACTERS = 100_000
 MAX_FILE_BYTES = 20_000_000
@@ -26,7 +31,7 @@ def save_document_with_clauses(
     document: Document,
 ) -> Document:
     """Save a new document and its clauses together."""
-    split_results = split_clauses(document.text)
+    split_results = split_clauses(document.text, document.extraction_layout)
 
     if not split_results:
         raise HTTPException(422, detail="empty_document")
@@ -44,6 +49,11 @@ def save_document_with_clauses(
                     text=result.text,
                     start_char=result.start_char,
                     end_char=result.end_char,
+                    structure={
+                        "heading_path": list(result.heading_path),
+                        "section_position": result.section_position,
+                        "is_continuation": result.is_continuation,
+                    },
                 )
             )
 
@@ -146,8 +156,10 @@ def create_uploaded_document(
     else:
         document_title = TypeAdapter(DocumentTitle).validate_python(title)
 
-    extracted_text = extract_with_timeout(content, file_format)
-    text = normalize_document_text(extracted_text)
+    extracted = extract_document_with_timeout(content, file_format)
+    if file_format == "pdf" and extracted.layout is None:
+        raise HTTPException(503, detail="document_worker_unavailable")
+    text = normalize_document_text(extracted.text)
 
     if not text.strip():
         raise HTTPException(422, detail="no_readable_text")
@@ -158,6 +170,7 @@ def create_uploaded_document(
     document = Document(
         user_id=user_id,
         title=document_title,
+        extraction_layout=extracted.layout.model_dump() if extracted.layout else None,
         kind="upload",
         format=file_format,
         file_name=safe_name,
@@ -217,7 +230,7 @@ def backfill_document_clauses(
             db.commit()
             return 0
 
-        split_results = split_clauses(document.text)
+        split_results = split_clauses(document.text, document.extraction_layout)
 
         if not split_results:
             raise HTTPException(422, detail="empty_document")
@@ -231,6 +244,11 @@ def backfill_document_clauses(
                     text=result.text,
                     start_char=result.start_char,
                     end_char=result.end_char,
+                    structure={
+                        "heading_path": list(result.heading_path),
+                        "section_position": result.section_position,
+                        "is_continuation": result.is_continuation,
+                    },
                 )
             )
 
@@ -240,3 +258,72 @@ def backfill_document_clauses(
     except Exception:
         db.rollback()
         raise
+
+
+def list_documents(
+    db: Session,
+    user_id: str,
+    limit: int = 50,
+    cursor: str | None = None,
+) -> DocumentListResponse:
+    """List owned document metadata, newest first."""
+    if not 1 <= limit <= 100:
+        raise HTTPException(422, detail="validation_error")
+
+    clause_count = (
+        select(func.count(Clause.id))
+        .where(Clause.document_id == Document.id)
+        .correlate(Document)
+        .scalar_subquery()
+    )
+
+    statement = select(
+        Document.id.label("document_id"),
+        Document.title,
+        Document.kind,
+        Document.format,
+        Document.file_name,
+        Document.size_bytes,
+        Document.character_count,
+        Document.status,
+        Document.created_at,
+        Document.updated_at,
+        clause_count.label("clause_count"),
+    ).where(Document.user_id == user_id)
+
+    if cursor is not None:
+        anchor = db.execute(
+            select(Document.created_at, Document.id).where(
+                Document.id == cursor,
+                Document.user_id == user_id,
+            )
+        ).first()
+
+        if anchor is None:
+            raise HTTPException(422, detail="invalid_cursor")
+
+        statement = statement.where(
+            or_(
+                Document.created_at < anchor.created_at,
+                and_(
+                    Document.created_at == anchor.created_at,
+                    Document.id > anchor.id,
+                ),
+            )
+        )
+
+    rows = (
+        db.execute(
+            statement.order_by(Document.created_at.desc(), Document.id.asc()).limit(limit + 1)
+        )
+        .mappings()
+        .all()
+    )
+
+    has_more = len(rows) > limit
+    page = rows[:limit]
+
+    return DocumentListResponse(
+        documents=[DocumentSummary(**row) for row in page],
+        next_cursor=page[-1]["document_id"] if has_more else None,
+    )

@@ -1,7 +1,7 @@
 import json
-from typing import Literal, cast
+from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -12,12 +12,17 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core.auth import ResearchUser
 from app.core.db import DbSession
 from app.schemas.clauses import ClauseResponse
-from app.schemas.documents import DocumentResponse, PasteDocumentRequest
+from app.schemas.documents import (
+    DocumentListResponse,
+    DocumentResponse,
+    PasteDocumentRequest,
+)
 from app.services.documents import (
     MAX_FILE_BYTES,
     create_pasted_document,
     create_uploaded_document,
     get_document_with_clauses,
+    list_documents,
 )
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -61,6 +66,7 @@ def build_document_response(
                 text=clause.text,
                 start_char=clause.start_char,
                 end_char=clause.end_char,
+                **(clause.structure or {}),
             )
             for clause in clauses
         ],
@@ -218,6 +224,27 @@ async def post_document(
         db,
         user_id,
         document.id,
+    )
+
+
+@router.get(
+    "",
+    response_model=DocumentListResponse,
+)
+def get_documents(
+    user_id: ResearchUser,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    cursor: Annotated[
+        str | None,
+        Query(min_length=1, max_length=64),
+    ] = None,
+) -> DocumentListResponse:
+    return list_documents(
+        db=db,
+        user_id=user_id,
+        limit=limit,
+        cursor=cursor,
     )
 
 

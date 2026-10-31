@@ -4,6 +4,9 @@ import subprocess
 from uuid import uuid4
 
 from fastapi import HTTPException
+from pydantic import ValidationError
+
+from app.services.document_layout import ExtractedDocument
 
 EXTRACTION_TIMEOUT_SECONDS = 15
 
@@ -113,10 +116,10 @@ def run_extraction_container(
             )
 
 
-def extract_with_timeout(
+def extract_document_with_timeout(
     content: bytes,
     file_format: str,
-) -> str:
+) -> ExtractedDocument:
     """Run extraction in a process that can be stopped."""
     if file_format not in {"pdf", "docx", "txt"}:
         raise HTTPException(415, detail="unsupported_file_type")
@@ -141,7 +144,10 @@ def extract_with_timeout(
         raise HTTPException(500, detail="document_processing_failed")
 
     if isinstance(payload.get("text"), str):
-        return payload["text"]
+        try:
+            return ExtractedDocument.model_validate(payload)
+        except ValidationError:
+            raise HTTPException(500, detail="document_processing_failed") from None
 
     error = payload.get("error")
 
@@ -157,3 +163,8 @@ def extract_with_timeout(
             raise HTTPException(status, detail=code)
 
     raise HTTPException(500, detail="document_processing_failed")
+
+
+def extract_with_timeout(content: bytes, file_format: str) -> str:
+    """Compatibility wrapper for text-only callers."""
+    return extract_document_with_timeout(content, file_format).text

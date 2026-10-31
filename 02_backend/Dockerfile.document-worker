@@ -9,10 +9,13 @@ WORKDIR /worker
 RUN pip install --no-cache-dir \
     fastapi==0.142.2 \
     pypdf==6.21.2 \
+    pdfplumber==0.11.10 \
     python-docx==1.2.0
 
 COPY app/services/document_worker.py \
     app/services/document_extraction.py \
+    app/services/document_layout.py \
+    app/services/clause_splitting.py \
     ./app/services/
 
 USER 10001:10001

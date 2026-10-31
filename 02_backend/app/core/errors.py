@@ -107,6 +107,7 @@ ERROR_MESSAGES = {
         "Something went wrong on our side. Try again, and tell the team if it keeps happening."
     ),
     "document_not_found": "Document not found.",
+    "invalid_cursor": ("The document list position is invalid. Refresh the document list."),
 }
 
 
