@@ -1,6 +1,7 @@
 # Import every model here so Alembic autogenerate can see it.
 from app.models.answer import Answer
 from app.models.case_law_chunk import CaseLawChunk
+from app.models.clause import Clause
 from app.models.corpus_run import CorpusRun
 from app.models.documents import Document
 from app.models.matter import Matter
@@ -15,6 +16,7 @@ from app.models.user import User
 __all__ = [
     "Answer",
     "CaseLawChunk",
+    "Clause",
     "CorpusRun",
     "Document",
     "Matter",

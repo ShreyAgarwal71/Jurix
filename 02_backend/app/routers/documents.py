@@ -4,22 +4,67 @@ from typing import Literal, cast
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.auth import ResearchUser
 from app.core.db import DbSession
+from app.schemas.clauses import ClauseResponse
 from app.schemas.documents import DocumentResponse, PasteDocumentRequest
 from app.services.documents import (
     MAX_FILE_BYTES,
     create_pasted_document,
     create_uploaded_document,
+    get_document_with_clauses,
 )
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 READ_CHUNK_BYTES = 64 * 1024
+
+
+def build_document_response(
+    db: Session,
+    user_id: str,
+    document_id: str,
+) -> DocumentResponse:
+    """Build a response from an owned document and its stored clauses."""
+    document, clauses = get_document_with_clauses(
+        db,
+        user_id,
+        document_id,
+    )
+
+    return DocumentResponse(
+        document_id=document.id,
+        title=document.title,
+        kind=cast(Literal["upload", "paste"], document.kind),
+        format=cast(
+            Literal["pdf", "docx", "txt", "text"],
+            document.format,
+        ),
+        file_name=document.file_name,
+        size_bytes=document.size_bytes,
+        character_count=document.character_count,
+        text=document.text,
+        status=cast(Literal["ready"], document.status),
+        created_at=document.created_at,
+        updated_at=document.updated_at,
+        clause_count=len(clauses),
+        clauses=[
+            ClauseResponse(
+                clause_id=clause.id,
+                position=clause.position,
+                heading=clause.heading,
+                text=clause.text,
+                start_char=clause.start_char,
+                end_char=clause.end_char,
+            )
+            for clause in clauses
+        ],
+    )
 
 
 async def read_upload(file: UploadFile) -> bytes:
@@ -168,19 +213,25 @@ async def post_document(
         ]
         raise RequestValidationError(errors) from None
 
-    return DocumentResponse(
-        document_id=document.id,
-        title=document.title,
-        kind=cast(Literal["upload", "paste"], document.kind),
-        format=cast(
-            Literal["pdf", "docx", "txt", "text"],
-            document.format,
-        ),
-        file_name=document.file_name,
-        size_bytes=document.size_bytes,
-        character_count=document.character_count,
-        text=document.text,
-        status=cast(Literal["ready"], document.status),
-        created_at=document.created_at,
-        updated_at=document.updated_at,
+    return await run_in_threadpool(
+        build_document_response,
+        db,
+        user_id,
+        document.id,
+    )
+
+
+@router.get(
+    "/{document_id}",
+    response_model=DocumentResponse,
+)
+def get_document(
+    document_id: str,
+    user_id: ResearchUser,
+    db: DbSession,
+) -> DocumentResponse:
+    return build_document_response(
+        db,
+        user_id,
+        document_id,
     )

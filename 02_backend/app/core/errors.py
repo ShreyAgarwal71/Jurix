@@ -106,6 +106,7 @@ ERROR_MESSAGES = {
     "internal_error": (
         "Something went wrong on our side. Try again, and tell the team if it keeps happening."
     ),
+    "document_not_found": "Document not found.",
 }
 
 
