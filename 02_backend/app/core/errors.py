@@ -108,6 +108,7 @@ ERROR_MESSAGES = {
     ),
     "document_not_found": "Document not found.",
     "invalid_cursor": ("The document list position is invalid. Refresh the document list."),
+    "matter_note_not_found": "Note not found.",
 }
 
 

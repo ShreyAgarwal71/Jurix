@@ -31,6 +31,7 @@ from app.routers import (
     statute_status,
     terms,
     users,
+    matter_notes
 )
 from app.services.jobs import fail_interrupted_jobs
 
@@ -98,3 +99,4 @@ app.include_router(matters.router)
 app.include_router(matter_items.router)
 app.include_router(documents.router)
 app.include_router(users.router)
+app.include_router(matter_notes.router)
