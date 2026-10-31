@@ -103,7 +103,8 @@ export default function Page() {
       console.warn(JSON.stringify(error, null, 2));
       const code = clerkErrorCode(error);
       setErrorMessage(
-        code === "form_identifier_not_found" || code === "form_password_incorrect"
+        code === "form_identifier_not_found" ||
+          code === "form_password_incorrect"
           ? "Incorrect email or password."
           : error.message,
       );
@@ -136,7 +137,7 @@ export default function Page() {
     await finishSignIn();
   };
 
-  const signInWith = async (strategy: OAuthStrategy) => {
+  const signInWithGoogle = async (strategy: OAuthStrategy) => {
     const { error } = await signIn.sso({
       strategy,
       redirectCallbackUrl: "/authentication/sso-callback",
@@ -146,7 +147,25 @@ export default function Page() {
     if (error) {
       console.warn(JSON.stringify(error, null, 2));
       setErrorMessage(
-        "Something went wrong while signing in with Google. Please try again.",
+        "Something went wrong while signing in with Google authentication. Please try again.",
+      );
+
+      return;
+    }
+    console.log("hi");
+  };
+
+  const signInWithLinkedIn = async (strategy: OAuthStrategy) => {
+    const { error } = await signIn.sso({
+      strategy,
+      redirectCallbackUrl: "/authentication/sso-callback",
+      redirectUrl: "/",
+    });
+    console.log(error);
+    if (error) {
+      console.warn(JSON.stringify(error, null, 2));
+      setErrorMessage(
+        "Something went wrong while signing in with LinkedIn authentication. Please try again.",
       );
 
       return;
@@ -209,7 +228,9 @@ export default function Page() {
         )}
 
         <p className="text-neutral-400">You&apos;re already signed in.</p>
-        <Link href="/" className="underline">Go to homepage</Link>
+        <Link href="/" className="underline">
+          Go to homepage
+        </Link>
       </main>
     );
   }
@@ -231,10 +252,19 @@ export default function Page() {
             {/* Google */}
             <button
               type="button"
-              onClick={() => signInWith("oauth_google")}
-              className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] border border-neutral-800 bg-neutral-900 text-[16px] transition hover:bg-neutral-800"
+              onClick={() => signInWithGoogle("oauth_google")}
+              className="mb-5 flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] border border-neutral-800 bg-neutral-900 text-[16px] transition hover:bg-neutral-800"
             >
               <span>Continue with Google</span>
+            </button>
+
+            {/* LinkedIn */}
+            <button
+              type="button"
+              onClick={() => signInWithLinkedIn("oauth_linkedin_oidc")}
+              className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] border border-neutral-800 bg-neutral-900 text-[16px] transition hover:bg-neutral-800"
+            >
+              <span>Continue with LinkedIn</span>
             </button>
 
             {/* Divider */}

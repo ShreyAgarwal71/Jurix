@@ -3,6 +3,7 @@
 import { useAuth, useClerk, useSignIn, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+
 import { API_URL } from "@/lib/api";
 
 export default function Page() {
@@ -11,200 +12,155 @@ export default function Page() {
   const { signUp } = useSignUp();
   const { getToken } = useAuth();
   const router = useRouter();
-  const hasRun = useRef(false);
+
+  // Reuse the same operation across rerenders and StrictMode effects.
+  const completion = useRef<Promise<string> | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const syncUserWithBackend = async () => {
-    setErrorMessage("");
-
-    try {
-      const token = await getToken();
-
-      if (!token) {
-        console.error("No Clerk session token found");
-        setErrorMessage(
-          "We couldn't create your session. Please try signing in again.",
-        );
-
-        return false;
-      }
-
-      const response = await fetch(`${API_URL}/auth/me`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      // Signed in with Clerk but hasn't accepted the current terms yet
-      if (response.status === 403) {
-        router.push("/terms");
-        return true;
-      }
-
-      if (!response.ok) {
-        console.error("Backend authentication failed:", response.status);
-        setErrorMessage(
-          "Something went wrong while signing you in. Please try again.",
-        );
-
-        return false;
-      }
-
-      router.push("/research");
-      return true;
-    } catch (error) {
-      console.error(error);
-      setErrorMessage(
-        "We couldn't reach the server. Check your connection and try again.",
-      );
-
-      return false;
-    }
-  };
-
-  const navigateToSignIn = () => {
-    router.push("/authentication/sign-in");
-  };
-
-  const finalizeSignIn = async () => {
-    await signIn.finalize({
-      navigate: async ({ session }) => {
-        if (session?.currentTask) {
-          console.log(session?.currentTask);
-          return;
-        }
-      },
-    });
-    await syncUserWithBackend();
-  };
-
-  const finalizeSignUp = async () => {
-    await signUp.finalize({
-      navigate: async ({ session }) => {
-        if (session?.currentTask) {
-          console.log(session?.currentTask);
-          return;
-        }
-      },
-    });
-    await syncUserWithBackend();
-  };
-
   useEffect(() => {
-    (async () => {
-      if (!clerk.loaded || hasRun.current) {
-        return;
-      }
+    if (!clerk.loaded) return;
 
-      // Prevent rerunning during active session
-      hasRun.current = true;
+    let cancelled = false;
 
+    async function completeSignIn(): Promise<string> {
       try {
-        if (signIn.status === "complete") {
-          await finalizeSignIn();
-          return;
-        }
-
-        // Transfer signup to signin for registered accounts
+        // Existing account: transfer sign-up into sign-in.
         if (signUp.isTransferable) {
-          await signIn.create({ transfer: true });
-          const signInStatus = signIn.status as
-            | typeof signIn.status
-            | "complete";
-          if (signInStatus === "complete") {
-            await finalizeSignIn();
-            return;
+          const result = await signIn.create({
+            transfer: true,
+          });
+
+          if (result.error) throw result.error;
+        } else if (signIn.isTransferable) {
+          // New account: transfer sign-in into sign-up.
+          const result = await signUp.create({
+            transfer: true,
+          });
+
+          if (result.error) throw result.error;
+        }
+
+        const navigate = async ({
+          session,
+        }: {
+          session: { currentTask?: unknown } | null;
+        }) => {
+          if (session?.currentTask) {
+            throw new Error("Additional verification required");
           }
+        };
 
-          return navigateToSignIn();
-        }
+        if (signIn.status === "complete") {
+          const result = await signIn.finalize({
+            navigate,
+          });
 
-        if (
-          signIn.status === "needs_first_factor" &&
-          !signIn.supportedFirstFactors?.every(
-            (f) => f.strategy === "enterprise_sso",
-          )
-        ) {
-          return navigateToSignIn();
-        }
+          if (result.error) throw result.error;
+        } else if (signUp.status === "complete") {
+          const result = await signUp.finalize({
+            navigate,
+          });
 
-        // Transfer to signup if user signs in with unregistered account
-        if (signIn.isTransferable) {
-          await signUp.create({ transfer: true });
-          if (signUp.status === "complete") {
-            await finalizeSignUp();
-            return;
-          }
-          return router.push("/");
-        }
-
-        if (signUp.status === "complete") {
-          await finalizeSignUp();
-          return;
-        }
-
-        // If signin/signup account with already active session
-        if (signIn.existingSession || signUp.existingSession) {
+          if (result.error) throw result.error;
+        } else {
           const sessionId =
             signIn.existingSession?.sessionId ||
             signUp.existingSession?.sessionId;
-          if (sessionId) {
-            await clerk.setActive({
-              session: sessionId,
-              navigate: async ({ session }) => {
-                if (session?.currentTask) {
-                  console.log(session?.currentTask);
-                  return;
-                }
-              },
-            });
-            await syncUserWithBackend();
-            return;
+
+          if (!sessionId) {
+            throw new Error("Incomplete social sign-in");
           }
+
+          await clerk.setActive({
+            session: sessionId,
+            navigate,
+          });
         }
-      } catch (error) {
-        console.error(error);
-        setErrorMessage(
-          "Something went wrong while signing you in with Google. Please try again.",
+
+        const token = await getToken();
+
+        if (!token) {
+          throw new Error("Missing session token");
+        }
+
+        const response = await fetch(`${API_URL}/auth/sync`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error("Backend profile sync failed");
+        }
+
+        const body = await response.json();
+
+        if (typeof body.terms_accepted !== "boolean") {
+          throw new Error("Invalid backend response");
+        }
+
+        // Existing users go home; new users review terms first.
+        return body.terms_accepted ? "/" : "/terms";
+      } catch {
+        // Finalization may have activated a session before sync failed.
+        try {
+          await clerk.signOut();
+        } catch {
+          // Still show the retry path if Clerk cannot be reached.
+        }
+
+        throw new Error(
+          "Social sign-in was cancelled or failed. Please try again.",
         );
       }
-    })();
-  }, [clerk, signIn, signUp]);
+    }
+
+    completion.current ??= completeSignIn();
+
+    void completion.current.then(
+      (destination) => {
+        if (!cancelled) {
+          router.push(destination);
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setErrorMessage(
+            "Social sign-in was cancelled or failed. Please try again.",
+          );
+        }
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clerk, signIn, signUp, getToken, router]);
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
-      {!errorMessage && <p className="text-neutral-400">Signing you in...</p>}
-
-      {errorMessage && (
-        <div className="w-full max-w-xl space-y-6">
+      {errorMessage ? (
+        <>
           <div
             role="alert"
-            className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
+            className="w-full max-w-xl rounded-lg border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
           >
-            <p>{errorMessage}</p>
+            {errorMessage}
           </div>
 
-          <button
-            type="button"
-            onClick={syncUserWithBackend}
-            className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99]"
+          <a
+            href="/authentication/sign-in"
+            className="rounded-lg border border-neutral-800 px-4 py-3"
           >
-            <span>Try again</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={navigateToSignIn}
-            className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] border border-neutral-800 bg-neutral-900 text-[16px] transition hover:bg-neutral-800"
-          >
-            <span>Back to sign in</span>
-          </button>
-        </div>
+            Try signing in again
+          </a>
+        </>
+      ) : (
+        <p className="text-neutral-400">Signing you in...</p>
       )}
 
-      <div id="clerk-captcha"></div>
+      <div id="clerk-captcha" />
     </main>
   );
 }
