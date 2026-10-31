@@ -13,16 +13,32 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path: string, token?: string | null, options: RequestInit = {}) {
+export async function apiRequest(
+  path: string,
+  token?: string | null,
+  options: RequestInit = {},
+) {
+  const headers = new Headers(options.headers);
+
+  const isFormData =
+    typeof FormData !== "undefined" &&
+    options.body instanceof FormData;
+
+  if (isFormData) {
+    headers.delete("Content-Type");
+  } else if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
+    headers,
   });
-  // A proxy or crash can return a body that is not JSON; that must not hide the status.
+  // A proxy or crash may return non-JSON; preserve a useful HTTP error.
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ApiError(

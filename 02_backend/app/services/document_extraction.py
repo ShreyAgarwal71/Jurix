@@ -7,8 +7,11 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 from fastapi import HTTPException
 from lxml.etree import XMLSyntaxError
+from pdfminer.pdfexceptions import PDFException
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
+
+from app.services.document_layout import ExtractedDocument, extract_pdf_layout
 
 MAX_DOCX_EXPANDED_BYTES = 100_000_000
 
@@ -24,8 +27,8 @@ def extract_txt(content: bytes) -> str:
         ) from None
 
 
-def extract_pdf(content: bytes) -> str:
-    """Extract text from a PDF without attempting OCR."""
+def extract_pdf_document(content: bytes) -> ExtractedDocument:
+    """Preserve visual line/paragraph spacing without attempting OCR."""
     try:
         reader = PdfReader(BytesIO(content))
 
@@ -35,10 +38,10 @@ def extract_pdf(content: bytes) -> str:
                 detail="document_unreadable",
             )
 
-        return "\n".join(page.extract_text() or "" for page in reader.pages)
+        return extract_pdf_layout(content)
     except HTTPException:
         raise
-    except (PyPdfError, ValueError, EOFError):
+    except (PyPdfError, PDFException, ValueError, EOFError, OSError):
         raise HTTPException(
             status_code=422,
             detail="document_unreadable",
@@ -81,3 +84,8 @@ def extract_docx(content: bytes) -> str:
             status_code=422,
             detail="document_unreadable",
         ) from None
+
+
+def extract_pdf(content: bytes) -> str:
+    """Compatibility helper for callers needing only canonical PDF text."""
+    return extract_pdf_document(content).text

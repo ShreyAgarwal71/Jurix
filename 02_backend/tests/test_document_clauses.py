@@ -17,6 +17,7 @@ from app.schemas.documents import PasteDocumentRequest
 from app.services import documents
 from app.services.backfill_clauses import run_backfill
 from app.services.clause_splitting import SplitClause
+from app.services.document_layout import ExtractedDocument
 
 TEXT = "Lease 🏠\n\n1. Rent\nMonthly.\n\n2. Term\nOne year.\n"
 
@@ -50,7 +51,9 @@ def old_document(db, text=TEXT):
 @pytest.mark.parametrize("upload", [False, True])
 def test_new_document_saves_exact_clause_partition(db, upload):
     if upload:
-        with patch.object(documents, "extract_with_timeout", return_value=TEXT):
+        with patch.object(
+            documents, "extract_document_with_timeout", return_value=ExtractedDocument(text=TEXT)
+        ):
             doc = documents.create_uploaded_document(db, "owner", TEXT.encode(), "lease.txt")
     else:
         doc = documents.create_pasted_document(db, "owner", PasteDocumentRequest(text=TEXT))
@@ -147,3 +150,57 @@ def test_backfill_never_replaces_even_a_partial_existing_clause_set(db):
     assert documents.backfill_document_clauses(db, doc.id) == 0
     clauses = list(db.scalars(select(Clause).where(Clause.document_id == doc.id)))
     assert len(clauses) == 1 and clauses[0].id == saved_id
+
+
+def test_layout_hierarchy_is_saved_and_reopening_does_not_reparse(db):
+    from app.services.document_layout import DocumentLayout, LayoutLine
+
+    text = "Accounts\n\n" + "The user provides accurate details. " * 8
+    layout = DocumentLayout(
+        lines=[
+            LayoutLine(
+                start=0,
+                end=8,
+                page=1,
+                x0=40,
+                top=40,
+                x1=200,
+                bottom=58,
+                page_width=600,
+                page_height=800,
+                size=18,
+                bold=True,
+            ),
+            LayoutLine(
+                start=10,
+                end=len(text),
+                page=1,
+                x0=40,
+                top=90,
+                x1=550,
+                bottom=102,
+                page_width=600,
+                page_height=800,
+                size=12,
+                bold=False,
+            ),
+        ]
+    )
+    with patch.object(
+        documents,
+        "extract_document_with_timeout",
+        return_value=ExtractedDocument(text=text, layout=layout),
+    ):
+        doc = documents.create_uploaded_document(db, "owner", b"%PDF-fixture", "fixture.pdf")
+    db.expire_all()
+    with patch.object(
+        documents, "split_clauses", side_effect=AssertionError("GET must not reparse")
+    ):
+        stored, clauses = documents.get_document_with_clauses(db, "owner", doc.id)
+        assert stored.extraction_layout["lines"][0]["size"] == 18
+        assert clauses[0].structure == {
+            "heading_path": ["Accounts"],
+            "section_position": 1,
+            "is_continuation": False,
+        }
+        assert clauses[0].text == text

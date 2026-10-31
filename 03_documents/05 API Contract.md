@@ -879,3 +879,10 @@ Example oversized upload:
 8. Noah: remove padding citations without losing a still-supported sentence, reject a sentence failing only the independent check, make report counts exactly match visible/rejected content, preserve honest legacy labels, and reopen immutable saved answers.
 9. Noah: retain the existing quick retrieval benchmark; store full evaluation runs with fixed denominators, contract fixtures, exact commit/dirty metadata, case-level evidence and errors, honest readability/comparison/freshness, and admin-only access. Validate CI with fixtures.
 10. All: update schemas, examples, mocks and affected clients together. Document-only agreement does not make these interfaces implemented. Shrey owns this contract; each service owner owns matching behavior and reports deviations before integration. Test the agreed paths and both 200/202 research outcomes before the November 5 rehearsal.
+
+
+### PDF layout and hierarchy extension — October 31, 2026
+
+New PDF uploads construct canonical extracted text and per-line source geometry together. Text offsets remain Unicode code points; stored clause slices must cover that canonical string exactly. Geometry is internal extraction metadata and is not included in document summaries. Existing documents retain their original text, IDs, offsets and parsing results; no GET request reparses them. OCR remains unsupported.
+
+Clause objects additionally expose `heading_path` (array of parent headings followed by the current heading), `section_position` (nullable one-based section identifier within this document), and `is_continuation` (boolean). A long section may produce multiple numbered reading blocks sharing the same section position and heading path; subsequent blocks have continuation true. This avoids presenting a size-based split as a new original legal clause. Legacy/unstructured results default to an empty heading path, null section position and continuation false. A parent heading with no separate body is included with its first child's text, while remaining in that child's heading path. These fields describe detected structure, not legal certainty.

@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from app.services.document_extraction import (
     extract_docx,
-    extract_pdf,
+    extract_pdf_document,
     extract_txt,
 )
 
@@ -17,14 +17,14 @@ def main() -> None:
     content = sys.stdin.buffer.read()
 
     extractors = {
-        "pdf": extract_pdf,
+        "pdf": extract_pdf_document,
         "docx": extract_docx,
         "txt": extract_txt,
     }
 
     try:
-        text = extractors[file_format](content)
-        result = {"text": text}
+        extracted = extractors[file_format](content)
+        result = extracted.model_dump() if file_format == "pdf" else {"text": extracted}
     except HTTPException as exc:
         result = {
             "error": {

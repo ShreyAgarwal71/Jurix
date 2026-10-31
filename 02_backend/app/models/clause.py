@@ -8,6 +8,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import APP_SCHEMA, Base
@@ -74,4 +75,8 @@ class Clause(Base):
     end_char: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
+    )
+
+    structure: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
     )

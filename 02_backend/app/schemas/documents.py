@@ -31,8 +31,8 @@ class PasteDocumentRequest(BaseModel):
     text: Annotated[str, StringConstraints(strict=True)]
 
 
-class DocumentResponse(BaseModel):
-    """Stored document data returned to its owner."""
+class DocumentSummary(BaseModel):
+    """Document metadata used in lists."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -43,14 +43,29 @@ class DocumentResponse(BaseModel):
     file_name: str | None
     size_bytes: int | None
     character_count: int
-    text: str
     status: Literal["ready"]
     created_at: AwareDatetime
     updated_at: AwareDatetime
     disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
     clause_count: int
-    clauses: list[ClauseResponse]
 
     @field_serializer("created_at", "updated_at", when_used="json")
     def serialize_timestamp(self, value: datetime) -> str:
         return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+class DocumentResponse(DocumentSummary):
+    """A complete document, including its text and clauses."""
+
+    text: str
+    clauses: list[ClauseResponse]
+
+
+class DocumentListResponse(BaseModel):
+    """One page of the signed-in user's documents."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    documents: list[DocumentSummary]
+    next_cursor: str | None
+    disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."

@@ -3,3 +3,5 @@
 !app/services/
 !app/services/document_worker.py
 !app/services/document_extraction.py
+!app/services/document_layout.py
+!app/services/clause_splitting.py
