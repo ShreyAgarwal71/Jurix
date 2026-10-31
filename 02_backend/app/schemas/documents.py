@@ -9,6 +9,8 @@ from pydantic import (
     field_serializer,
 )
 
+from app.schemas.clauses import ClauseResponse
+
 DocumentTitle = Annotated[
     str,
     StringConstraints(
@@ -46,6 +48,8 @@ class DocumentResponse(BaseModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
+    clause_count: int
+    clauses: list[ClauseResponse]
 
     @field_serializer("created_at", "updated_at", when_used="json")
     def serialize_timestamp(self, value: datetime) -> str:

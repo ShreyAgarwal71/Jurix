@@ -34,6 +34,26 @@ Each upload creates a separate non-root, read-only extraction container with no 
 
 If Docker is interrupted during processing, check for leftover `jurix-extract-` containers with `docker ps -a --filter name=jurix-extract-`. Only remove a container once it is known to be abandoned; another request may still be processing it.
 
+## Stored document clauses and older documents
+
+After pulling clause storage changes, run `uv run alembic upgrade head` from `02_backend`. New uploads and pasted documents save numbered clauses in the same transaction as the document. `GET /documents/{document_id}` checks document ownership and returns the saved clauses without reparsing, preserving their IDs. `prepare_explanation_batch` in `app/services/clause_explanation_adapter.py` adapts up to ten stored clauses for the explanation prompt and returns the number-to-ID mapping; the explanation endpoint must use this adapter when implemented.
+
+Local Docker databases are separate unless teammates explicitly configure the same database server. Git does not transfer uploaded documents. Each database may therefore have different older documents without clauses. Preview the configured database first:
+
+```bash
+uv run python -m app.services.backfill_clauses --dry-run
+```
+
+The default is also preview-only. To create the missing clauses explicitly:
+
+```bash
+uv run python -m app.services.backfill_clauses --apply
+```
+
+Optional `--document-id <id>` restricts the run to one document (repeat for several); `--batch-size 100` controls how many document IDs are loaded per batch, within 1–1000. This is an operator command across the configured database, not a user-facing endpoint. Verify the database configuration before applying it. It makes no AI or Docker extraction calls, prints aggregate counts without document contents or credentials, and leaves original document text unchanged.
+
+Each document is locked and committed atomically. Documents with any saved clauses are skipped; reruns preserve IDs and existing explanations. Partial existing clause sets are intentionally not repaired. Failed documents are rolled back, other documents continue, and the command exits nonzero if any failed; prior successes remain committed. Fix the cause and rerun for documents still missing clauses. A database with no missing clauses is a successful no-op. Concurrent changes may make the initial candidate count differ from the number processed.
+
 ## Backend layout
 
 ```

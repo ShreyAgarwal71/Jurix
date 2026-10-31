@@ -2,10 +2,13 @@ from pathlib import PurePosixPath
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.clause import Clause
 from app.models.documents import Document
 from app.schemas.documents import DocumentTitle, PasteDocumentRequest
+from app.services.clause_splitting import split_clauses
 from app.services.document_processing import extract_with_timeout
 
 MAX_PASTE_CHARACTERS = 100_000
@@ -16,6 +19,42 @@ SUPPORTED_FILE_FORMATS = {"pdf", "docx", "txt"}
 def normalize_document_text(text: str) -> str:
     """Remove a leading BOM and normalize line endings."""
     return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def save_document_with_clauses(
+    db: Session,
+    document: Document,
+) -> Document:
+    """Save a new document and its clauses together."""
+    split_results = split_clauses(document.text)
+
+    if not split_results:
+        raise HTTPException(422, detail="empty_document")
+
+    try:
+        db.add(document)
+        db.flush()
+
+        for result in split_results:
+            db.add(
+                Clause(
+                    document_id=document.id,
+                    position=result.position,
+                    heading=result.heading,
+                    text=result.text,
+                    start_char=result.start_char,
+                    end_char=result.end_char,
+                )
+            )
+
+        db.commit()
+        db.refresh(document)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return document
 
 
 def create_pasted_document(
@@ -56,16 +95,7 @@ def create_pasted_document(
         status="ready",
     )
 
-    db.add(document)
-
-    try:
-        db.commit()
-        db.refresh(document)
-    except Exception:
-        db.rollback()
-        raise
-
-    return document
+    return save_document_with_clauses(db, document)
 
 
 def create_uploaded_document(
@@ -137,13 +167,76 @@ def create_uploaded_document(
         status="ready",
     )
 
-    db.add(document)
+    return save_document_with_clauses(db, document)
 
+
+def get_document_with_clauses(
+    db: Session,
+    user_id: str,
+    document_id: str,
+) -> tuple[Document, list[Clause]]:
+    """Load an owned document and its saved clauses."""
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.user_id == user_id,
+        )
+    )
+
+    if document is None:
+        raise HTTPException(
+            404,
+            detail="document_not_found",
+        )
+
+    clauses = list(
+        db.scalars(
+            select(Clause).where(Clause.document_id == document.id).order_by(Clause.position)
+        ).all()
+    )
+
+    return document, clauses
+
+
+def backfill_document_clauses(
+    db: Session,
+    document_id: str,
+) -> int:
+    """Create missing clauses for an existing document."""
     try:
+        document = db.scalar(select(Document).where(Document.id == document_id).with_for_update())
+
+        if document is None:
+            raise HTTPException(404, detail="document_not_found")
+
+        existing_clause_id = db.scalar(
+            select(Clause.id).where(Clause.document_id == document.id).limit(1)
+        )
+
+        if existing_clause_id is not None:
+            db.commit()
+            return 0
+
+        split_results = split_clauses(document.text)
+
+        if not split_results:
+            raise HTTPException(422, detail="empty_document")
+
+        for result in split_results:
+            db.add(
+                Clause(
+                    document_id=document.id,
+                    position=result.position,
+                    heading=result.heading,
+                    text=result.text,
+                    start_char=result.start_char,
+                    end_char=result.end_char,
+                )
+            )
+
         db.commit()
-        db.refresh(document)
+        return len(split_results)
+
     except Exception:
         db.rollback()
         raise
-
-    return document

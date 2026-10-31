@@ -146,6 +146,7 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             "Try again after the extraction worker is available."
         ),
         "document_processing_failed": ("Document processing failed unexpectedly."),
+        "document_not_found": "Document not found.",
     }
     if isinstance(exc.detail, str) and exc.detail in messages:
         response = error_response(
