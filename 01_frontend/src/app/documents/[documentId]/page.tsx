@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { ApiError } from "@/lib/api";
 import { getDocument, type DocumentDetail } from "@/lib/documents";
@@ -146,6 +147,8 @@ export default function DocumentPage() {
             {" · "}
             {new Date(document.created_at).toLocaleDateString()}
           </p>
+
+          <AddToMatterButton itemType="document" itemId={document.document_id} />
 
           <ClauseList
             document={document}

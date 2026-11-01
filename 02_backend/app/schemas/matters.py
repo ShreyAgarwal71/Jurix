@@ -7,6 +7,7 @@ from pydantic import (
     Field,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 
 from app.schemas.intake import Jurisdiction
@@ -42,12 +43,18 @@ ResearchQueryId = Annotated[
 class MatterCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: MatterName
+    name: MatterName | None = None
     description: str | None = None
     jurisdiction: Jurisdiction | None = None
     status: MatterStatus = "open"
     tags: list[Tag] = Field(default_factory=list)
     research_query_id: ResearchQueryId | None = None
+
+    @model_validator(mode="after")
+    def require_name_or_research_query(self):
+        if self.name is None and self.research_query_id is None:
+            raise ValueError("A name is required")
+        return self
 
 
 class MatterUpdate(BaseModel):

@@ -42,7 +42,7 @@ describe("signed-in pages", () => {
     expect(mocks.protect).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["/", "/terms", "/authentication/sign-in", "/settingsx", "/documentsx"])(
+  it.each(["/", "/terms", "/authentication/sign-in", "/settingsx", "/documentsx", "/mattersx"])(
     "leaves %s open",
     async (pathname) => {
       await visit(pathname);
@@ -51,12 +51,17 @@ describe("signed-in pages", () => {
     },
   );
 
-  it.each(["/research", "/sources/1", "/admin/statute-status", "/documents", "/documents/doc-1"])(
-    "still protects %s",
-    async (pathname) => {
-      await visit(pathname);
+  it.each([
+    "/research",
+    "/sources/1",
+    "/admin/statute-status",
+    "/documents",
+    "/documents/doc-1",
+    "/matters",
+    "/matters/matter-1",
+  ])("still protects %s", async (pathname) => {
+    await visit(pathname);
 
-      expect(mocks.protect).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(mocks.protect).toHaveBeenCalledTimes(1);
+  });
 });

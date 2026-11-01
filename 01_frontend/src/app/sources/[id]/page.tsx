@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
+import { sourceItemType } from "@/lib/matters";
+import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { CorpusStamp, type Corpus } from "../../components/corpus-stamp";
 
@@ -146,6 +148,10 @@ export default function SourcePage() {
                 : "No effective date stated by the source"}
             </p>
             <CorpusStamp corpus={source.corpus} />
+            <AddToMatterButton
+              itemType={sourceItemType(source.source_type)}
+              itemId={String(source.id)}
+            />
           </header>
 
           <p className="text-xs font-bold uppercase tracking-wide">
