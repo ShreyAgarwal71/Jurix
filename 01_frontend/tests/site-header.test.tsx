@@ -45,6 +45,12 @@ describe("site header", () => {
     expect(mocks.signOut).toHaveBeenCalledWith({ redirectUrl: "/" });
   });
 
+  it("links a signed-in user to their matters", () => {
+    mocks.signedIn = true;
+    render(<SiteHeader />);
+    expect(screen.getByRole("link", { name: "Matters" }).getAttribute("href")).toBe("/matters");
+  });
+
   it("stays off the authentication pages", () => {
     mocks.signedIn = true;
     mocks.pathname = "/authentication/sign-in";
