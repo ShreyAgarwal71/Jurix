@@ -17,6 +17,7 @@ vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => {
     // A promise that never settles keeps the page in its Suspense fallback.
     if (mocks.searchPending) throw new Promise(() => {});

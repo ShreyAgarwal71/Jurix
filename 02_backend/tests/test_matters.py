@@ -1,4 +1,5 @@
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -7,6 +8,7 @@ from app.core.db import engine, get_db
 from app.main import app
 from app.models.research_query import ResearchQuery
 from app.models.user import User
+from app.services.matters import _name_from_query
 
 
 @pytest.fixture
@@ -163,3 +165,87 @@ def test_cannot_link_another_users_or_missing_research_request(client, matter_se
     listed = client.get("/matters")
     assert listed.status_code == 200
     assert listed.json() == []
+
+
+def confirmed_query(first_fact, jurisdiction="US-IN"):
+    return ResearchQuery(
+        jurisdiction=jurisdiction,
+        issue_category="housing",
+        confirmed_facts=[
+            {"fact_id": "fact_1", "text": first_fact},
+            {"fact_id": "fact_2", "text": "A later fact."},
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("jurisdiction", "scope"),
+    [("US-IN", "Indiana + federal law"), ("US-FED", "Federal law only")],
+)
+def test_name_is_the_scope_category_and_first_confirmed_fact(jurisdiction, scope):
+    query = confirmed_query("The landlord kept my deposit.", jurisdiction)
+    assert _name_from_query(query) == f"{scope} · housing · The landlord kept my deposit."
+
+
+def test_name_is_cut_to_120_characters():
+    name = _name_from_query(confirmed_query("x" * 200))
+    assert len(name) == 120
+    assert name.startswith("Indiana + federal law · housing · xxx")
+
+
+@pytest.mark.parametrize("facts", [None, []])
+def test_name_needs_a_confirmed_fact(facts):
+    query = ResearchQuery(jurisdiction="US-IN", issue_category="housing", confirmed_facts=facts)
+    with pytest.raises(HTTPException) as refused:
+        _name_from_query(query)
+    assert refused.value.status_code == 409
+    assert refused.value.detail == "facts_not_confirmed"
+
+
+def add_confirmed_query(session, user, jurisdiction="US-FED"):
+    query = confirmed_query("The landlord kept my deposit.", jurisdiction)
+    query.user_id = user.clerk_user_id
+    query.description = "My landlord kept my deposit after I moved out."
+    session.add(query)
+    session.flush()
+    return query
+
+
+def test_matter_from_a_request_is_named_and_scoped_from_it(client, matter_session, users):
+    query = add_confirmed_query(matter_session, users[0])
+    response = client.post("/matters", json={"research_query_id": query.id})
+    assert response.status_code == 201, response.text
+    matter = response.json()
+    assert matter["name"] == "Federal law only · housing · The landlord kept my deposit."
+    assert matter["jurisdiction"] == "US-FED"
+    assert matter["research_query_id"] == query.id
+
+
+def test_supplied_name_and_jurisdiction_override_the_request(client, matter_session, users):
+    query = add_confirmed_query(matter_session, users[0])
+    matter = create_matter(
+        client, name="My deposit", jurisdiction="US-IN", research_query_id=query.id
+    )
+    assert matter["name"] == "My deposit"
+    assert matter["jurisdiction"] == "US-IN"
+
+
+def test_unnamed_matter_from_an_unconfirmed_request_is_refused(client, matter_session, users):
+    query = add_query(matter_session, users[0])
+    response = client.post("/matters", json={"research_query_id": query.id})
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "facts_not_confirmed"
+    assert client.get("/matters").json() == []
+
+
+def test_unnamed_matter_from_another_users_request_is_not_found(client, matter_session, users):
+    query = add_confirmed_query(matter_session, users[1])
+    response = client.post("/matters", json={"research_query_id": query.id})
+    assert response.status_code == 404
+    assert client.get("/matters").json() == []
+
+
+def test_matter_without_a_name_or_a_request_is_refused(client):
+    response = client.post("/matters", json={"description": "No name"})
+    assert response.status_code == 422
+    assert client.get("/matters").json() == []

@@ -7,6 +7,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
 import { CorpusStamp } from "../../components/corpus-stamp";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { SaveAsMatterButton } from "../../components/save-as-matter-button";
 
 // The results of one research request (US-04-D, T-26): POST /research/retrieve for the request
 // in ?query_id=, shown hit by hit. Each acceptance criterion of US-04-D can be seen here:
@@ -222,6 +223,7 @@ function Results({ queryId }: { queryId: string }) {
         >
           {running ? "Running…" : "↻ Run again"}
         </button>
+        {found && <SaveAsMatterButton queryId={retrieval.query_id} />}
         {comparison && <ComparisonNote comparison={comparison} />}
       </div>
       {found ? (

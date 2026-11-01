@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { SaveAsMatterButton } from "../../components/save-as-matter-button";
 
 // The types below are the parts of the response of POST /research/generate that the page
 // reads; the whole schema is 02_backend/app/schemas/generation.py.
@@ -31,6 +32,8 @@ type Sentence = {
 // The answer for one retrieval. With "insufficient_support" no sentence passed the checks:
 // sentences is empty and message says so.
 type Answer = {
+  answer_id: string;
+  query_id: string; // the research request the answer belongs to
   retrieval_id: string; // the search results the answer was written from
   status: "answered" | "insufficient_support";
   sentences: Sentence[];
@@ -281,6 +284,9 @@ function AnswerReport({ answer }: { answer: Answer }) {
         ))}
       </p>
       <p className="text-sm text-right">{answer.word_count} words</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <SaveAsMatterButton queryId={answer.query_id} />
+      </div>
       <section aria-labelledby="sources" className="space-y-2">
         <h2 id="sources" className="text-xl font-bold">
           Sources

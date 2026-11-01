@@ -7,6 +7,19 @@ from app.models.research_query import ResearchQuery
 from app.models.user import User
 from app.schemas.matters import MatterCreate, MatterUpdate
 
+SCOPE_LABELS = {"US-IN": "Indiana + federal law", "US-FED": "Federal law only"}
+MATTER_NAME_CHARACTERS = 120
+
+
+def _name_from_query(query: ResearchQuery) -> str:
+    if not query.confirmed_facts:
+        raise HTTPException(409, detail="facts_not_confirmed")
+
+    scope = SCOPE_LABELS.get(query.jurisdiction, query.jurisdiction)
+    first_fact = query.confirmed_facts[0]["text"]
+    name = f"{scope} · {query.issue_category} · {first_fact}"
+    return name[:MATTER_NAME_CHARACTERS].rstrip()
+
 
 def _get_owned_matter(
     db: Session,
@@ -31,6 +44,9 @@ def create_matter(
     user: User,
     request: MatterCreate,
 ) -> Matter:
+    name = request.name
+    jurisdiction = request.jurisdiction.value if request.jurisdiction is not None else None
+
     if request.research_query_id is not None:
         query = db.scalar(
             select(ResearchQuery).where(
@@ -42,11 +58,14 @@ def create_matter(
         if query is None:
             raise HTTPException(404, detail="research_query_not_found")
 
+        name = name or _name_from_query(query)
+        jurisdiction = jurisdiction or query.jurisdiction
+
     matter = Matter(
         user_id=user.id,
-        name=request.name,
+        name=name,
         description=request.description,
-        jurisdiction=(request.jurisdiction.value if request.jurisdiction is not None else None),
+        jurisdiction=jurisdiction,
         status=request.status,
         tags=list(dict.fromkeys(request.tags)),
         research_query_id=request.research_query_id,
