@@ -7,7 +7,6 @@ from pydantic import (
     StringConstraints,
 )
 
-
 # Preserve Markdown and HTML as supplied.
 # Any frontend renderer must display raw HTML as text.
 NoteBody = Annotated[

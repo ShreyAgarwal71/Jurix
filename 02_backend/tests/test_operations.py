@@ -29,12 +29,12 @@ from app.models.operation import Operation
 from app.services import jobs
 from app.services.jobs import (
     JobFailure,
+    claim_job,
     envelope,
     fail_interrupted_jobs,
     mark_completed,
     mark_failed,
     mark_progress,
-    mark_running,
     run_job,
     start_job,
 )
@@ -139,7 +139,7 @@ def test_db_a_job_without_a_count_has_null_progress(client, session):
 
 def test_db_a_completed_job_shows_its_result_and_no_wait(client, session):
     job = start_job(session, OWNER, "explain_document", "doc-1", total=2, unit="clauses")
-    mark_running(session, job)
+    claim_job(session, job.id)
     mark_progress(session, job, 2)
     mark_completed(session, job, DOCUMENT_RESULT)
     PACER.hold(30)  # the shared pace is busy, but this job no longer waits for it
@@ -257,7 +257,7 @@ def test_db_a_second_start_while_the_first_is_active_returns_the_first(session):
 
     # The unique index refuses the second row, and start_job returns the active one instead.
     again = start_job(session, OWNER, "explain_document", "doc-1", total=2, unit="clauses")
-    mark_running(session, first)
+    claim_job(session, first.id)
     while_running = start_job(session, OWNER, "explain_document", "doc-1", total=2, unit="clauses")
 
     assert again.id == first.id
@@ -407,10 +407,24 @@ def test_db_each_change_of_a_job_moves_updated_at(job_session):
     assert job.updated_at > while_running[0] > created
 
 
+def test_db_run_job_leaves_a_job_another_worker_claimed_alone(job_session):
+    job = start_job(job_session, OWNER, "explain_document", "doc-1")
+    claim_job(job_session, job.id)  # another worker claimed it first
+
+    def work(db: Session, running_job: Operation) -> dict:
+        pytest.fail("run_job ran the work of a job that another worker runs")
+
+    run_job(job.id, work)
+
+    assert job.status == "running"
+    assert job.result is None
+    assert claim_job(job_session, job.id) is None  # only a queued job can be claimed
+
+
 def test_db_fail_interrupted_jobs_fails_queued_and_running_jobs_only(session):
     queued = start_job(session, OWNER, "explain_document", "doc-1")
     running = start_job(session, OWNER, "explain_document", "doc-2")
-    mark_running(session, running)
+    claim_job(session, running.id)
     completed = start_job(session, OWNER, "explain_document", "doc-3")
     mark_completed(session, completed, DOCUMENT_RESULT)
     failed = start_job(session, OWNER, "explain_document", "doc-4")
@@ -439,7 +453,7 @@ def test_db_fail_interrupted_jobs_fails_queued_and_running_jobs_only(session):
 
 def test_db_the_app_fails_a_running_job_when_it_starts(session, monkeypatch):
     job = start_job(session, OWNER, "explain_document", "doc-1")
-    mark_running(session, job)
+    claim_job(session, job.id)
     monkeypatch.setattr(main, "FAIL_INTERRUPTED_JOBS", True)  # tests/conftest.py turns it off
     monkeypatch.setattr(main, "SessionLocal", lambda: nullcontext(session))
 

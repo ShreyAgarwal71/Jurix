@@ -56,6 +56,10 @@ Optional `--document-id <id>` restricts the run to one document (repeat for seve
 
 Each document is locked and committed atomically. Documents with any saved clauses are skipped; reruns preserve IDs and existing explanations. Partial existing clause sets are intentionally not repaired. Failed documents are rolled back, other documents continue, and the command exits nonzero if any failed; prior successes remain committed. Fix the cause and rerun for documents still missing clauses. A database with no missing clauses is a successful no-op. Concurrent changes may make the initial candidate count differ from the number processed.
 
+## Clause explanations (T-72)
+
+After pulling, run `uv run alembic upgrade head` from `02_backend` (the new table `app.clause_explanations`). `POST /documents/{document_id}/explain` starts explaining a document's clauses: it answers 202 with the job envelope, `Location: /operations/<job_id>` and `Retry-After: 2`, or 200 with the document when every clause is already explained (no model call). The job explains ten clauses per model call under the shared pace, checks each explanation (at most 60 words, no flag of the advice rules; a clause that fails is asked once more alone), stores each batch before the next call, and stops at a batch that still fails, keeping what it stored. `GET /operations/{job_id}` polls the job; `GET /documents/{document_id}` returns each clause's `explanation` (null until it has one) and the document's `explanation_progress`. "Continue explaining" (a new start after a failed job) makes a new job for the missing clauses only.
+
 ## Backend layout
 
 ```

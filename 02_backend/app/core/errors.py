@@ -102,6 +102,12 @@ ERROR_MESSAGES = {
     "job_not_found": "Job not found.",
     "job_interrupted": "The server restarted while this job was running. Start it again.",
     "explanation_timeout": "Clause explanation timed out. Try again.",
+    "explanation_invalid_output": "The explanations could not be read. Try again.",
+    "explanation_check_failed": (
+        "An explanation read as advice and was not kept. Continue explaining to try the "
+        "remaining clauses."
+    ),
+    "answer_check_unavailable": "The advice check is temporarily unavailable. Try again.",
     # Our words for the contract's 500 internal_error (Common errors gives only the code).
     "internal_error": (
         "Something went wrong on our side. Try again, and tell the team if it keeps happening."

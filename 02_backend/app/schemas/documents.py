@@ -10,6 +10,7 @@ from pydantic import (
 )
 
 from app.schemas.clauses import ClauseResponse
+from app.schemas.explanations import ExplanationProgress
 
 DocumentTitle = Annotated[
     str,
@@ -59,6 +60,7 @@ class DocumentResponse(DocumentSummary):
 
     text: str
     clauses: list[ClauseResponse]
+    explanation_progress: ExplanationProgress
 
 
 class DocumentListResponse(BaseModel):

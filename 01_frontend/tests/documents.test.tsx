@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }) }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ documentId: "doc-1" }) }));
 vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
-vi.mock("../src/lib/documents", () => ({ getDocuments: mocks.getDocuments, getDocument: mocks.getDocument, pasteDocument: mocks.pasteDocument, uploadDocument: mocks.uploadDocument }));
+vi.mock("../src/lib/documents", () => ({ getDocuments: mocks.getDocuments, getDocument: mocks.getDocument, pasteDocument: mocks.pasteDocument, uploadDocument: mocks.uploadDocument, startExplanations: vi.fn(), getJob: vi.fn() }));
 
 const summary = (id = "doc-1", title = "Lease") => ({
   document_id: id, title, kind: "paste", format: "text", file_name: null,

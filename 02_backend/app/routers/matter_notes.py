@@ -11,7 +11,6 @@ from app.schemas.matter_notes import (
 )
 from app.services import matter_notes as note_service
 
-
 router = APIRouter(
     prefix="/matters/{matter_id}/notes",
     tags=["matter notes"],

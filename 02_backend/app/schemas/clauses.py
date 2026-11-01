@@ -1,5 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.explanations import ExplanationResponse
+
 
 class ClauseResponse(BaseModel):
     """A stored clause returned to the document's owner."""
@@ -16,3 +18,4 @@ class ClauseResponse(BaseModel):
     heading_path: list[str] = Field(default_factory=list)
     section_position: int | None = None
     is_continuation: bool = False
+    explanation: ExplanationResponse | None = None

@@ -4,9 +4,10 @@ per job, the work run after the response, and the envelope GET /operations/{job_
 How a job runs: the endpoint that starts one (T-72's clause explanations first) calls start_job,
 which stores a queued row, or returns the job already queued or running for the same user,
 operation and resource. It then hands run_job to FastAPI's background tasks
-(background.add_task(run_job, job.id, work)), which marks the job running, does the work and
-marks the job completed with the work's result, or failed with a safe error. The page polls the
-row through GET /operations/{job_id}.
+(background.add_task(run_job, job.id, work)), which claims the job (claim_job: queued becomes
+running in one UPDATE, so only one worker runs it), does the work and marks the job completed
+with the work's result, or failed with a safe error. The page polls the row through
+GET /operations/{job_id}.
 
 What a reader must know:
 - Every change of a job is committed at once, so that a poller sees it.
@@ -24,7 +25,7 @@ import logging
 from collections.abc import Callable
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -112,6 +113,24 @@ def active_job(db: Session, user_id: str, operation: str, resource_id: str) -> O
     )
 
 
+def latest_job(db: Session, user_id: str, operation: str, resource_id: str) -> Operation | None:
+    """The job queued or running for this user, operation and resource, else the one that ended
+    last, else None. Ordered by updated_at, which every change of a job moves: jobs started inside
+    one transaction (a test's) share their created_at, and an ended job's last change can be later
+    than a new job's start, so the active one is put first.
+    """
+    return db.scalar(
+        select(Operation)
+        .where(
+            Operation.user_id == user_id,
+            Operation.operation == operation,
+            Operation.resource_id == resource_id,
+        )
+        .order_by(Operation.status.in_(ACTIVE_STATUSES).desc(), Operation.updated_at.desc())
+        .limit(1)
+    )
+
+
 def get_job(db: Session, user_id: str, job_id: str) -> Operation:
     """This user's job with this id. Another user's id gets the same 404 job_not_found as an
     unknown one, so a 404 never tells whether an id exists.
@@ -122,10 +141,16 @@ def get_job(db: Session, user_id: str, job_id: str) -> Operation:
     return job
 
 
-def mark_running(db: Session, job: Operation) -> None:
-    """The job's work has started."""
-    job.status = "running"
+def claim_job(db: Session, job_id: str) -> Operation | None:
+    """Mark the queued job running and return it; None when it is not queued any more (another
+    worker claimed it first, or it already ended). One UPDATE, so two workers cannot both win."""
+    claimed = db.execute(
+        update(Operation)
+        .where(Operation.id == job_id, Operation.status == "queued")
+        .values(status="running")
+    ).rowcount
     db.commit()
+    return db.get(Operation, job_id) if claimed else None
 
 
 def mark_progress(db: Session, job: Operation, completed: int) -> None:
@@ -180,14 +205,16 @@ def envelope(job: Operation) -> JobResponse:
 
 
 def run_job(job_id: str, work: Callable[[Session, Operation], dict]) -> None:
-    """Run a job's work with a session of its own and store how the job ended: completed with
-    the dict the work returns, or failed with a safe error. The endpoint that starts the job
-    has FastAPI run this after its response: background.add_task(run_job, job.id, work).
+    """Claim the job (claim_job), run its work with a session of its own and store how the job
+    ended: completed with the dict the work returns, or failed with a safe error. A job that is
+    not queued any more is left alone. The endpoint that starts the job has FastAPI run this
+    after its response: background.add_task(run_job, job.id, work).
     """
     # SessionLocal is looked up here, when the job runs, so a test can hand the job its session.
     with SessionLocal() as db:
-        job = db.get(Operation, job_id)
-        mark_running(db, job)
+        job = claim_job(db, job_id)
+        if job is None:
+            return  # another worker runs it, or it has ended: its work must not run twice
         try:
             result = work(db, job)
             mark_completed(db, job, result)

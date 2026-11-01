@@ -393,6 +393,22 @@ def test_explain_batch_needs_a_clause_and_makes_no_call_without_one():
     assert client.prompts == []
 
 
+def test_explain_batch_adds_a_note_after_the_reply_format_and_before_the_retry_note():
+    client = FakeAiClient([GOOD_REPLY, "Sorry.", GOOD_REPLY, GOOD_REPLY])
+    prompt = build_prompt(CLAUSES)
+
+    explain_batch(client, CLAUSES, note="X")
+    explain_batch(client, CLAUSES, note="X")  # its first reply is malformed
+    explain_batch(client, CLAUSES)
+
+    assert client.prompts == [
+        prompt + "\n\nX",
+        prompt + "\n\nX",
+        prompt + "\n\nX" + RETRY_NOTE,
+        prompt,  # no note: the prompt as before
+    ]
+
+
 # --- Measuring -----------------------------------------------------------------------------------
 
 

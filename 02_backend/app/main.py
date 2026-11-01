@@ -19,9 +19,11 @@ from app.routers import (
     auth,
     case_law_status,
     documents,
+    explanations,
     health,
     intake,
     matter_items,
+    matter_notes,
     matters,
     operations,
     research,
@@ -31,7 +33,6 @@ from app.routers import (
     statute_status,
     terms,
     users,
-    matter_notes
 )
 from app.services.jobs import fail_interrupted_jobs
 
@@ -98,5 +99,6 @@ app.include_router(retrieval_benchmark.router)
 app.include_router(matters.router)
 app.include_router(matter_items.router)
 app.include_router(documents.router)
+app.include_router(explanations.router)
 app.include_router(users.router)
 app.include_router(matter_notes.router)

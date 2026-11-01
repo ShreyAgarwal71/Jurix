@@ -55,9 +55,7 @@ def test_add_repeat_list_and_remove_preserves_original(
     assert repeated.json() == first.json()
 
     count = matter_session.scalar(
-        select(func.count())
-        .select_from(MatterItem)
-        .where(MatterItem.matter_id == matter_id)
+        select(func.count()).select_from(MatterItem).where(MatterItem.matter_id == matter_id)
     )
     assert count == 1
 
@@ -66,9 +64,7 @@ def test_add_repeat_list_and_remove_preserves_original(
     assert listed.status_code == 200
     assert listed.json() == [first.json()]
     assert listed.json()[0]["title"] == "Research answer"
-    assert listed.json()[0]["href"] == (
-        "/research/answer?retrieval_id=retrieval"
-    )
+    assert listed.json()[0]["href"] == ("/research/answer?retrieval_id=retrieval")
 
     removed = client.delete(
         path + "/" + first.json()["id"],
@@ -78,9 +74,7 @@ def test_add_repeat_list_and_remove_preserves_original(
     assert client.get(path).json() == []
 
     # Query the database directly to prove the original remains.
-    assert matter_session.scalar(
-        select(Answer.id).where(Answer.id == answer.id)
-    ) == answer.id
+    assert matter_session.scalar(select(Answer.id).where(Answer.id == answer.id)) == answer.id
 
 
 def test_other_users_matter_is_hidden_for_every_operation(
@@ -108,9 +102,12 @@ def test_other_users_matter_is_hidden_for_every_operation(
 
     assert client.get(path).status_code == 404
     assert client.post(path, json=payload).status_code == 404
-    assert client.delete(
-        path + "/" + added["id"],
-    ).status_code == 404
+    assert (
+        client.delete(
+            path + "/" + added["id"],
+        ).status_code
+        == 404
+    )
 
     app.dependency_overrides[get_current_user] = lambda: users[0]
 
@@ -175,9 +172,12 @@ def test_delete_is_scoped_to_the_matter(
 
     # Even the owner cannot remove an association through
     # a different matter's URL.
-    assert client.delete(
-        f"/matters/{other_id}/items/{added['id']}",
-    ).status_code == 404
+    assert (
+        client.delete(
+            f"/matters/{other_id}/items/{added['id']}",
+        ).status_code
+        == 404
+    )
 
     assert len(client.get(path).json()) == 1
 
@@ -253,29 +253,41 @@ def test_statute_reference_resolves_and_removal_keeps_corpus(
     assert item["title"] == source.title
     assert item["href"] == f"/sources/{source.id}"
 
-    assert client.delete(
-        path + "/" + item["id"],
-    ).status_code == 204
+    assert (
+        client.delete(
+            path + "/" + item["id"],
+        ).status_code
+        == 204
+    )
 
-    assert matter_session.scalar(
-        select(StatuteChunk.id).where(
-            StatuteChunk.id == source.id,
+    assert (
+        matter_session.scalar(
+            select(StatuteChunk.id).where(
+                StatuteChunk.id == source.id,
+            )
         )
-    ) == source.id
+        == source.id
+    )
 
     # A statute ID cannot be saved as a case.
-    assert client.post(
-        path,
-        json={
-            "item_type": "case",
-            "item_id": str(source.id),
-        },
-    ).status_code == 404
+    assert (
+        client.post(
+            path,
+            json={
+                "item_type": "case",
+                "item_id": str(source.id),
+            },
+        ).status_code
+        == 404
+    )
 
-    assert client.post(
-        path,
-        json={
-            "item_type": "statute",
-            "item_id": "-1",
-        },
-    ).status_code == 422
+    assert (
+        client.post(
+            path,
+            json={
+                "item_type": "statute",
+                "item_id": "-1",
+            },
+        ).status_code
+        == 422
+    )
