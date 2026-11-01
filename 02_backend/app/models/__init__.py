@@ -6,13 +6,13 @@ from app.models.corpus_run import CorpusRun
 from app.models.documents import Document
 from app.models.matter import Matter
 from app.models.matter_item import MatterItem
+from app.models.matter_note import MatterNote
 from app.models.operation import Operation
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
 from app.models.terms import TermsAcceptance, TermsVersion
 from app.models.user import User
-from app.models.matter_note import MatterNote
 
 __all__ = [
     "Answer",
@@ -22,6 +22,7 @@ __all__ = [
     "Document",
     "Matter",
     "MatterItem",
+    "MatterNote",
     "Operation",
     "ResearchQuery",
     "Retrieval",
@@ -29,5 +30,4 @@ __all__ = [
     "TermsAcceptance",
     "TermsVersion",
     "User",
-    "MatterNote"
 ]

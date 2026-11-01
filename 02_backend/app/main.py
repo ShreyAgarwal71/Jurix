@@ -22,6 +22,7 @@ from app.routers import (
     health,
     intake,
     matter_items,
+    matter_notes,
     matters,
     operations,
     research,
@@ -31,7 +32,6 @@ from app.routers import (
     statute_status,
     terms,
     users,
-    matter_notes
 )
 from app.services.jobs import fail_interrupted_jobs
 

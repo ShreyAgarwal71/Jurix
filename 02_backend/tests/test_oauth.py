@@ -89,14 +89,15 @@ def test_new_identity_requires_terms_before_profile_creation(
     response = client.get("/auth/me", headers=headers)
 
     assert response.status_code == 403
-    assert response.json()["error"]["code"] == (
-        "terms_acceptance_required"
-    )
-    assert db.scalar(
-        select(User).where(
-            User.clerk_user_id == "t84-user",
+    assert response.json()["error"]["code"] == ("terms_acceptance_required")
+    assert (
+        db.scalar(
+            select(User).where(
+                User.clerk_user_id == "t84-user",
+            )
         )
-    ) is None
+        is None
+    )
 
     accept_terms(client, headers)
 
@@ -104,10 +105,13 @@ def test_new_identity_requires_terms_before_profile_creation(
 
     assert profile.status_code == 200
     assert profile.json()["email"] == "t84@example.test"
-    assert client.get(
-        "/terms/status",
-        headers=headers,
-    ).json()["accepted"] is True
+    assert (
+        client.get(
+            "/terms/status",
+            headers=headers,
+        ).json()["accepted"]
+        is True
+    )
 
 
 def test_repeated_terms_acceptance_reuses_the_profile(
@@ -124,22 +128,27 @@ def test_repeated_terms_acceptance_reuses_the_profile(
 
     accept_terms(client, headers)
 
-    assert client.get(
-        "/auth/me",
-        headers=headers,
-    ).json()["id"] == first_id
+    assert (
+        client.get(
+            "/auth/me",
+            headers=headers,
+        ).json()["id"]
+        == first_id
+    )
 
-    assert db.scalar(
-        select(func.count())
-        .select_from(User)
-        .where(User.clerk_user_id == "t84-user")
-    ) == 1
+    assert (
+        db.scalar(select(func.count()).select_from(User).where(User.clerk_user_id == "t84-user"))
+        == 1
+    )
 
-    assert db.scalar(
-        select(func.count())
-        .select_from(TermsAcceptance)
-        .where(TermsAcceptance.user_id == first_id)
-    ) == 1
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(TermsAcceptance)
+            .where(TermsAcceptance.user_id == first_id)
+        )
+        == 1
+    )
 
 
 def test_linked_account_keeps_profile_terms_research_answers_and_matters(
@@ -167,9 +176,7 @@ def test_linked_account_keeps_profile_terms_research_answers_and_matters(
         user_id="t84-user",
         jurisdiction="US-IN",
         issue_category="housing",
-        description=(
-            "My landlord kept my security deposit after I moved out."
-        ),
+        description=("My landlord kept my security deposit after I moved out."),
     )
     db.add(query)
     db.flush()
@@ -214,37 +221,48 @@ def test_linked_account_keeps_profile_terms_research_answers_and_matters(
     assert db.get(ResearchQuery, query.id).description == (
         "My landlord kept my security deposit after I moved out."
     )
-    assert db.get(
-        Answer,
-        answer.id,
-    ).retrieval_id == "t84-retrieval"
+    assert (
+        db.get(
+            Answer,
+            answer.id,
+        ).retrieval_id
+        == "t84-retrieval"
+    )
 
-    assert db.get(
-        Matter,
-        matter_id,
-    ).research_query_id == query.id
+    assert (
+        db.get(
+            Matter,
+            matter_id,
+        ).research_query_id
+        == query.id
+    )
 
-    assert list(
-        db.scalars(
-            select(TermsAcceptance.id).where(
-                TermsAcceptance.user_id == user_id,
+    assert (
+        list(
+            db.scalars(
+                select(TermsAcceptance.id).where(
+                    TermsAcceptance.user_id == user_id,
+                )
             )
         )
-    ) == acceptance_ids
+        == acceptance_ids
+    )
 
-    assert client.get(
-        f"/matters/{matter_id}",
-        headers=linked,
-    ).status_code == 200
+    assert (
+        client.get(
+            f"/matters/{matter_id}",
+            headers=linked,
+        ).status_code
+        == 200
+    )
 
     listed = client.get("/matters", headers=linked).json()
     assert matter_id in [row["id"] for row in listed]
 
-    assert db.scalar(
-        select(func.count())
-        .select_from(User)
-        .where(User.email == "t84@example.test")
-    ) == 1
+    assert (
+        db.scalar(select(func.count()).select_from(User).where(User.email == "t84@example.test"))
+        == 1
+    )
 
 
 def test_new_account_requires_an_email_claim(client, db):
@@ -265,14 +283,15 @@ def test_new_account_requires_an_email_claim(client, db):
     )
 
     assert response.status_code == 400
-    assert response.json()["error"]["code"] == (
-        "email_claim_required"
-    )
-    assert db.scalar(
-        select(User).where(
-            User.clerk_user_id == "t84-no-email",
+    assert response.json()["error"]["code"] == ("email_claim_required")
+    assert (
+        db.scalar(
+            select(User).where(
+                User.clerk_user_id == "t84-no-email",
+            )
         )
-    ) is None
+        is None
+    )
 
 
 def test_new_subject_cannot_take_over_matching_email(
@@ -290,10 +309,13 @@ def test_new_subject_cannot_take_over_matching_email(
     # Same email, different identity: it must not gain access.
     other = auth(subject="t84-other")
 
-    assert client.get(
-        "/auth/me",
-        headers=other,
-    ).status_code == 403
+    assert (
+        client.get(
+            "/auth/me",
+            headers=other,
+        ).status_code
+        == 403
+    )
 
     version = client.get("/terms/current").json()["version"]
 
@@ -307,21 +329,25 @@ def test_new_subject_cannot_take_over_matching_email(
     )
 
     assert response.status_code == 409
-    assert response.json()["error"]["code"] == (
-        "email_already_registered"
+    assert response.json()["error"]["code"] == ("email_already_registered")
+
+    assert (
+        db.scalar(
+            select(User).where(
+                User.clerk_user_id == "t84-other",
+            )
+        )
+        is None
     )
 
-    assert db.scalar(
-        select(User).where(
-            User.clerk_user_id == "t84-other",
-        )
-    ) is None
-
     assert db.get(User, user_id).clerk_user_id == "t84-user"
-    assert client.get(
-        "/auth/me",
-        headers=original,
-    ).status_code == 200
+    assert (
+        client.get(
+            "/auth/me",
+            headers=original,
+        ).status_code
+        == 200
+    )
 
 
 @pytest.mark.parametrize(
@@ -335,15 +361,21 @@ def test_missing_or_invalid_authentication_is_rejected(
     client,
     headers,
 ):
-    assert client.get(
-        "/auth/me",
-        headers=headers,
-    ).status_code == 401
+    assert (
+        client.get(
+            "/auth/me",
+            headers=headers,
+        ).status_code
+        == 401
+    )
 
-    assert client.get(
-        "/terms/status",
-        headers=headers,
-    ).status_code == 401
+    assert (
+        client.get(
+            "/terms/status",
+            headers=headers,
+        ).status_code
+        == 401
+    )
 
     response = client.post(
         "/terms/accept",
