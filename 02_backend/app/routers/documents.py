@@ -24,6 +24,7 @@ from app.services.documents import (
     get_document_with_clauses,
     list_documents,
 )
+from app.services.explanations import explanation_progress, explanations_by_clause
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -40,6 +41,10 @@ def build_document_response(
         db,
         user_id,
         document_id,
+    )
+    found = explanations_by_clause(db, document.id)
+    progress = explanation_progress(
+        db, user_id, document.id, total=len(clauses), explained=len(found)
     )
 
     return DocumentResponse(
@@ -67,9 +72,11 @@ def build_document_response(
                 start_char=clause.start_char,
                 end_char=clause.end_char,
                 **(clause.structure or {}),
+                explanation=found.get(clause.id),
             )
             for clause in clauses
         ],
+        explanation_progress=progress,
     )
 
 

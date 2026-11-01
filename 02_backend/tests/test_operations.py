@@ -407,6 +407,24 @@ def test_db_each_change_of_a_job_moves_updated_at(job_session):
     assert job.updated_at > while_running[0] > created
 
 
+def test_db_run_job_leaves_a_job_another_worker_claimed_alone(job_session):
+    job = start_job(job_session, OWNER, "explain_document", "doc-1")
+    mark_running(job_session, job)  # another worker claimed it first
+
+    def work(db: Session, running_job: Operation) -> dict:
+        pytest.fail("run_job ran the work of a job that another worker runs")
+
+    run_job(job.id, work)
+
+    assert job.status == "running"
+    assert job.result is None
+    # Imported here, not at the top, so that the file's other tests still load with a jobs.py
+    # that has no claim_job.
+    from app.services.jobs import claim_job
+
+    assert claim_job(job_session, job.id) is None  # only a queued job can be claimed
+
+
 def test_db_fail_interrupted_jobs_fails_queued_and_running_jobs_only(session):
     queued = start_job(session, OWNER, "explain_document", "doc-1")
     running = start_job(session, OWNER, "explain_document", "doc-2")
