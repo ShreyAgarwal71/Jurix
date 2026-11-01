@@ -152,15 +152,6 @@ export default function DocumentPage() {
             progress={progress}
             onChanged={refreshDocument}
           />
-
-          <section aria-labelledby="document-text" className="space-y-3">
-            <h2 id="document-text" className="text-xl font-semibold">
-              Extracted text
-            </h2>
-            <div className="whitespace-pre-wrap break-words rounded-lg border p-4">
-              {document.text}
-            </div>
-          </section>
         </>
       )}
     </main>
