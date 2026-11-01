@@ -52,7 +52,6 @@ type Answer = {
   // the checks removed, or "legacy", stored before the second check, with no report.
   validation_version?: ValidationVersion;
   validation_report?: ValidationReport | null;
-  advice_check?: "not_flagged" | null; // "not_flagged": the advice rules passed every sentence
 };
 
 // The advice-language check (02_backend/app/middleware) holds a flagged answer back with a 502
@@ -286,17 +285,21 @@ function sources(answer: Answer): ListedSource[] {
 // a two-check answer without support carries a report too, and there the removed sentences
 // are all the reader learns of the draft.
 function AnswerReport({ answer }: { answer: Answer }) {
+  // The "Checked" line and the list of what was removed, shown under either kind of answer.
+  const checks = (
+    <>
+      <CheckedLine
+        report={answer.validation_report}
+        version={answer.validation_version}
+      />
+      <RemovedList report={answer.validation_report} />
+    </>
+  );
   if (answer.status === "insufficient_support") {
     return (
       <>
         <p>{answer.message}</p>
-        <CheckedLine
-          report={answer.validation_report}
-          version={answer.validation_version}
-        />
-        {answer.validation_report && (
-          <RemovedList report={answer.validation_report} />
-        )}
+        {checks}
       </>
     );
   }
@@ -320,13 +323,7 @@ function AnswerReport({ answer }: { answer: Answer }) {
         ))}
       </p>
       <p className="text-sm text-right">{answer.word_count} words</p>
-      <CheckedLine
-        report={answer.validation_report}
-        version={answer.validation_version}
-      />
-      {answer.validation_report && (
-        <RemovedList report={answer.validation_report} />
-      )}
+      {checks}
       <section aria-labelledby="sources" className="space-y-2">
         <h2 id="sources" className="text-xl font-bold">
           Sources
@@ -341,20 +338,14 @@ function AnswerReport({ answer }: { answer: Answer }) {
                 {citation.citation}
               </Link>{" "}
               · {citation.title}
-              {citation.twoChecks && (
+              {(citation.twoChecks || citation.validated) && (
                 <>
                   {" "}
                   <span className="text-sm text-green-700 dark:text-green-300">
-                    Checked by two independent checks: supports the cited sentence
-                  </span>
-                </>
-              )}
-              {/* A legacy answer had one check: its label must not claim two. */}
-              {!citation.twoChecks && citation.validated && (
-                <>
-                  {" "}
-                  <span className="text-sm text-green-700 dark:text-green-300">
-                    Checked: supports the cited sentence
+                    {/* A legacy answer had one check: its label must not claim two. */}
+                    {citation.twoChecks
+                      ? "Checked by two independent checks: supports the cited sentence"
+                      : "Checked: supports the cited sentence"}
                   </span>
                 </>
               )}

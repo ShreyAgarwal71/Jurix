@@ -84,10 +84,10 @@ export function CheckedLine({
 }
 
 // What the checks removed and why, closed until the reader opens it, and nothing at all when
-// nothing was removed. A removed sentence is shown as a rejected draft sentence, never as part
-// of the answer.
-export function RemovedList({ report }: { report: ValidationReport }) {
-  if (report.removed_sentence_count + report.removed_citation_count === 0) {
+// there is no report or nothing was removed. A removed sentence is shown as a rejected draft
+// sentence, never as part of the answer.
+export function RemovedList({ report }: { report?: ValidationReport | null }) {
+  if (!report || report.removed_sentence_count + report.removed_citation_count === 0) {
     return null;
   }
   return (

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AnswerPage from "../src/app/research/answer/page";
 
@@ -89,6 +89,16 @@ const ANSWER = {
 };
 // The label of a listed source whose citations all passed the server's checks.
 const CHECKED = "Checked: supports the cited sentence";
+// The message of an answer without support.
+const NO_SUPPORT = "The retrieved sources did not support an answer that could be validated.";
+
+// POST /research/generate answers with the given answer; any other path is a test's mistake.
+function generateReturns(answer: object) {
+  mocks.apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/research/generate") return answer;
+    throw new Error(`Unexpected request: ${path}`);
+  });
+}
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -96,10 +106,7 @@ beforeEach(() => {
   mocks.signedIn = true;
   mocks.search = "retrieval_id=ret_demo_01";
   mocks.searchPending = false;
-  mocks.apiRequest.mockImplementation(async (path: string) => {
-    if (path === "/research/generate") return ANSWER;
-    throw new Error(`Unexpected request: ${path}`);
-  });
+  generateReturns(ANSWER);
 });
 
 describe("answer page", () => {
@@ -156,16 +163,15 @@ describe("answer page", () => {
   });
 
   it("shows the message of an answer without support and no sources", async () => {
-    const message = "The retrieved sources did not support an answer that could be validated.";
     mocks.apiRequest.mockResolvedValue({
       ...ANSWER,
       status: "insufficient_support",
       sentences: [],
       word_count: 0,
-      message,
+      message: NO_SUPPORT,
     });
     render(<AnswerPage />);
-    await screen.findByText(message);
+    await screen.findByText(NO_SUPPORT);
     expect(screen.queryByRole("heading", { name: "Sources" })).toBeNull();
     expect(screen.queryByText(/\d+ words/)).toBeNull();
   });
@@ -208,5 +214,220 @@ describe("answer page", () => {
       "/research/generate",
       "/research/generate",
     ]);
+  });
+});
+
+// --- The validation report (US-06-D: T-87, T-88; the contract, section 16) ----------------------
+
+// The sentences with both new check fields set on every citation: "passed" for an answer finished
+// by both checks (the support check of its passage and the second, independent check of its
+// sentence), null for a legacy answer stored before the second check existed.
+function withChecks(sentences: typeof ANSWER.sentences, check: "passed" | null) {
+  return sentences.map((sentence) => ({
+    ...sentence,
+    citations: sentence.citations.map((citation) => ({
+      ...citation,
+      support_check: check,
+      independent_check: check,
+    })),
+  }));
+}
+
+// A made-up third draft sentence that the second check rejected: its cited passage does not
+// state the 45-day deadline.
+const REJECTED =
+  "A tenant who gives no forwarding address loses the deposit once the 45-day deadline passes.";
+
+// The demo answer finished by both checks. The draft had three sentences: the second check
+// rejected the third, and the check of each citation dropped § 32-31-3-15 (source 1641) from the
+// second, which keeps § 32-31-3-14 and § 32-31-3-12. Two sources are left, numbered 1 and 2.
+const TWO_CHECK = {
+  ...ANSWER,
+  validation_version: "two_check_v1",
+  advice_check: "not_flagged",
+  sentences: withChecks([
+    ANSWER.sentences[0],
+    {
+      ...ANSWER.sentences[1],
+      citations: ANSWER.sentences[1].citations.filter((citation) => citation.source_id !== "1641"),
+    },
+  ], "passed"),
+  validation_report: {
+    candidate_sentence_count: 3,
+    kept_sentence_count: 2,
+    removed_sentence_count: 1,
+    removed_citation_count: 1,
+    removed_sentences: [
+      {
+        sentence_id: "sent_3",
+        text: REJECTED,
+        reasons: [
+          {
+            code: "independent_check_failed",
+            source_id: null,
+            message: "The cited sources do not state part of the sentence.",
+            unstated: ["the 45-day deadline"],
+          },
+        ],
+      },
+    ],
+    removed_citations: [
+      {
+        sentence_id: "sent_2",
+        source_id: "1641",
+        original_citation_number: null,
+        citation: "Ind. Code § 32-31-3-15",
+        code: "citation_not_supported",
+        message: "This source states no part of the sentence.",
+      },
+    ],
+  },
+};
+// The label of a listed source whose citations all passed both checks.
+const CHECKED_TWICE = "Checked by two independent checks: supports the cited sentence";
+
+describe("answer page: the validation report", () => {
+  beforeEach(() => {
+    generateReturns(TWO_CHECK);
+  });
+
+  it("says how many sentences were kept and removed, and lists what was removed and why", async () => {
+    render(<AnswerPage />);
+    // Criterion 56: the "Checked" line under the answer.
+    const line = await screen.findByText(
+      "Checked: 2 of 3 sentences kept, 1 removed, 1 citation removed",
+    );
+    expect(line.getAttribute("role")).toBe("status");
+    // The answer's paragraph holds one span per kept sentence, and the rejected one is not there.
+    const paragraph = screen.getByText(TWO_CHECK.sentences[0].text).parentElement!;
+    within(paragraph).getByText(TWO_CHECK.sentences[1].text);
+    expect(paragraph.children).toHaveLength(2);
+    expect(paragraph.textContent).not.toContain(REJECTED);
+    // The list of what was removed. A <summary> has no role, so it is found by its text, and
+    // jsdom does not hide the items of a closed <details>.
+    screen.getByText("What was removed and why");
+    const items = screen.getAllByRole("listitem");
+    const removedSentences = items.filter((item) => item.textContent?.startsWith("Draft sentence"));
+    expect(removedSentences).toHaveLength(1);
+    expect(removedSentences[0].textContent).toContain(
+      `Draft sentence 3: “${REJECTED}” — The cited sources do not state part of the sentence.`,
+    );
+    within(removedSentences[0]).getByText("The checker’s note: the 45-day deadline");
+    const removedCitations = items.filter((item) => item.textContent?.startsWith("Citation "));
+    expect(removedCitations.map((item) => item.textContent)).toEqual([
+      "Citation Ind. Code § 32-31-3-15 removed from draft sentence 2: " +
+        "This source states no part of the sentence.",
+    ]);
+    // Criterion 58: the sentences on screen and the removed ones in the list add up to the
+    // line's total, so nothing was dropped silently.
+    const total = Number(line.textContent!.match(/of (\d+) sentences/)![1]);
+    expect(paragraph.children.length + removedSentences.length).toBe(total);
+  });
+
+  it("labels each listed source as checked by two independent checks", async () => {
+    render(<AnswerPage />);
+    // Criterion 57. The removed list has items too, so the sources are counted in their section.
+    const sources = await screen.findByRole("region", { name: "Sources" });
+    const items = within(sources).getAllByRole("listitem").map((item) => item.textContent);
+    expect(items).toEqual([
+      `Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability ${CHECKED_TWICE}`,
+      `Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits ${CHECKED_TWICE}`,
+    ]);
+    expect(screen.queryByText(CHECKED)).toBeNull(); // no source keeps the single check's label
+  });
+
+  it("says a legacy answer was checked once and keeps the single check's label", async () => {
+    // Stored before the second check: no report, and null in every new check field.
+    mocks.apiRequest.mockResolvedValue({
+      ...ANSWER,
+      sentences: withChecks(ANSWER.sentences, null),
+      validation_version: "legacy",
+      validation_report: null,
+      advice_check: null,
+    });
+    const { container } = render(<AnswerPage />);
+    await screen.findByText(
+      "Checked once by the earlier single check; no report was stored for this answer.",
+    );
+    expect(container.querySelector("details")).toBeNull();
+    const sources = screen.getByRole("region", { name: "Sources" });
+    expect(within(sources).getAllByText(CHECKED)).toHaveLength(3); // once per listed source
+    expect(screen.queryByText(CHECKED_TWICE)).toBeNull();
+  });
+
+  it("shows an answer without support with its message, the line and the removed sentences", async () => {
+    mocks.apiRequest.mockResolvedValue({
+      ...TWO_CHECK,
+      status: "insufficient_support",
+      sentences: [],
+      word_count: 0,
+      message: NO_SUPPORT,
+      advice_check: null, // no sentence for the advice rules to pass
+      validation_report: {
+        candidate_sentence_count: 2,
+        kept_sentence_count: 0,
+        removed_sentence_count: 2,
+        removed_citation_count: 0,
+        removed_sentences: [
+          {
+            sentence_id: "sent_1",
+            text: "A landlord may keep the whole deposit for any damage to the unit.",
+            reasons: [
+              {
+                code: "support_check_failed",
+                source_id: null,
+                message: "The cited sources do not support the sentence.",
+                unstated: [],
+              },
+            ],
+          },
+          {
+            sentence_id: "sent_2",
+            text: "Deposits are usually returned within a few weeks.",
+            reasons: [
+              {
+                code: "no_citation",
+                source_id: null,
+                message: "The sentence cited no source.",
+                unstated: [],
+              },
+            ],
+          },
+        ],
+        removed_citations: [],
+      },
+    });
+    render(<AnswerPage />);
+    await screen.findByText(NO_SUPPORT);
+    screen.getByText("Checked: 0 of 2 sentences kept, 2 removed, 0 citations removed");
+    screen.getByText("What was removed and why");
+    const items = screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(items).toEqual([
+      "Draft sentence 1: “A landlord may keep the whole deposit for any damage to the unit.” — " +
+        "The cited sources do not support the sentence.",
+      "Draft sentence 2: “Deposits are usually returned within a few weeks.” — " +
+        "The sentence cited no source.",
+    ]);
+    expect(screen.queryByRole("heading", { name: "Sources" })).toBeNull();
+  });
+
+  it("shows the line and no list when the checks removed nothing", async () => {
+    // A one-sentence answer (30 words) whose one citation passed both checks.
+    mocks.apiRequest.mockResolvedValue({
+      ...TWO_CHECK,
+      sentences: withChecks([ANSWER.sentences[0]], "passed"),
+      word_count: 30,
+      validation_report: {
+        candidate_sentence_count: 1,
+        kept_sentence_count: 1,
+        removed_sentence_count: 0,
+        removed_citation_count: 0,
+        removed_sentences: [],
+        removed_citations: [],
+      },
+    });
+    const { container } = render(<AnswerPage />);
+    await screen.findByText("Checked: 1 of 1 sentence kept, 0 removed, 0 citations removed");
+    expect(container.querySelector("details")).toBeNull();
   });
 });
