@@ -53,7 +53,7 @@ from app.services.clause_explanation import (
 from app.services.clause_explanation_adapter import prepare_explanation_batch
 from app.services.documents import get_document_with_clauses
 from app.services.generation import MalformedReplyError, word_count
-from app.services.jobs import JobFailure, active_job, mark_progress, start_job
+from app.services.jobs import JobFailure, active_job, latest_job, mark_progress, start_job
 
 # --- The job's work -------------------------------------------------------------------------------
 
@@ -97,6 +97,7 @@ def explain_clause_batch(
     replies = explain_batch(client, prompt_clauses)
     accepted, failures = {}, []
     for prompt_clause in prompt_clauses:
+        clause_id = clause_ids[prompt_clause.number]
         text = replies.get(prompt_clause.number)
         problem = problem_with(text)
         if problem is not None:
@@ -107,9 +108,9 @@ def explain_clause_batch(
             text = retry.get(prompt_clause.number)
             problem = problem_with(text)
         if problem is None:
-            accepted[clause_ids[prompt_clause.number]] = text
+            accepted[clause_id] = text
         else:
-            failures.append((clause_ids[prompt_clause.number], problem))
+            failures.append((clause_id, problem))
     return accepted, failures
 
 
@@ -215,8 +216,8 @@ def start_explanations(
     """
     # 404 document_not_found for another user's document or an unknown id, before any job.
     _, clauses = get_document_with_clauses(db, user_id, document_id)
-    missing = unexplained_clauses(db, document_id)
-    if not missing:
+    explained = stored_count(db, document_id)
+    if explained == len(clauses):
         return None
     active = active_job(db, user_id, "explain_document", document_id)
     if active is not None:
@@ -230,7 +231,7 @@ def start_explanations(
         document_id,
         total=len(clauses),
         unit="clauses",
-        completed=len(clauses) - len(missing),
+        completed=explained,
     )
     return job, True
 
@@ -248,22 +249,10 @@ def explanation_progress(
     id of the user's job queued or running for the document, else of the newest ended one, else
     not_started and no id.
     """
-    job = active_job(db, user_id, "explain_document", document_id)
-    if job is None:
-        # The newest by updated_at, which every change of a job moves: jobs started inside one
-        # transaction (a test's) share their created_at.
-        job = db.scalar(
-            select(Operation)
-            .where(
-                Operation.user_id == user_id,
-                Operation.operation == "explain_document",
-                Operation.resource_id == document_id,
-            )
-            .order_by(Operation.updated_at.desc())
-            .limit(1)
-        )
-    if job is None:
-        return ExplanationProgress(
-            status="not_started", explained=explained, total=total, job_id=None
-        )
-    return ExplanationProgress(status=job.status, explained=explained, total=total, job_id=job.id)
+    job = latest_job(db, user_id, "explain_document", document_id)
+    return ExplanationProgress(
+        status=job.status if job else "not_started",
+        explained=explained,
+        total=total,
+        job_id=job.id if job else None,
+    )

@@ -113,6 +113,24 @@ def active_job(db: Session, user_id: str, operation: str, resource_id: str) -> O
     )
 
 
+def latest_job(db: Session, user_id: str, operation: str, resource_id: str) -> Operation | None:
+    """The job queued or running for this user, operation and resource, else the one that ended
+    last, else None. Ordered by updated_at, which every change of a job moves: jobs started inside
+    one transaction (a test's) share their created_at, and an ended job's last change can be later
+    than a new job's start, so the active one is put first.
+    """
+    return db.scalar(
+        select(Operation)
+        .where(
+            Operation.user_id == user_id,
+            Operation.operation == operation,
+            Operation.resource_id == resource_id,
+        )
+        .order_by(Operation.status.in_(ACTIVE_STATUSES).desc(), Operation.updated_at.desc())
+        .limit(1)
+    )
+
+
 def get_job(db: Session, user_id: str, job_id: str) -> Operation:
     """This user's job with this id. Another user's id gets the same 404 job_not_found as an
     unknown one, so a 404 never tells whether an id exists.
@@ -133,12 +151,6 @@ def claim_job(db: Session, job_id: str) -> Operation | None:
     ).rowcount
     db.commit()
     return db.get(Operation, job_id) if claimed else None
-
-
-def mark_running(db: Session, job: Operation) -> None:
-    """The job's work has started."""
-    job.status = "running"
-    db.commit()
 
 
 def mark_progress(db: Session, job: Operation, completed: int) -> None:

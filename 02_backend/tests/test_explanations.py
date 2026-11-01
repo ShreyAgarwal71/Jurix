@@ -33,7 +33,7 @@ from app.schemas.documents import PasteDocumentRequest
 from app.services import explanations, jobs
 from app.services.clause_splitting import split_clauses
 from app.services.documents import create_pasted_document
-from app.services.jobs import mark_running, start_job
+from app.services.jobs import claim_job, start_job
 from tests.test_generation import FakeAiClient
 
 # The research user every request comes from, unless a test says otherwise.
@@ -222,7 +222,7 @@ def test_db_a_start_while_a_job_is_active_returns_that_job(client, job_session, 
         job_session, OWNER, "explain_document", document_id, total=12, unit="clauses"
     )
     if status == "running":
-        mark_running(job_session, active)
+        claim_job(job_session, active.id)
     fake = model([])
 
     response = client.post(f"/documents/{document_id}/explain")

@@ -15,6 +15,15 @@ export type DocumentSummary = {
   disclaimer: string;
 };
 
+// A clause's accepted explanation. The server stores one only after its advice check passed,
+// so advice_check is always "not_flagged".
+export type Explanation = {
+  text: string;
+  word_count: number;
+  advice_check: "not_flagged";
+  created_at: string;
+};
+
 export type Clause = {
   clause_id: string;
   position: number;
@@ -25,11 +34,41 @@ export type Clause = {
   heading_path: string[];
   section_position: number | null;
   is_continuation: boolean;
+  // This field and DocumentDetail's explanation_progress are optional here although the API
+  // always sends them since T-72: older test fixtures do not have them.
+  explanation?: Explanation | null; // null until the clause is explained
+};
+
+// How far a document's explanations are: `explained` of its `total` clauses have one.
+// status and job_id are those of the newest explanation job, or not_started and null before
+// any.
+export type ExplanationProgress = {
+  status: "not_started" | "queued" | "running" | "completed" | "failed";
+  explained: number;
+  total: number;
+  job_id: string | null;
 };
 
 export type DocumentDetail = DocumentSummary & {
   text: string;
   clauses: Clause[];
+  explanation_progress?: ExplanationProgress; // optional: see Clause.explanation
+};
+
+// The envelope of a model job (03_documents/05 API Contract.md, section 17): the answer to a
+// started explanation and to GET /operations/{job_id}.
+export type JobEnvelope = {
+  job_id: string;
+  operation: string;
+  resource_id: string; // for an explanation job, the document's id
+  status: "queued" | "running" | "completed" | "failed";
+  wait_seconds: number; // the estimated wait for the shared AI service; 0 once the job ended
+  progress: { completed: number; total: number; unit: string } | null;
+  result: { kind: string; document_id?: string } | null; // set only on a completed job
+  error: { code: string; message: string; retryable: boolean } | null; // only on a failed job
+  created_at: string;
+  updated_at: string;
+  disclaimer: string;
 };
 
 export type DocumentList = {
@@ -91,4 +130,33 @@ export async function uploadDocument(
     method: "POST",
     body: form,
   });
+}
+
+// Starts explaining the document's clauses, or continues after a failed job. The answer is
+// a job envelope to poll (202), or the document itself when every clause already has an
+// explanation (200).
+export async function startExplanations(
+  token: string | null,
+  documentId: string,
+): Promise<DocumentDetail | JobEnvelope> {
+  return apiRequest(
+    `/documents/${encodeURIComponent(documentId)}/explain`,
+    token,
+    { method: "POST" },
+  );
+}
+
+// apiRequest returns the body without its status code, so the two answers of
+// startExplanations are told apart by their fields: only the envelope has a job_id.
+export function isJobEnvelope(
+  body: DocumentDetail | JobEnvelope,
+): body is JobEnvelope {
+  return "job_id" in body;
+}
+
+export async function getJob(
+  token: string | null,
+  jobId: string,
+): Promise<JobEnvelope> {
+  return apiRequest(`/operations/${encodeURIComponent(jobId)}`, token);
 }
