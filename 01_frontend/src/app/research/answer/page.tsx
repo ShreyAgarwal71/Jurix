@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
+import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { SaveAsMatterButton } from "../../components/save-as-matter-button";
 
@@ -284,8 +285,9 @@ function AnswerReport({ answer }: { answer: Answer }) {
         ))}
       </p>
       <p className="text-sm text-right">{answer.word_count} words</p>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <SaveAsMatterButton queryId={answer.query_id} />
+        <AddToMatterButton itemType="answer" itemId={answer.answer_id} label="this answer" />
       </div>
       <section aria-labelledby="sources" className="space-y-2">
         <h2 id="sources" className="text-xl font-bold">
@@ -309,6 +311,9 @@ function AnswerReport({ answer }: { answer: Answer }) {
                   </span>
                 </>
               )}
+              <div className="mt-1">
+                <AddToMatterButton itemId={citation.source_id} label={citation.citation} />
+              </div>
             </li>
           ))}
         </ol>

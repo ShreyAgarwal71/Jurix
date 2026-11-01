@@ -9,6 +9,7 @@ import { ApiError } from "../src/lib/api";
 const mocks = vi.hoisted(() => ({
   getToken: vi.fn(async () => "test-token"),
   getMatter: vi.fn(),
+  getMatterItems: vi.fn(),
   matterId: "matter-1",
 }));
 
@@ -24,6 +25,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("../src/lib/matters", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/matters")>()),
   getMatter: mocks.getMatter,
+  getMatterItems: mocks.getMatterItems,
 }));
 
 const MATTER = {
@@ -43,6 +45,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.matterId = "matter-1";
   mocks.getMatter.mockResolvedValue(MATTER);
+  mocks.getMatterItems.mockResolvedValue([]);
 });
 
 describe("matter page", () => {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
+import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { CorpusStamp } from "../../components/corpus-stamp";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { SaveAsMatterButton } from "../../components/save-as-matter-button";
@@ -321,6 +322,11 @@ function HitCard({ hit, moved }: { hit: Hit; moved: boolean }) {
       >
         Open source →
       </Link>
+      <AddToMatterButton
+        itemType={hit.source_type}
+        itemId={hit.source_id}
+        label={hit.title}
+      />
     </li>
   );
 }

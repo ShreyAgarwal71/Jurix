@@ -8,9 +8,10 @@ import { ApiError } from "@/lib/api";
 import { getMatter, JURISDICTIONS, type Matter } from "@/lib/matters";
 import { Badge } from "../../components/badge";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { MatterItems } from "./matter-items";
 
-// One matter's page (US-01-F): its details from GET /matters/{id}, or "Matter not found" for a
-// matter that is missing or belongs to another account.
+// One matter's page (US-01-F and US-04-F): its details from GET /matters/{id} and its saved items,
+// or "Matter not found" for a matter that is missing or belongs to another account.
 
 // What the last load found, kept with its id so another matter's details never stay on screen.
 type LoadResult = {
@@ -85,7 +86,12 @@ export default function MatterPage() {
           </button>
         </div>
       )}
-      {current?.matter && <MatterDetails matter={current.matter} />}
+      {current?.matter && (
+        <>
+          <MatterDetails matter={current.matter} />
+          <MatterItems key={current.matter.id} matterId={current.matter.id} />
+        </>
+      )}
     </main>
   );
 }
