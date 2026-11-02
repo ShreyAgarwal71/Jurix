@@ -14,6 +14,7 @@ const ADMIN_PAGES = [
   { href: "/admin/case-law-status", label: "Case-law corpus status" },
   { href: "/admin/statute-status", label: "Statute corpus status" },
   { href: "/admin/retrieval-benchmark", label: "Retrieval benchmark" },
+  { href: "/admin/evaluation", label: "Evaluation runs" },
 ];
 
 // What GET /auth/me says about the signed-in user; only the role matters here.

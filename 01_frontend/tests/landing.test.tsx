@@ -80,6 +80,9 @@ describe("landing page", () => {
     expect(screen.getByRole("link", { name: "Retrieval benchmark" }).getAttribute("href")).toBe(
       "/admin/retrieval-benchmark",
     );
+    expect(screen.getByRole("link", { name: "Evaluation runs" }).getAttribute("href")).toBe(
+      "/admin/evaluation",
+    );
   });
 
   it("shows no admin links to a user who is not an administrator", async () => {

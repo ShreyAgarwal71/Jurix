@@ -4,12 +4,14 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
+import { RUN_STATUS, type RunList, type RunSummary } from "@/lib/evaluation";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 
 // The retrieval benchmark (US-04-D, T-27, acceptance criterion 5): the 10 questions and their
 // expected sources, and a "Run benchmark" button that runs them through retrieval now and shows
 // where each expected source ranked. It takes a couple of seconds: retrieval calls no LLM.
-// Same admin check as admin/case-law-status/page.tsx.
+// Same admin check as admin/case-law-status/page.tsx. Above the button, the "Last evaluation"
+// line names the newest stored evaluation run (US-07-H, T-90) and links to the runs.
 
 // The types below mirror 02_backend/app/schemas/retrieval_benchmark.py.
 
@@ -47,6 +49,8 @@ export default function RetrievalBenchmarkPage() {
   const [questions, setQuestions] = useState<Question[] | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [running, setRunning] = useState(false);
+  // the "Last evaluation" line's text, or null until the admin's questions have loaded
+  const [lastEvaluation, setLastEvaluation] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -59,6 +63,7 @@ export default function RetrievalBenchmarkPage() {
         setRole(null);
         setQuestions(null);
         setReport(null);
+        setLastEvaluation(null);
         setError("");
         const account: Account = await apiRequest("/auth/me", token);
         if (!active) return;
@@ -68,7 +73,16 @@ export default function RetrievalBenchmarkPage() {
           "/admin/retrieval-benchmark",
           token,
         );
-        if (active) setQuestions(loaded.questions);
+        if (!active) return;
+        setQuestions(loaded.questions);
+        // The newest stored evaluation run, for the "Last evaluation" line. It has its own
+        // catch: the benchmark works without it, so a failure only shows in the line.
+        try {
+          const evaluations: RunList = await apiRequest("/admin/evaluation?limit=1", token);
+          if (active) setLastEvaluation(lastEvaluationText(evaluations.runs[0]));
+        } catch {
+          if (active) setLastEvaluation("unavailable");
+        }
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : "Unable to load the benchmark.");
       }
@@ -119,6 +133,14 @@ export default function RetrievalBenchmarkPage() {
                 section, or another section of the same act that deals with the same problem.
                 The benchmark passes when at least 8 of 10 do.
               </p>
+              {lastEvaluation !== null && (
+                <p>
+                  Last evaluation: {lastEvaluation} ·{" "}
+                  <Link className="underline" href="/admin/evaluation">
+                    Open the evaluation runs
+                  </Link>
+                </p>
+              )}
               <button
                 type="button"
                 className="rounded border px-4 py-2 font-semibold"
@@ -202,4 +224,15 @@ function BenchmarkTable({ questions, report }: { questions: Question[]; report: 
       </table>
     </div>
   );
+}
+
+// The "Last evaluation" line's words for the newest stored run: its date and retrieval score
+// once it has completed, its status while it runs or after it failed.
+function lastEvaluationText(run: RunSummary | undefined) {
+  if (!run) return "No evaluation run stored yet";
+  const date = new Date(run.created_at).toLocaleString(undefined, { timeZoneName: "short" });
+  if (run.status === "completed" && run.retrieval) {
+    return `${date} · retrieval ${run.retrieval.passed} of ${run.retrieval.total}`;
+  }
+  return `${date} · ${RUN_STATUS[run.status]}`;
 }

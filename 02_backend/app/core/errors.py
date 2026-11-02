@@ -14,6 +14,11 @@ from app.ai.client import ModelUnavailableError
 log = logging.getLogger(__name__)
 
 
+# The statuses whose error may pass on a second try: the provider's limit, a bad or missing
+# reply and a timeout. A failed evaluation case reads the same rule (app/eval/run.py).
+RETRYABLE_STATUSES = (429, 502, 503, 504)
+
+
 def error_response(
     status: int,
     code: str,
@@ -28,7 +33,7 @@ def error_response(
             "error": {
                 "code": code,
                 "message": message,
-                "retryable": status in (429, 502, 503, 504),
+                "retryable": status in RETRYABLE_STATUSES,
                 "details": details or [],
             },
             "request_id": str(uuid4()),
@@ -113,8 +118,9 @@ ERROR_MESSAGES = {
         "Something went wrong on our side. Try again, and tell the team if it keeps happening."
     ),
     "document_not_found": "Document not found.",
-    "invalid_cursor": ("The document list position is invalid. Refresh the document list."),
+    "invalid_cursor": "The list position is invalid. Refresh the list.",
     "matter_note_not_found": "Note not found.",
+    "evaluation_not_found": "Evaluation run not found.",
 }
 
 

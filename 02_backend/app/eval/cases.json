@@ -1,0 +1,142 @@
+{
+  "about": "The evaluation's eight answer cases (US-07-H, T-90): realistic situations, four under Indiana law and four under federal law, each with the facts a user would confirm. Every case runs live retrieval, then generation and validation, exactly as a user's request does; the sections named in `grounded_in` are what retrieval is expected to find, for the reader, not for scoring (the answer metrics are: every kept sentence cited, within 200 words, the advice check not flagged, the readability grade reported). Two Indiana topics the corpus's retrieval misses (a withheld last paycheck, a deceptive car sale: the benchmark retired both on 10/14) were replaced by the heating repair and the minimum wage after a retrieval-only probe. Written 2026-11-01 for US-07-H (T-90).",
+  "suite_version": "sprint2_v1",
+  "answer_cases": [
+    {
+      "case_id": "deposit",
+      "label": "Security deposit not returned (Indiana)",
+      "jurisdiction": "US-IN",
+      "description": "I rented an apartment in Indiana and moved out on September 1 after giving notice. My landlord has not returned my $900 security deposit and has not sent me any list of damages or deductions. I gave the landlord my new mailing address in writing when I left.",
+      "facts": [
+        "The tenant moved out on September 1 after giving notice.",
+        "The landlord has not returned the $900 security deposit.",
+        "The landlord has not sent a list of damages or deductions.",
+        "The tenant gave the landlord a new mailing address in writing."
+      ],
+      "grounded_in": [
+        "Ind. Code § 32-31-3-12",
+        "Ind. Code § 32-31-3-14"
+      ]
+    },
+    {
+      "case_id": "eviction-notice",
+      "label": "Three-day notice and a threatened lockout (Indiana)",
+      "jurisdiction": "US-IN",
+      "description": "My landlord in Indianapolis taped a note to my door saying I have three days to move out or he will change the locks and put my things on the curb. I am two weeks late on rent, but I have not been to court and nobody has served me any papers.",
+      "facts": [
+        "The landlord gave a handwritten three-day notice to move out.",
+        "The landlord threatened to change the locks and remove the tenant's belongings.",
+        "The tenant is two weeks behind on rent.",
+        "No court papers have been served."
+      ],
+      "grounded_in": [
+        "Ind. Code § 32-31-5-6",
+        "Ind. Code § 32-31-1-6"
+      ]
+    },
+    {
+      "case_id": "landlord-repairs",
+      "label": "Landlord will not repair the heating (Indiana)",
+      "jurisdiction": "US-IN",
+      "description": "My landlord refuses to fix the broken heating in my rental unit in Indiana even though I have asked many times over the past three weeks, twice in writing. The apartment is cold at night, and the landlord keeps saying he will get to it, but nothing has been repaired.",
+      "facts": [
+        "The heating in the rental unit is broken.",
+        "The tenant asked the landlord many times over three weeks, twice in writing, to fix it.",
+        "The landlord has made no repair."
+      ],
+      "grounded_in": [
+        "Ind. Code § 32-31-8-5",
+        "Ind. Code § 32-31-8-6"
+      ]
+    },
+    {
+      "case_id": "minimum-wage",
+      "label": "Paid below the minimum wage (Indiana)",
+      "jurisdiction": "US-IN",
+      "description": "I work at a convenience store in Indiana and my employer pays me $6.50 an hour for every hour I work, which I think is below the minimum wage. I work about 35 hours a week and I am 22 years old. When I asked about it, my manager said small stores do not have to pay the minimum wage.",
+      "facts": [
+        "The employer pays $6.50 an hour for every hour worked.",
+        "The employee works about 35 hours a week.",
+        "The manager says small stores need not pay the minimum wage."
+      ],
+      "grounded_in": [
+        "29 U.S.C. § 206",
+        "Ind. Code § 22-2-2-4"
+      ]
+    },
+    {
+      "case_id": "overtime",
+      "label": "No overtime pay for 50-hour weeks (federal)",
+      "jurisdiction": "US-FED",
+      "description": "I work at a warehouse and my schedule has been 50 hours a week for the past four months. I am paid $16 an hour for every hour, with no extra pay for the hours over 40. My employer says warehouse workers are not eligible for overtime.",
+      "facts": [
+        "The employee works 50 hours a week.",
+        "Every hour is paid at the same $16 rate with no overtime premium.",
+        "The employer says warehouse workers are not eligible for overtime."
+      ],
+      "grounded_in": [
+        "29 U.S.C. § 207",
+        "29 U.S.C. § 216"
+      ]
+    },
+    {
+      "case_id": "fmla-leave",
+      "label": "Leave for a newborn refused (federal)",
+      "jurisdiction": "US-FED",
+      "description": "My wife and I just had a baby. I asked my employer for twelve weeks of unpaid family and medical leave to care for our newborn son. I have worked full time for the same company for three years, and the company has about 60 employees. My manager said the company does not give fathers leave for the birth of a child and that I would be replaced if I took the time off.",
+      "facts": [
+        "The employee asked for twelve workweeks of unpaid family and medical leave for the birth of a son.",
+        "The employee has worked full time for the employer for three years.",
+        "The employer has about 60 employees.",
+        "The employer refused the leave and threatened to replace the employee."
+      ],
+      "grounded_in": [
+        "29 U.S.C. § 2612",
+        "29 U.S.C. § 2614"
+      ]
+    },
+    {
+      "case_id": "debt-collector",
+      "label": "Collector calling at work after a request to stop (federal)",
+      "jurisdiction": "US-FED",
+      "description": "A collection agency has been calling me at work about an old credit card debt. I told them in a letter last month that my employer does not allow personal calls and asked them to stop calling my job, but they still call my work number every day and have talked to my coworker about the debt.",
+      "facts": [
+        "The collector calls the consumer at work every day.",
+        "The consumer sent a letter asking the collector to stop calling at work.",
+        "The collector discussed the debt with a coworker."
+      ],
+      "grounded_in": [
+        "15 U.S.C. § 1692c",
+        "15 U.S.C. § 1692b"
+      ]
+    },
+    {
+      "case_id": "credit-dispute",
+      "label": "Disputed credit report error left uncorrected (federal)",
+      "jurisdiction": "US-FED",
+      "description": "My credit report from a consumer reporting agency shows a $3,000 loan that is not mine. I disputed the accuracy of that information in writing with the agency 45 days ago and sent copies of my ID. The agency has not reinvestigated, has not corrected or deleted the item, and has not told me the results of any reinvestigation. I was just turned down for an apartment because of the report.",
+      "facts": [
+        "The consumer report shows a $3,000 loan the consumer never took.",
+        "The consumer disputed the accuracy of the item in writing with the consumer reporting agency 45 days ago.",
+        "The agency has not reinvestigated, corrected or deleted the item, or reported the results.",
+        "The consumer was denied an apartment because of the report."
+      ],
+      "grounded_in": [
+        "15 U.S.C. § 1681i",
+        "15 U.S.C. § 1681n"
+      ]
+    }
+  ],
+  "contract_cases": [
+    {
+      "case_id": "lease",
+      "label": "Synthetic lease",
+      "file": "synthetic-lease.txt"
+    },
+    {
+      "case_id": "terms",
+      "label": "Synthetic terms of service",
+      "file": "synthetic-terms-of-service.txt"
+    }
+  ]
+}

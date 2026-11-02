@@ -110,6 +110,19 @@ npm test
 
 Once the branch rule for `main` is turned on, `main` takes a change only through a pull request whose two checks are green. The two job names, "Backend gates" and "Frontend gates", are the required checks in that rule, so do not rename them. The first run after a dependency change is slower, because the runner downloads the new packages and saves fresh caches of them and of the embedding model; later runs reuse those caches.
 
+## Evaluation (T-90, T-91)
+
+The evaluation command runs the whole pipeline on a fixed suite and stores the result: the ten retrieval benchmark questions, the eight answer cases of `02_backend/app/eval/cases.json` (each one searched, answered and checked as a user's request is) and the two sample contracts of `02_backend/tests/fixtures/contracts/` (every clause explained). It needs the database migrated and `GENAI_API_KEY` and `GENAI_MODEL` in `.env`. It makes about 70 to 100 model calls, so a run takes a few minutes; run it while nobody uses the app, since the API's calls and the command's share the provider's limit of 20 a minute. From `02_backend`:
+
+```bash
+uv run python -m app.eval                  # the report goes to data/evaluations/
+uv run python -m app.eval --out some/dir   # or to another folder
+```
+
+Each run is stored in `app.evaluation_runs` with the commit it ran on, and whether the working tree had uncommitted changes, and writes a dated Markdown report (`evaluation-<date>-<id>.md`) to `02_backend/data/evaluations/`, which git ignores. The command prints the run's id, the report's path and the scores, and exits 0 when every gate passed, 3 when the run completed but a gate failed (fewer than 8 of the 10 questions found, or an answer case or a contract that failed), and 1 when the run itself failed. The readability grade (Flesch-Kincaid, against the target of grade 8 to 10) is reported, not gated. The tests run the same code on fixtures with a fake model (`tests/test_eval.py`), so CI never calls the model.
+
+Administrators see the stored runs at `/admin/evaluation`: each run's scores, its cases with the answers as evaluated, the comparison with the previous run and the report; `/admin/retrieval-benchmark` shows the last one. The page says how each run's commit relates to the commit the API runs, and the API reads its commit once, when it starts, so restart it after a pull. A run stopped with Ctrl-C is stored as failed, but a run whose process is killed (a closed terminal, `kill -9`) keeps the status `running`, since nothing marks it failed later. Mark such a row failed on your own database, with its id from the page: `docker compose exec db psql -U jurix -d jurix -c "UPDATE app.evaluation_runs SET status = 'failed', completed_at = now() WHERE id = '<run id>'"`.
+
 ## The model (Purdue GenAI)
 
 Answer generation and fact extraction call Purdue GenAI through `app/ai/purdue_genai.py`. Each teammate needs a personal key: in [GenAI Studio](https://genai.rcac.purdue.edu) open your avatar, then Settings > Account > API keys. Put it into the `.env` at the repository root as `GENAI_API_KEY` (copy `.env.example` to `.env` if you have none), and set `GENAI_MODEL` to the model `.env.example` names, so that everyone's answers come from the same model. Never commit the key, and never paste it into a chat or into `04_ai prompts`.
