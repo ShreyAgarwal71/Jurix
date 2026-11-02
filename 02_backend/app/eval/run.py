@@ -37,15 +37,30 @@ from sqlalchemy.orm import Session
 
 from app.ai.client import AiClient, ModelTimeoutError, ModelUnavailableError
 from app.core.config import REPO_ROOT
-from app.core.errors import ERROR_MESSAGES
+from app.core.errors import ERROR_MESSAGES, RETRYABLE_STATUSES
 from app.eval import git_info
-from app.eval.readability import flesch_kincaid_grade, readability_status
+from app.eval.readability import (
+    TARGET_MAX,
+    TARGET_MIN,
+    flesch_kincaid_grade,
+    readability_status,
+)
 from app.eval.report import render_report
 from app.models.case_law_chunk import SOURCE_TYPE as CASE_LAW
 from app.models.clause import Clause
 from app.models.evaluation_run import EvaluationRun
 from app.models.research_query import ResearchQuery
 from app.retrieval.benchmark import run_benchmark
+from app.schemas.evaluation import (
+    AnswerCase,
+    AnswerScores,
+    ContractCase,
+    ContractScore,
+    EvaluatedAnswer,
+    Readability,
+    ReadabilityTarget,
+    RetrievalScore,
+)
 from app.schemas.operations import JobError
 from app.schemas.retrieval_benchmark import BenchmarkReport
 from app.services import clause_explanation, generation
@@ -69,18 +84,18 @@ from app.services.retrieval import search, search_text
 log = logging.getLogger(__name__)
 
 READABILITY_FORMULA = "Flesch-Kincaid"
-# Whether each error a case can end with is worth trying again: as error_response in
-# app/core/errors.py decides by the HTTP status the API answers for the code (502, 503 and 504
-# are; 409 and 500 are not).
-RETRYABLE = {
-    "model_unavailable": True,  # 503
-    "generation_timeout": True,  # 504
-    "generation_invalid_output": True,  # 502
-    "validation_unavailable": True,  # 503
-    "explanation_timeout": True,  # 504
-    "explanation_invalid_output": True,  # 502
-    "no_retrieval_results": False,  # 409
-    "internal_error": False,  # 500
+# The HTTP status the API answers for each error a case or the run can end with, so that the
+# stored error says whether a second try may help by error_response's own rule
+# (RETRYABLE_STATUSES in app/core/errors.py).
+CASE_ERROR_STATUS = {
+    "model_unavailable": 503,
+    "generation_timeout": 504,
+    "generation_invalid_output": 502,
+    "validation_unavailable": 503,
+    "explanation_timeout": 504,
+    "explanation_invalid_output": 502,
+    "no_retrieval_results": 409,
+    "internal_error": 500,
 }
 
 # What the run is given to search with: (db, text, jurisdiction) -> the passages, best first.
@@ -134,13 +149,15 @@ def run_evaluation(
     # (as run_ingestion in app/ingestion/statutes/ingest.py). Nothing is swallowed.
     try:
         benchmark_report = benchmark(db)
-        retrieval = {
-            "passed": benchmark_report.passed_count,
-            "total": benchmark_report.total,
-            "required": benchmark_report.required,
-            "top_n": benchmark_report.top_n,
-            "result": "pass" if benchmark_report.passed else "fail",
-        }
+        # The stored shapes are built as the API's own models, so a wrong key fails here, in
+        # the run, rather than later when an admin opens the run.
+        retrieval = RetrievalScore(
+            passed=benchmark_report.passed_count,
+            total=benchmark_report.total,
+            required=benchmark_report.required,
+            top_n=benchmark_report.top_n,
+            result="pass" if benchmark_report.passed else "fail",
+        ).model_dump(mode="json")
         answer_cases = [
             evaluate_answer_case(db, case, answer_client, search_passages)
             for case in cases["answer_cases"]
@@ -152,10 +169,10 @@ def run_evaluation(
         summary = {
             "retrieval": retrieval,
             "answers": answer_scores(answer_cases),
-            "contracts": {
-                "passed": sum(case["status"] == "passed" for case in contract_cases),
-                "total": len(contract_cases),
-            },
+            "contracts": ContractScore(
+                passed=sum(case["status"] == "passed" for case in contract_cases),
+                total=len(contract_cases),
+            ).model_dump(mode="json"),
         }
         detail = {
             "retrieval_cases": [
@@ -244,51 +261,49 @@ def evaluate_answer_case(
         advice_check = "not_flagged"
     grade = flesch_kincaid_grade(texts)
     passed = every_sentence_cited and within_200_words and advice_check == "not_flagged"
-    return {
-        "case_id": case["case_id"],
-        "label": case["label"],
-        "status": "passed" if passed else "failed",
-        "error": None,
-        "answer": {
-            "status": "answered" if kept else "insufficient_support",
-            "sentences": [sentence.model_dump(mode="json") for sentence in kept],
-            "word_count": words,
-            "validation_version": generation.VALIDATION_VERSION,
-            "validation_report": finished.report.model_dump(mode="json"),
+    return AnswerCase(
+        case_id=case["case_id"],
+        label=case["label"],
+        status="passed" if passed else "failed",
+        error=None,
+        answer=EvaluatedAnswer(
+            status="answered" if kept else "insufficient_support",
+            sentences=kept,
+            word_count=words,
+            validation_version=generation.VALIDATION_VERSION,
+            validation_report=finished.report,
             # As a generation response: "not_flagged" or null, never "flagged".
-            "advice_check": "not_flagged" if advice_check == "not_flagged" else None,
-            "message": None if kept else NO_SUPPORT_MESSAGE,
-        },
-        "word_count": words,
-        "every_sentence_cited": every_sentence_cited,
-        "within_200_words": within_200_words,
-        "advice_check": advice_check,
-        "readability": {
-            "formula": READABILITY_FORMULA,
-            "grade": grade,
-            "status": readability_status(grade),
-        },
-        "answer_text": answer_text,
-    }
+            advice_check="not_flagged" if advice_check == "not_flagged" else None,
+            message=None if kept else NO_SUPPORT_MESSAGE,
+        ),
+        word_count=words,
+        every_sentence_cited=every_sentence_cited,
+        within_200_words=within_200_words,
+        advice_check=advice_check,
+        readability=Readability(
+            formula=READABILITY_FORMULA, grade=grade, status=readability_status(grade)
+        ),
+        answer_text=answer_text,
+    ).model_dump(mode="json")
 
 
 def failed_answer_case(case: dict, code: str) -> dict:
     """The entry of an answer case that could not be evaluated: the safe error of `code`, no
     answer, every gate unmet and no grade."""
     log.warning("Answer case %s failed: %s", case["case_id"], code)
-    return {
-        "case_id": case["case_id"],
-        "label": case["label"],
-        "status": "failed",
-        "error": safe_error(code),
-        "answer": None,
-        "word_count": None,
-        "every_sentence_cited": False,
-        "within_200_words": False,
-        "advice_check": "unavailable",
-        "readability": {"formula": READABILITY_FORMULA, "grade": None, "status": "unavailable"},
-        "answer_text": None,
-    }
+    return AnswerCase(
+        case_id=case["case_id"],
+        label=case["label"],
+        status="failed",
+        error=safe_error(code),
+        answer=None,
+        word_count=None,
+        every_sentence_cited=False,
+        within_200_words=False,
+        advice_check="unavailable",
+        readability=Readability(formula=READABILITY_FORMULA, grade=None, status="unavailable"),
+        answer_text=None,
+    ).model_dump(mode="json")
 
 
 def answer_scores(cases: list[dict]) -> dict:
@@ -298,17 +313,17 @@ def answer_scores(cases: list[dict]) -> dict:
         case["readability"]["grade"] for case in cases if case["readability"]["grade"] is not None
     ]
     average = round(mean(grades), 1) if grades else None
-    return {
-        "total": len(cases),
-        "all_sentences_cited": sum(case["every_sentence_cited"] for case in cases),
-        "within_200_words": sum(case["within_200_words"] for case in cases),
-        "advice_not_flagged": sum(case["advice_check"] == "not_flagged" for case in cases),
-        "readability_formula": READABILITY_FORMULA,
-        "average_grade": average,
-        "readability_measured_cases": len(grades),
-        "readability_target": {"min": 8, "max": 10},  # NFR-08
-        "readability_status": readability_status(average),
-    }
+    return AnswerScores(
+        total=len(cases),
+        all_sentences_cited=sum(case["every_sentence_cited"] for case in cases),
+        within_200_words=sum(case["within_200_words"] for case in cases),
+        advice_not_flagged=sum(case["advice_check"] == "not_flagged" for case in cases),
+        readability_formula=READABILITY_FORMULA,
+        average_grade=average,
+        readability_measured_cases=len(grades),
+        readability_target=ReadabilityTarget(min=TARGET_MIN, max=TARGET_MAX),
+        readability_status=readability_status(average),
+    ).model_dump(mode="json")
 
 
 # --- A contract case -----------------------------------------------------------------------------
@@ -382,20 +397,24 @@ def evaluate_contract_case(case: dict, fixtures_dir: Path, client: AiClient) -> 
     )
     not_flagged = sum(entry["advice_check"] == "not_flagged" for entry in entries)
     passed = explained_count == within == not_flagged == total
-    return {
-        "case_id": case_id,
-        "label": case["label"],
-        "status": "passed" if passed else "failed",
-        "error": None if error is None else safe_error(error),
-        "total_clauses": total,
-        "explained_clauses": explained_count,
-        "within_60_words": within,
-        "advice_not_flagged": not_flagged,
-        "clauses": entries,
-    }
+    return ContractCase(
+        case_id=case_id,
+        label=case["label"],
+        status="passed" if passed else "failed",
+        error=None if error is None else safe_error(error),
+        total_clauses=total,
+        explained_clauses=explained_count,
+        within_60_words=within,
+        advice_not_flagged=not_flagged,
+        clauses=entries,
+    ).model_dump(mode="json")
 
 
 def safe_error(code: str) -> dict:
     """The safe error object of `code`, as a failed job stores it: the code's own message in
     ERROR_MESSAGES, never an exception's text."""
-    return JobError(code=code, message=ERROR_MESSAGES[code], retryable=RETRYABLE[code]).model_dump()
+    return JobError(
+        code=code,
+        message=ERROR_MESSAGES[code],
+        retryable=CASE_ERROR_STATUS[code] in RETRYABLE_STATUSES,
+    ).model_dump()

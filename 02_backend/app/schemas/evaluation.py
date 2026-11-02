@@ -13,6 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.generation import AnswerSentence, ValidationReport
 from app.schemas.operations import JobError
 from app.schemas.retrieval_benchmark import BenchmarkResult
 from app.schemas.statute_status import Timestamp
@@ -48,12 +49,12 @@ class RetrievalScore(BaseModel):
 
 
 class ReadabilityTarget(BaseModel):
-    """The target of NFR-08: grade 8 to 10."""
+    """The target of NFR-08: grade 8 to 10 (app/eval/readability.py)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    min: int = 8
-    max: int = 10
+    min: int
+    max: int
 
 
 class AnswerScores(BaseModel):
@@ -135,6 +136,23 @@ class Readability(BaseModel):
     status: ReadabilityStatus
 
 
+class EvaluatedAnswer(BaseModel):
+    """Generation's answer for a case: the sentences the checks kept with their citations, the
+    word count and the validation report of what was removed. It is not a user's stored
+    answer, so it has none of that answer's ids.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["answered", "insufficient_support"]
+    sentences: list[AnswerSentence]
+    word_count: int
+    validation_version: Literal["two_check_v1"]
+    validation_report: ValidationReport
+    advice_check: Literal["not_flagged"] | None  # as a generation response: never "flagged"
+    message: str | None  # the no-support message when no sentence was kept
+
+
 class AnswerCase(BaseModel):
     """One answer case: the answer as evaluated and the result of each gate. A case passes when
     it has kept sentences, every one of them cited, within 200 words and not flagged.
@@ -146,9 +164,8 @@ class AnswerCase(BaseModel):
     label: str
     status: Literal["passed", "failed"]
     error: JobError | None  # the safe error of a case that could not be evaluated
-    # Generation's answer: its status, sentences, word count and validation report, which holds
-    # the removed sentences and their reasons. Null for a case that could not be evaluated.
-    answer: dict | None
+    # Null for a case that could not be evaluated.
+    answer: EvaluatedAnswer | None
     word_count: int | None
     every_sentence_cited: bool
     within_200_words: bool

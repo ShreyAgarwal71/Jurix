@@ -6,6 +6,9 @@ measured grade is about 16 today, and the report says so honestly.
 import re
 
 VOWEL_GROUPS = re.compile(r"[aeiouy]+")
+# The target of NFR-08: a grade from 8 to 10, inclusive. The comparison and the stored scores
+# read it from here.
+TARGET_MIN, TARGET_MAX = 8, 10
 
 
 def syllables(word: str) -> int:
@@ -36,6 +39,6 @@ def readability_status(grade: float | None) -> str:
     """Where a grade sits against the target of grade 8 to 10; "unavailable" without a grade."""
     if grade is None:
         return "unavailable"
-    if grade < 8:
+    if grade < TARGET_MIN:
         return "below_target"
-    return "within_target" if grade <= 10 else "above_target"
+    return "within_target" if grade <= TARGET_MAX else "above_target"

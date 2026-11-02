@@ -175,6 +175,11 @@ export default function EvaluationPage() {
   );
 }
 
+// "9 of 10", or a dash while a run has no score to show.
+function outOf(count: number | undefined, total: number | undefined) {
+  return count === undefined || total === undefined ? "—" : `${count} of ${total}`;
+}
+
 // "15.5 (above target)", or "not measured" when no case had sentences to grade.
 function averageGrade(answers: AnswerScores) {
   if (answers.average_grade === null) return "not measured";
@@ -217,22 +222,12 @@ function RunsTable({ runs, onOpen }: { runs: RunSummary[]; onOpen: (runId: strin
                     (run.working_tree_dirty ? " (uncommitted changes)" : "")}
                 </td>
                 <td className="py-2 pr-3">{RUN_STATUS[run.status]}</td>
-                <td className="py-2 pr-3">
-                  {retrieval ? `${retrieval.passed} of ${retrieval.total}` : "—"}
-                </td>
-                <td className="py-2 pr-3">
-                  {answers ? `${answers.all_sentences_cited} of ${answers.total}` : "—"}
-                </td>
-                <td className="py-2 pr-3">
-                  {answers ? `${answers.within_200_words} of ${answers.total}` : "—"}
-                </td>
-                <td className="py-2 pr-3">
-                  {answers ? `${answers.advice_not_flagged} of ${answers.total}` : "—"}
-                </td>
+                <td className="py-2 pr-3">{outOf(retrieval?.passed, retrieval?.total)}</td>
+                <td className="py-2 pr-3">{outOf(answers?.all_sentences_cited, answers?.total)}</td>
+                <td className="py-2 pr-3">{outOf(answers?.within_200_words, answers?.total)}</td>
+                <td className="py-2 pr-3">{outOf(answers?.advice_not_flagged, answers?.total)}</td>
                 <td className="py-2 pr-3">{answers ? averageGrade(answers) : "—"}</td>
-                <td className="py-2 pr-3">
-                  {contracts ? `${contracts.passed} of ${contracts.total}` : "—"}
-                </td>
+                <td className="py-2 pr-3">{outOf(contracts?.passed, contracts?.total)}</td>
                 <td className="py-2">
                   <button
                     type="button"

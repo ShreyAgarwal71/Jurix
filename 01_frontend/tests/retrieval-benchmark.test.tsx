@@ -64,11 +64,45 @@ function report(passedCount: number) {
   };
 }
 
+// GET /admin/evaluation?limit=1: the newest stored evaluation run (US-07-H, T-90), completed
+// with 8 of 10 questions found in the top 5.
+const LAST_EVALUATION = {
+  runs: [
+    {
+      run_id: "eval_newest",
+      status: "completed",
+      created_at: "2026-11-02T15:00:00Z",
+      completed_at: "2026-11-02T15:04:00Z",
+      git_commit: "0123456789abcdef0123456789abcdef01234567",
+      working_tree_dirty: false,
+      suite_version: "sprint2_v1",
+      retrieval: { passed: 8, total: 10, required: 8, top_n: 5, result: "pass" },
+      answers: {
+        total: 8,
+        all_sentences_cited: 8,
+        within_200_words: 8,
+        advice_not_flagged: 8,
+        readability_formula: "Flesch-Kincaid",
+        average_grade: 15.5,
+        readability_measured_cases: 8,
+        readability_target: { min: 8, max: 10 },
+        readability_status: "above_target",
+      },
+      contracts: { passed: 2, total: 2 },
+      freshness: { status: "up_to_date", commits_behind: 0 },
+    },
+  ],
+  next_cursor: null,
+  current_commit: "0123456789abcdef0123456789abcdef01234567",
+  disclaimer: "Research, not legal advice.",
+};
+
 function answer(runReport: object) {
   mocks.apiRequest.mockImplementation(async (path: string) => {
     if (path === "/auth/me") return { role: mocks.role };
     if (path === "/admin/retrieval-benchmark") return { questions: QUESTIONS };
     if (path === "/admin/retrieval-benchmark/run") return runReport;
+    if (path === "/admin/evaluation?limit=1") return LAST_EVALUATION;
     throw new Error(`Unexpected request: ${path}`);
   });
 }
@@ -131,6 +165,23 @@ describe("retrieval benchmark page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "▶ Run benchmark" }));
     const summary = await screen.findByText(/Result: 6 \/ 10/);
     expect(summary.textContent).toContain("✗ FAIL");
+  });
+
+  it("shows the last evaluation and links to the evaluation runs", async () => {
+    render(<RetrievalBenchmarkPage />);
+    const line = await screen.findByText(/Last evaluation: .+ · retrieval 8 of 10/);
+    // the date in the page's own format, so the test passes in any time zone
+    const date = new Date("2026-11-02T15:00:00Z").toLocaleString(undefined, {
+      timeZoneName: "short",
+    });
+    expect(line.textContent).toBe(
+      `Last evaluation: ${date} · retrieval 8 of 10 · Open the evaluation runs`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Open the evaluation runs" }).getAttribute("href"),
+    ).toBe("/admin/evaluation");
+    expect(mocks.apiRequest).toHaveBeenCalledWith("/admin/evaluation?limit=1", "test-token");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("is only for administrators", async () => {

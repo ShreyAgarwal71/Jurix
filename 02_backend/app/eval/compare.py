@@ -8,14 +8,15 @@ improvement. Which run is the previous one, and whether its suite allows a compa
 decided by the caller (app/eval/runs.py).
 """
 
+from app.eval.readability import TARGET_MAX, TARGET_MIN
 from app.schemas.evaluation import Comparison, Metric, RunSummary
 
 
 def distance(grade: float) -> float:
     """How far a grade sits from the target band 8 to 10: 0 inside it."""
-    if 8 <= grade <= 10:
+    if TARGET_MIN <= grade <= TARGET_MAX:
         return 0.0
-    return round(min(abs(grade - 8), abs(grade - 10)), 1)
+    return round(min(abs(grade - TARGET_MIN), abs(grade - TARGET_MAX)), 1)
 
 
 def direction(name: str, previous: float | None, current: float | None) -> str:
