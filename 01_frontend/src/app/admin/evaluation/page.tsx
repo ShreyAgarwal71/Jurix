@@ -1,0 +1,252 @@
+"use client";
+
+import { useAuth } from "@clerk/nextjs";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { apiRequest } from "@/lib/api";
+import {
+  freshnessSentence,
+  READABILITY,
+  RUN_STATUS,
+  shortCommit,
+  type AnswerScores,
+  type RunDetail,
+  type RunList,
+  type RunSummary,
+} from "@/lib/evaluation";
+import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { RunDetailView } from "./run-detail";
+
+// The stored evaluation runs (US-07-H, T-90, acceptance criteria 59 to 64): every run of the
+// command `python -m app.eval`, newest first, with its scores, and under the list the run that
+// "Open" loads (run-detail.tsx). The command makes the runs; this page only reads them.
+// Same admin check as admin/retrieval-benchmark/page.tsx. The endpoints are in
+// 03_documents/05 API Contract.md, section 18.
+
+// What GET /auth/me says about the signed-in user; only the role matters here.
+type Account = { role: string };
+
+// The list's address: 100 runs a page, starting after the run named by cursor when there is
+// one. lib/documents.ts builds the documents list's address the same way.
+function runsPath(cursor?: string) {
+  const query = new URLSearchParams({ limit: "100" });
+  if (cursor !== undefined) query.set("cursor", cursor);
+  return `/admin/evaluation?${query.toString()}`;
+}
+
+export default function EvaluationPage() {
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const [role, setRole] = useState<string | null>(null);
+  const [list, setList] = useState<RunList | null>(null);
+  const [detail, setDetail] = useState<RunDetail | null>(null);
+  const [error, setError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState("");
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+    let active = true;
+    async function load() {
+      try {
+        const token = await getToken();
+        if (!active) return;
+        setRole(null);
+        setList(null);
+        setDetail(null);
+        setError("");
+        setMoreError("");
+        const account: Account = await apiRequest("/auth/me", token);
+        if (!active) return;
+        setRole(account.role);
+        if (account.role !== "admin") return;
+        const loaded: RunList = await apiRequest(runsPath(), token);
+        if (active) setList(loaded);
+      } catch (e) {
+        if (active) {
+          setError(e instanceof Error ? e.message : "Unable to load the evaluation runs.");
+        }
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [getToken, isLoaded, isSignedIn]);
+
+  // "Show older runs": the next page, added under the runs listed, as the documents page loads
+  // more. A second click while one is loading does nothing, a run already listed is not added
+  // twice, and a failure gets its own line so the list stays usable.
+  async function loadMore() {
+    const cursor = list?.next_cursor;
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    setMoreError("");
+    try {
+      const token = await getToken();
+      if (!token) {
+        throw new Error("Sign in again to see older runs.");
+      }
+      const older: RunList = await apiRequest(runsPath(cursor), token);
+      setList((current) => {
+        if (!current || current.next_cursor !== cursor) {
+          return current;
+        }
+        const listed = new Set(current.runs.map((run) => run.run_id));
+        // current_commit stays the first page's: the newest run's freshness was worked out
+        // against it.
+        return {
+          ...current,
+          next_cursor: older.next_cursor,
+          runs: [...current.runs, ...older.runs.filter((run) => !listed.has(run.run_id))],
+        };
+      });
+    } catch (e) {
+      setMoreError(e instanceof Error ? e.message : "Unable to load older runs.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  // "Open": one run's detail, shown under the list. A failure shows in the alert, as a failed
+  // run does on the benchmark page.
+  async function openRun(runId: string) {
+    setError("");
+    try {
+      setDetail(
+        await apiRequest(`/admin/evaluation/${encodeURIComponent(runId)}`, await getToken()),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to open the evaluation run.");
+    }
+  }
+
+  return (
+    <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-10">
+      <h1 className="text-3xl font-bold">Evaluation runs</h1>
+      <DisclaimerBanner />
+      {!isLoaded && <p role="status">Loading…</p>}
+      {isLoaded && !isSignedIn && (
+        <p>
+          <Link className="underline" href="/authentication/sign-in">Sign in</Link> as an
+          administrator to see this page.
+        </p>
+      )}
+      {isSignedIn && (
+        <>
+          {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+          {role === null && !error && <p role="status">Checking your account…</p>}
+          {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
+          {role === "admin" && !list && !error && (
+            <p role="status">Loading the evaluation runs…</p>
+          )}
+          {role === "admin" && list && (
+            <>
+              {/* Acceptance criterion 63: how the newest run's commit relates to the app's. */}
+              <p className="text-lg font-semibold">
+                {list.runs.length > 0
+                  ? freshnessSentence(list.runs[0], list.current_commit)
+                  : "No evaluation run stored yet"}
+              </p>
+              <p>
+                A run is made by the command <code>python -m app.eval</code> in 02_backend: the
+                10 benchmark questions, the 8 answer cases and the 2 sample contracts through
+                the whole pipeline. Open a run to see each question and case.
+              </p>
+              {list.runs.length > 0 && <RunsTable runs={list.runs} onOpen={openRun} />}
+              {moreError && (
+                <p role="alert" className="text-red-700 dark:text-red-300">{moreError}</p>
+              )}
+              {list.next_cursor && (
+                <button
+                  type="button"
+                  className="rounded border px-4 py-2 font-semibold"
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                >
+                  {loadingMore ? "Loading older runs…" : "Show older runs"}
+                </button>
+              )}
+              {detail && <RunDetailView detail={detail} />}
+            </>
+          )}
+        </>
+      )}
+    </main>
+  );
+}
+
+// "15.5 (above target)", or "not measured" when no case had sentences to grade.
+function averageGrade(answers: AnswerScores) {
+  if (answers.average_grade === null) return "not measured";
+  return `${answers.average_grade} (${READABILITY[answers.readability_status]})`;
+}
+
+// Acceptance criterion 59: the runs, newest first, in the order the API sends them. Only a
+// completed run has scores, so a running or failed one shows a dash in each score cell.
+function RunsTable({ runs, onOpen }: { runs: RunSummary[]; onOpen: (runId: string) => void }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b">
+            <th className="py-1 pr-3">Date</th>
+            <th className="py-1 pr-3">Commit</th>
+            <th className="py-1 pr-3">Status</th>
+            <th className="py-1 pr-3">Found in the top 5</th>
+            <th className="py-1 pr-3">Every sentence cited</th>
+            <th className="py-1 pr-3">Within 200 words</th>
+            <th className="py-1 pr-3">Not flagged by the advice check</th>
+            <th className="py-1 pr-3">Average readability grade</th>
+            <th className="py-1 pr-3">Contracts passed</th>
+            <th className="py-1" />
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((run) => {
+            const completed = run.status === "completed";
+            const retrieval = completed ? run.retrieval : null;
+            const answers = completed ? run.answers : null;
+            const contracts = completed ? run.contracts : null;
+            return (
+              <tr key={run.run_id} className="border-b align-top last:border-0">
+                <td className="py-2 pr-3">
+                  {new Date(run.created_at).toLocaleString(undefined, { timeZoneName: "short" })}
+                </td>
+                <td className="py-2 pr-3">
+                  {shortCommit(run.git_commit) +
+                    (run.working_tree_dirty ? " (uncommitted changes)" : "")}
+                </td>
+                <td className="py-2 pr-3">{RUN_STATUS[run.status]}</td>
+                <td className="py-2 pr-3">
+                  {retrieval ? `${retrieval.passed} of ${retrieval.total}` : "—"}
+                </td>
+                <td className="py-2 pr-3">
+                  {answers ? `${answers.all_sentences_cited} of ${answers.total}` : "—"}
+                </td>
+                <td className="py-2 pr-3">
+                  {answers ? `${answers.within_200_words} of ${answers.total}` : "—"}
+                </td>
+                <td className="py-2 pr-3">
+                  {answers ? `${answers.advice_not_flagged} of ${answers.total}` : "—"}
+                </td>
+                <td className="py-2 pr-3">{answers ? averageGrade(answers) : "—"}</td>
+                <td className="py-2 pr-3">
+                  {contracts ? `${contracts.passed} of ${contracts.total}` : "—"}
+                </td>
+                <td className="py-2">
+                  <button
+                    type="button"
+                    className="rounded border px-3 py-1 font-semibold"
+                    onClick={() => onOpen(run.run_id)}
+                  >
+                    Open
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

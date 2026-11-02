@@ -5,6 +5,7 @@ from app.models.clause import Clause
 from app.models.clause_explanation import ClauseExplanation
 from app.models.corpus_run import CorpusRun
 from app.models.documents import Document
+from app.models.evaluation_run import EvaluationRun
 from app.models.matter import Matter
 from app.models.matter_item import MatterItem
 from app.models.matter_note import MatterNote
@@ -22,6 +23,7 @@ __all__ = [
     "ClauseExplanation",
     "CorpusRun",
     "Document",
+    "EvaluationRun",
     "Matter",
     "MatterItem",
     "MatterNote",
