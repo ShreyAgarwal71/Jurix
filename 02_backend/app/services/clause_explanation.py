@@ -203,9 +203,10 @@ def parse_reply(reply: str, numbers: list[str]) -> dict[str, str]:
 # --- Calling the model ---------------------------------------------------------------------------
 
 
-def explain_batch(client: AiClient, clauses: list[Clause]) -> dict[str, str]:
+def explain_batch(client: AiClient, clauses: list[Clause], note: str = "") -> dict[str, str]:
     """The model's explanations of `clauses`, by clause number (parse_reply says which may be
-    missing).
+    missing). A `note` is added after the reply format: T-72 re-asks a clause alone with one
+    that names the rule its explanation broke (app/services/explanations.py).
 
     As generation.draft_answer: at most MAX_ATTEMPTS calls, the retry's prompt ending in
     RETRY_NOTE, and a malformed reply logged by its fixed reason; after the last attempt the
@@ -215,6 +216,8 @@ def explain_batch(client: AiClient, clauses: list[Clause]) -> dict[str, str]:
     if not clauses:
         raise ValueError("explain_batch needs at least one clause")
     prompt = build_prompt(clauses)
+    if note:
+        prompt += "\n\n" + note
     numbers = [clause.number for clause in clauses]
     for attempt in range(1, MAX_ATTEMPTS + 1):
         reply = client.generate(prompt if attempt == 1 else prompt + RETRY_NOTE)

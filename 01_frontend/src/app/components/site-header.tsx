@@ -16,13 +16,16 @@ export function SiteHeader() {
 
   return (
     <header className="border-b border-neutral-200 dark:border-neutral-800">
-      <div className="mx-auto flex h-16 w-full max-w-4xl items-center justify-between px-6">
+      <div className="mx-auto flex h-16 w-full max-w-4xl items-center justify-between px-4 sm:px-6">
         <Link href="/" className="text-xl font-bold">
           Jurix
         </Link>
         {isLoaded &&
           (isSignedIn ? (
-            <nav aria-label="Account" className="flex items-center gap-4">
+            <nav aria-label="Account" className="flex items-center gap-2 text-sm sm:gap-4 sm:text-base">
+              <Link href="/matters" className="font-semibold">
+                Matters
+              </Link>
               <Link href="/documents" className="font-semibold">
                 Documents
               </Link>

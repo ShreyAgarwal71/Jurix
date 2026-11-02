@@ -17,6 +17,7 @@ vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => {
     // A promise that never settles keeps the page in its Suspense fallback.
     if (mocks.searchPending) throw new Promise(() => {});
@@ -131,7 +132,9 @@ describe("answer page", () => {
     screen.getByRole("link", { name: "Source 3: Ind. Code § 32-31-3-15" });
     screen.getByText(/within 45 days after the rental agreement ends/);
     screen.getByText("62 words");
-    const items = screen.getAllByRole("listitem").map((item) => item.textContent);
+    const items = screen
+      .getAllByRole("listitem")
+      .map((item) => item.textContent?.replace("Add to matter", ""));
     expect(items).toEqual([
       `Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability ${CHECKED}`,
       `Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits ${CHECKED}`,
@@ -154,7 +157,9 @@ describe("answer page", () => {
     });
     render(<AnswerPage />);
     await screen.findByRole("heading", { name: "Sources" });
-    const items = screen.getAllByRole("listitem").map((item) => item.textContent);
+    const items = screen
+      .getAllByRole("listitem")
+      .map((item) => item.textContent?.replace("Add to matter", ""));
     expect(items).toEqual([
       "Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability",
       `Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits ${CHECKED}`,
@@ -328,7 +333,9 @@ describe("answer page: the validation report", () => {
     render(<AnswerPage />);
     // Criterion 57. The removed list has items too, so the sources are counted in their section.
     const sources = await screen.findByRole("region", { name: "Sources" });
-    const items = within(sources).getAllByRole("listitem").map((item) => item.textContent);
+    const items = within(sources)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent?.replace("Add to matter", ""));
     expect(items).toEqual([
       `Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability ${CHECKED_TWICE}`,
       `Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits ${CHECKED_TWICE}`,

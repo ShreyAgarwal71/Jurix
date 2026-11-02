@@ -14,14 +14,24 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }) }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ documentId: "doc-1" }) }));
 vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
-vi.mock("../src/lib/documents", () => ({ getDocuments: mocks.getDocuments, getDocument: mocks.getDocument, pasteDocument: mocks.pasteDocument, uploadDocument: mocks.uploadDocument }));
+vi.mock("../src/lib/documents", () => ({ getDocuments: mocks.getDocuments, getDocument: mocks.getDocument, pasteDocument: mocks.pasteDocument, uploadDocument: mocks.uploadDocument, startExplanations: vi.fn(), getJob: vi.fn() }));
 
 const summary = (id = "doc-1", title = "Lease") => ({
   document_id: id, title, kind: "paste", format: "text", file_name: null,
   size_bytes: null, character_count: 12, status: "ready", clause_count: 1,
   created_at: "2026-10-30T12:00:00Z", updated_at: "2026-10-30T12:00:00Z", disclaimer: "Research, not legal advice.",
 });
-const detail = { ...summary(), text: "<script>alert('example')</script>\nRent terms.", clauses: [] };
+const sourceText = "<script>alert('example')</script>\nRent terms.";
+const detail = {
+  ...summary(),
+  character_count: sourceText.length,
+  text: sourceText,
+  clauses: [{
+    clause_id: "clause-1", position: 1, heading: null, text: sourceText,
+    start_char: 0, end_char: sourceText.length, heading_path: [],
+    section_position: null, is_continuation: false,
+  }],
+};
 const page = (documents = [summary()], next_cursor: string | null = null) => ({ documents, next_cursor, disclaimer: "Research, not legal advice." });
 
 afterEach(cleanup);
@@ -141,12 +151,13 @@ it("refreshes the document list after saving pasted text", async () => {
   expect(mocks.getDocuments).toHaveBeenCalledTimes(2);
 });
 
-it("opens the stored document and displays source text as text, not HTML", async () => {
+it("opens the stored document and displays each clause once as text, not HTML", async () => {
   const { container } = render(<DocumentPage />);
   await screen.findByRole("heading", { name: "Lease" });
   expect(mocks.getDocument).toHaveBeenCalledWith("token", "doc-1");
   expect(container.querySelector("script")).toBeNull();
-  expect(screen.getByText(/<script>alert/)).toBeTruthy();
+  expect(screen.getAllByText(/<script>alert/)).toHaveLength(1);
+  expect(screen.getAllByRole("heading", { name: "Clause 1" })).toHaveLength(1);
 });
 
 it("shows the same not-found UI for an inaccessible document", async () => {

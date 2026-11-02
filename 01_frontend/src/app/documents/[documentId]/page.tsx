@@ -3,11 +3,13 @@
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
+import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { ApiError } from "@/lib/api";
 import { getDocument, type DocumentDetail } from "@/lib/documents";
+import { ClauseList, NOT_STARTED } from "./explanations";
 
 type LoadResult = {
   id: string;
@@ -26,6 +28,7 @@ export default function DocumentPage() {
 
   const current = result?.id === documentId ? result : null;
   const document = current?.document;
+  const progress = document?.explanation_progress ?? NOT_STARTED;
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -78,6 +81,14 @@ export default function DocumentPage() {
     setResult(null);
     setRetry((previous) => previous + 1);
   }
+
+  // Re-fetches the document while it stays on screen, after an explanation job ends
+  // (retryLoading, which clears the view first, stays for "Try again"). useCallback keeps
+  // it the same function on every render, since the explanations' polling depends on it.
+  const refreshDocument = useCallback(
+    () => setRetry((previous) => previous + 1),
+    [],
+  );
 
   return (
     <main className="mx-auto w-full max-w-4xl space-y-6 px-6 py-10">
@@ -137,14 +148,13 @@ export default function DocumentPage() {
             {new Date(document.created_at).toLocaleDateString()}
           </p>
 
-          <section aria-labelledby="document-text" className="space-y-3">
-            <h2 id="document-text" className="text-xl font-semibold">
-              Extracted text
-            </h2>
-            <div className="whitespace-pre-wrap break-words rounded-lg border p-4">
-              {document.text}
-            </div>
-          </section>
+          <AddToMatterButton itemType="document" itemId={document.document_id} />
+
+          <ClauseList
+            document={document}
+            progress={progress}
+            onChanged={refreshDocument}
+          />
         </>
       )}
     </main>

@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { apiRequest, ApiError } from "@/lib/api";
+import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { SaveAsMatterButton } from "../../components/save-as-matter-button";
 import {
   CheckedLine,
   RemovedList,
@@ -42,6 +44,8 @@ type Sentence = {
 // The answer for one retrieval. With "insufficient_support" no sentence passed the checks:
 // sentences is empty and message says so.
 type Answer = {
+  answer_id: string;
+  query_id: string; // the research request the answer belongs to
   retrieval_id: string; // the search results the answer was written from
   status: "answered" | "insufficient_support";
   sentences: Sentence[];
@@ -324,6 +328,10 @@ function AnswerReport({ answer }: { answer: Answer }) {
       </p>
       <p className="text-sm text-right">{answer.word_count} words</p>
       {checks}
+      <div className="flex flex-wrap items-start gap-3">
+        <SaveAsMatterButton queryId={answer.query_id} />
+        <AddToMatterButton itemType="answer" itemId={answer.answer_id} label="this answer" />
+      </div>
       <section aria-labelledby="sources" className="space-y-2">
         <h2 id="sources" className="text-xl font-bold">
           Sources
@@ -349,6 +357,9 @@ function AnswerReport({ answer }: { answer: Answer }) {
                   </span>
                 </>
               )}
+              <div className="mt-1">
+                <AddToMatterButton itemId={citation.source_id} label={citation.citation} />
+              </div>
             </li>
           ))}
         </ol>
