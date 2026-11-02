@@ -8,6 +8,12 @@ import { apiRequest, ApiError } from "@/lib/api";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { SaveAsMatterButton } from "../../components/save-as-matter-button";
+import {
+  CheckedLine,
+  RemovedList,
+  type ValidationReport,
+  type ValidationVersion,
+} from "../../components/validation-report";
 
 // The types below are the parts of the response of POST /research/generate that the page
 // reads; the whole schema is 02_backend/app/schemas/generation.py.
@@ -19,6 +25,11 @@ type Citation = {
   // True when the server's checks (existence and support, 02_backend/app/services/generation.py)
   // passed for this citation.
   validated: boolean;
+  // "passed" on an answer finished by both checks: the support check of this citation's
+  // passage and the second, independent check of its sentence. Null or missing on a legacy
+  // answer, stored before the second check existed.
+  support_check?: "passed" | null;
+  independent_check?: "passed" | null;
   citation: string; // for example "Ind. Code § 32-31-3-12"
   title: string; // the section's heading, or the case name
 };
@@ -41,6 +52,10 @@ type Answer = {
   word_count: number; // counted by the server after the checks; the limit is 200
   message: string | null; // only with insufficient_support
   case_treatment_notice: string; // a fixed sentence about cited cases, shown under the sources
+  // How the answer was checked (contract, section 16): "two_check_v1" with the report of what
+  // the checks removed, or "legacy", stored before the second check, with no report.
+  validation_version?: ValidationVersion;
+  validation_report?: ValidationReport | null;
 };
 
 // The advice-language check (02_backend/app/middleware) holds a flagged answer back with a 502
@@ -242,29 +257,56 @@ function sourceHref(citation: Citation, retrievalId: string) {
   return `/sources/${citation.source_id}?retrieval_id=${encodeURIComponent(retrievalId)}`;
 }
 
+// A source in the list under the answer, with twoChecks beside validated.
+type ListedSource = Citation & { twoChecks: boolean };
+
 // Each cited source once, for the list under the answer. The numbers are given in order of
 // first appearance and a Map keeps insertion order, so the list below is already 1, 2, 3, …
 // and matches the markers. A source cited by several sentences has a citation in each; its
-// entry here counts as validated only when every one of them passed the server's checks.
-function sources(answer: Answer): Citation[] {
-  const byNumber = new Map<number, Citation>();
+// entry here counts as validated only when every one of them passed the server's checks,
+// and as checked twice only when every one of them passed both checks.
+function sources(answer: Answer): ListedSource[] {
+  const byNumber = new Map<number, ListedSource>();
   for (const sentence of answer.sentences) {
     for (const citation of sentence.citations) {
       const listed = byNumber.get(citation.citation_number);
       byNumber.set(citation.citation_number, {
         ...citation,
         validated: (listed?.validated ?? true) && citation.validated,
+        twoChecks:
+          (listed?.twoChecks ?? true) &&
+          citation.support_check === "passed" &&
+          citation.independent_check === "passed",
       });
     }
   }
   return [...byNumber.values()];
 }
 
-// The answer: one paragraph with each sentence's numbered markers, its word count, then the
-// sources by number and the case-treatment notice. An answer without support shows its message
-// and nothing else.
+// The answer: one paragraph with each sentence's numbered markers, its word count, the
+// "Checked" line with what the checks removed, then the sources by number and the
+// case-treatment notice. An answer without support shows its message, the line and the list:
+// a two-check answer without support carries a report too, and there the removed sentences
+// are all the reader learns of the draft.
 function AnswerReport({ answer }: { answer: Answer }) {
-  if (answer.status === "insufficient_support") return <p>{answer.message}</p>;
+  // The "Checked" line and the list of what was removed, shown under either kind of answer.
+  const checks = (
+    <>
+      <CheckedLine
+        report={answer.validation_report}
+        version={answer.validation_version}
+      />
+      <RemovedList report={answer.validation_report} />
+    </>
+  );
+  if (answer.status === "insufficient_support") {
+    return (
+      <>
+        <p>{answer.message}</p>
+        {checks}
+      </>
+    );
+  }
   return (
     <>
       <p className="text-lg leading-relaxed">
@@ -285,6 +327,7 @@ function AnswerReport({ answer }: { answer: Answer }) {
         ))}
       </p>
       <p className="text-sm text-right">{answer.word_count} words</p>
+      {checks}
       <div className="flex flex-wrap items-start gap-3">
         <SaveAsMatterButton queryId={answer.query_id} />
         <AddToMatterButton itemType="answer" itemId={answer.answer_id} label="this answer" />
@@ -303,11 +346,14 @@ function AnswerReport({ answer }: { answer: Answer }) {
                 {citation.citation}
               </Link>{" "}
               · {citation.title}
-              {citation.validated && (
+              {(citation.twoChecks || citation.validated) && (
                 <>
                   {" "}
                   <span className="text-sm text-green-700 dark:text-green-300">
-                    Checked: supports the cited sentence
+                    {/* A legacy answer had one check: its label must not claim two. */}
+                    {citation.twoChecks
+                      ? "Checked by two independent checks: supports the cited sentence"
+                      : "Checked: supports the cited sentence"}
                   </span>
                 </>
               )}
