@@ -9,7 +9,7 @@ import { clerkErrorCode } from "@/lib/clerk-errors";
 import Link from "next/link";
 
 export default function Page() {
-  const { signIn, errors, fetchStatus } = useSignIn();
+  const { signIn, fetchStatus } = useSignIn();
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const router = useRouter();
 
@@ -38,7 +38,6 @@ export default function Page() {
       const token = await getToken();
 
       if (!token) {
-        console.error("No session token found");
         setErrorMessage(
           "We couldn't create your session. Please try signing in again.",
         );
@@ -61,7 +60,6 @@ export default function Page() {
       }
 
       if (!response.ok) {
-        console.log("Authentication failed", response.status);
         setErrorMessage(
           "Something went wrong while signing you in. Please try again.",
         );
@@ -71,8 +69,7 @@ export default function Page() {
       }
 
       router.push("/research");
-    } catch (error) {
-      console.error(error);
+    } catch {
       setErrorMessage(
         "We couldn't reach the server. Check your connection and try again.",
       );
@@ -100,7 +97,6 @@ export default function Page() {
     });
 
     if (error) {
-      console.warn(JSON.stringify(error, null, 2));
       const code = clerkErrorCode(error);
       setErrorMessage(
         code === "form_identifier_not_found" ||
@@ -113,7 +109,6 @@ export default function Page() {
     if (signIn.status !== "complete") {
       // A second factor or a new-device check: this page has no step for it, so say so
       // instead of doing nothing (the Clerk instance's settings decide whether it happens).
-      console.warn("Sign-in attempt not complete:", signIn.status);
       setErrorMessage(
         "Signing in needs another step that this page doesn't support yet. Please contact the team.",
       );
@@ -127,8 +122,7 @@ export default function Page() {
       // Clerk 7 reports a failed finalize in its result, not by throwing
       const { error: finalizeError } = await signIn.finalize();
       if (finalizeError) throw finalizeError;
-    } catch (error) {
-      console.error(error);
+    } catch {
       setPostAuth("idle");
       setErrorMessage("We couldn't finish signing you in. Please try again.");
       return;
@@ -143,16 +137,11 @@ export default function Page() {
       redirectCallbackUrl: "/authentication/sso-callback",
       redirectUrl: "/",
     });
-    console.log(error);
     if (error) {
-      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage(
         "Something went wrong while signing in with Google authentication. Please try again.",
       );
-
-      return;
     }
-    console.log("hi");
   };
 
   const signInWithLinkedIn = async (strategy: OAuthStrategy) => {
@@ -161,16 +150,11 @@ export default function Page() {
       redirectCallbackUrl: "/authentication/sso-callback",
       redirectUrl: "/",
     });
-    console.log(error);
     if (error) {
-      console.warn(JSON.stringify(error, null, 2));
       setErrorMessage(
         "Something went wrong while signing in with LinkedIn authentication. Please try again.",
       );
-
-      return;
     }
-    console.log("hi");
   };
   if (!isLoaded) {
     return (
