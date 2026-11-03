@@ -11,7 +11,10 @@ contract can ignore them.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, Field
+
+from app.schemas.cannot_answer import CannotAnswer
+from app.schemas.retrieval import RetrievalHit
 
 from app.schemas.urgency import UrgencyResponse
 
@@ -159,3 +162,5 @@ class GenerateResponse(BaseModel):
     case_treatment_notice: Literal[
         "Jurix does not verify whether a cited case has been overruled or superseded."
     ] = "Jurix does not verify whether a cited case has been overruled or superseded."
+    cannot_answer: CannotAnswer | None = None
+    available_sources: list[RetrievalHit] = Field(default_factory=list)

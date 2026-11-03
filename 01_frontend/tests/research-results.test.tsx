@@ -1,18 +1,20 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/lib/api";
 import ResultsPage from "../src/app/research/results/page";
-
-// Tests for /research/results (US-04-D, T-26/T-27). Clerk, next/link, next/navigation and the
-// API are mocked, so no server or account is needed. Each test names the acceptance criterion
-// whose display it checks.
 
 const mocks = vi.hoisted(() => ({
   getToken: vi.fn(async () => "test-token"),
   apiRequest: vi.fn(),
   signedIn: true,
   queryId: "qry_1" as string | null,
-  searchPending: false, // true: reading the query string suspends, so the page shows its fallback
+  searchPending: false,
 }));
 
 vi.mock("@clerk/nextjs", () => ({
@@ -23,18 +25,24 @@ vi.mock("@clerk/nextjs", () => ({
     userId: "user_test",
   }),
 }));
+
 vi.mock("next/link", () => ({
-  default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
+  default: ({ children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props}>{children}</a>
+  ),
 }));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => {
-    // A promise that never settles keeps the page in its Suspense fallback.
     if (mocks.searchPending) throw new Promise(() => {});
-    return { get: (name: string) => (name === "query_id" ? mocks.queryId : null) };
+
+    return {
+      get: (name: string) => (name === "query_id" ? mocks.queryId : null),
+    };
   },
 }));
-// Only the network call is faked; ApiError stays the real class, so the page's instanceof holds
+
 vi.mock("../src/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/api")>()),
   apiRequest: mocks.apiRequest,
@@ -49,7 +57,8 @@ const STATUTE = {
   jurisdiction: "US-IN",
   source_name: "Indiana Code",
   source_url: "https://iga.in.gov/laws/2026/ic/titles/32#32-31-3-12",
-  excerpt: "(a) Upon termination of a rental agreement, a landlord shall return the security deposit.",
+  excerpt:
+    "(a) Upon termination of a rental agreement, a landlord shall return the security deposit.",
   court: null,
   decision_date: null,
   code_title: "32",
@@ -61,13 +70,15 @@ const STATUTE = {
   keyword_rank: 2,
   matched_by: ["vector", "keyword"],
 };
+
 const CASE = {
   ...STATUTE,
   rank: 2,
   source_id: "190040",
   source_type: "case",
   title: "Hunter Warfield, Inc. v. Alexandra Mai",
-  citation: "Hunter Warfield, Inc. v. Alexandra Mai, No. 25A-CT-48 (Ind. Ct. App. Sept. 30, 2026)",
+  citation:
+    "Hunter Warfield, Inc. v. Alexandra Mai, No. 25A-CT-48 (Ind. Ct. App. Sept. 30, 2026)",
   source_name: "Indiana Court of Appeals",
   court: "Indiana Court of Appeals",
   decision_date: "2026-09-30",
@@ -78,6 +89,7 @@ const CASE = {
   keyword_rank: null,
   matched_by: ["vector"],
 };
+
 const FEDERAL = {
   ...STATUTE,
   rank: 3,
@@ -91,6 +103,7 @@ const FEDERAL = {
   keyword_rank: 4,
   matched_by: ["keyword"],
 };
+
 const FOUND = {
   retrieval_id: "ret_1",
   query_id: "qry_1",
@@ -104,31 +117,33 @@ const FOUND = {
   case_treatment_notice:
     "Jurix does not verify whether a cited case has been overruled or superseded.",
 };
+
 const NOTHING = {
   ...FOUND,
   status: "no_relevant_results",
   hits: [],
   message: "No relevant sources were found in the selected scope.",
 };
-// How the API fails: an unexpected error (500, app/core/errors.py), and a user who has not
-// accepted the current terms (403, app/core/auth.py).
+
 const BROKEN = new ApiError(
   "Something went wrong on our side. Try again, and tell the team if it keeps happening.",
   500,
 );
+
 const NO_TERMS = new ApiError(
   "Accept the current research terms to continue.",
   403,
   "terms_acceptance_required",
 );
 
-// The time shown depends on the machine's time zone and locale, so the expected text comes from
-// the same call the page makes, with plain spaces: some Node versions put U+202F before AM/PM.
 function shownTime(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { timeZoneName: "short" }).replace(/\s+/g, " ");
+  return new Date(iso)
+    .toLocaleString(undefined, { timeZoneName: "short" })
+    .replace(/\s+/g, " ");
 }
 
 afterEach(cleanup);
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.signedIn = true;
@@ -139,10 +154,9 @@ beforeEach(() => {
 
 describe("research results page", () => {
   it("shows the heading and the disclaimer while it loads", () => {
-    // A production build's first HTML is the Suspense fallback, shown before the page can read
-    // the query string.
     mocks.searchPending = true;
     render(<ResultsPage />);
+
     expect(screen.getByRole("status").textContent).toBe("Loading…");
     screen.getByRole("heading", { name: "Research results" });
     screen.getByText("Research, not legal advice.");
@@ -150,44 +164,69 @@ describe("research results page", () => {
 
   it("retrieves for the query in the address", async () => {
     render(<ResultsPage />);
+
     await screen.findByText("Return of deposits; deductions; liability");
-    // The layout's site header has the Jurix link, so the page must not add its own.
+
     expect(screen.queryByRole("link", { name: "Jurix" })).toBeNull();
-    expect(mocks.apiRequest).toHaveBeenCalledWith("/research/retrieve", "test-token", {
-      method: "POST",
-      body: JSON.stringify({ query_id: "qry_1" }),
-    });
+
+    expect(mocks.apiRequest).toHaveBeenCalledWith(
+      "/research/retrieve",
+      "test-token",
+      {
+        method: "POST",
+        body: JSON.stringify({ query_id: "qry_1" }),
+      },
+    );
   });
 
   it("retrieves once per visit, though Strict Mode runs the load effect twice", async () => {
     render(<ResultsPage />, { reactStrictMode: true });
+
     await screen.findByText("Return of deposits; deductions; liability");
-    const retrieves = mocks.apiRequest.mock.calls.filter(([path]) => path === "/research/retrieve");
-    expect(retrieves).toHaveLength(1); // each POST stores a retrieval
+
+    const retrieves = mocks.apiRequest.mock.calls.filter(
+      ([path]) => path === "/research/retrieve",
+    );
+
+    expect(retrieves).toHaveLength(1);
   });
 
   it("shows each hit's title, excerpt, type and score (criterion 6)", async () => {
     render(<ResultsPage />);
+
     await screen.findByText("Return of deposits; deductions; liability");
-    // the three fixtures share one excerpt, shown in quotes on each card
-    expect(screen.getAllByText(/Upon termination of a rental agreement/)).toHaveLength(3);
+
+    expect(
+      screen.getAllByText(/Upon termination of a rental agreement/),
+    ).toHaveLength(3);
+
     screen.getByText("Score 0.0328");
     expect(screen.getAllByText("Statute")).toHaveLength(2);
   });
 
   it("lets an excerpt's long unbroken word, such as a URL, wrap on a phone", async () => {
-    const url = "https://www.in.gov/judiciary/opinions/pdf/09302601-hunter-warfield.pdf";
-    const hit = { ...CASE, rank: 1, excerpt: `The notice was posted at ${url} before the hearing.` };
+    const url =
+      "https://www.in.gov/judiciary/opinions/pdf/09302601-hunter-warfield.pdf";
+
+    const hit = {
+      ...CASE,
+      rank: 1,
+      excerpt: `The notice was posted at ${url} before the hearing.`,
+    };
+
     mocks.apiRequest.mockResolvedValue({ ...FOUND, hits: [hit] });
     render(<ResultsPage />);
+
     const excerpt = await screen.findByText(/in\.gov\/judiciary/);
-    // jsdom lays nothing out, so the test checks for the class that lets the browser break it
+
     expect(excerpt.className.split(" ")).toContain("wrap-break-word");
   });
 
   it("shows cases and statutes together and how each was found (criterion 1)", async () => {
     render(<ResultsPage />);
+
     await screen.findByText("Hunter Warfield, Inc. v. Alexandra Mai");
+
     screen.getByText("Case");
     screen.getByText(/meaning #1 · words #2/);
     screen.getByText("◆ both");
@@ -197,8 +236,9 @@ describe("research results page", () => {
 
   it("shows the scope and each hit's jurisdiction (criterion 2)", async () => {
     render(<ResultsPage />);
+
     await screen.findByText("Indiana + federal law · Housing");
-    // in words, as the source page names them, not codes such as "IN"
+
     expect(screen.getAllByText("Indiana")).toHaveLength(2);
     screen.getByText("Federal");
   });
@@ -206,53 +246,83 @@ describe("research results page", () => {
   it("shows the message instead of a list when nothing is relevant (criterion 3)", async () => {
     mocks.apiRequest.mockResolvedValue(NOTHING);
     render(<ResultsPage />);
-    await screen.findByText("No relevant sources were found in the selected scope.");
+
+    await screen.findByText("Jurix found no relevant law for this description");
+
     expect(screen.queryByRole("link", { name: "Get an answer →" })).toBeNull();
   });
 
   it("says the order is the same after Run again (criterion 4)", async () => {
     render(<ResultsPage />);
+
     await screen.findByText("Return of deposits; deductions; liability");
     fireEvent.click(screen.getByRole("button", { name: "↻ Run again" }));
+
     await screen.findByText("✓ Same order as the last run (3 of 3 hits)");
+
     expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
   });
 
   it("says how many hits moved when the order changes", async () => {
     render(<ResultsPage />);
+
     await screen.findByText("Return of deposits; deductions; liability");
+
     mocks.apiRequest.mockResolvedValue({
       ...FOUND,
       hits: [{ ...CASE, rank: 1 }, { ...STATUTE, rank: 2 }, FEDERAL],
     });
+
     fireEvent.click(screen.getByRole("button", { name: "↻ Run again" }));
+
     await screen.findByText("⚠ 2 hits changed position");
   });
 
   it("says the number of hits changed when a re-run finds fewer, in the same order", async () => {
     render(<ResultsPage />);
+
     await screen.findByText("Return of deposits; deductions; liability");
-    mocks.apiRequest.mockResolvedValue({ ...FOUND, hits: [STATUTE, CASE] }); // the last one dropped
+
+    mocks.apiRequest.mockResolvedValue({
+      ...FOUND,
+      hits: [STATUTE, CASE],
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "↻ Run again" }));
+
     await screen.findByText("⚠ The number of hits changed (3 → 2)");
-    expect(screen.queryByText(/changed position/)).toBeNull(); // not "⚠ 0 hits changed position"
+
+    expect(screen.queryByText(/changed position/)).toBeNull();
   });
 
   it("says nothing was relevant either time when both runs find nothing", async () => {
     mocks.apiRequest.mockResolvedValue(NOTHING);
     render(<ResultsPage />);
-    await screen.findByText("No relevant sources were found in the selected scope.");
+
+    await screen.findByText("Jurix found no relevant law for this description");
+
     fireEvent.click(screen.getByRole("button", { name: "↻ Run again" }));
+
     await screen.findByText("No relevant results either time");
-    expect(screen.queryByText(/Same order/)).toBeNull(); // not "(0 of 0 hits)"
+
+    expect(screen.queryByText(/Same order/)).toBeNull();
   });
 
   it("links to the answer with the retrieval id, and to each source without it", async () => {
     render(<ResultsPage />);
-    const answer = await screen.findByRole("link", { name: "Get an answer →" });
-    expect(answer.getAttribute("href")).toBe("/research/answer?retrieval_id=ret_1");
-    const sources = screen.getAllByRole("link", { name: "Open source →" });
-    // With the id, the source page would show a back link to an answer that does not exist yet.
+
+    const answer = await screen.findByRole("link", {
+      name: "Get an answer →",
+    });
+
+    expect(answer.getAttribute("href")).toBe(
+      "/research/answer?retrieval_id=ret_1",
+    );
+
+    const sources = screen.getAllByRole("link", {
+      name: "Open source →",
+    });
+
     expect(sources[0].getAttribute("href")).toBe("/sources/1637");
   });
 
@@ -260,52 +330,88 @@ describe("research results page", () => {
     mocks.apiRequest.mockRejectedValue(
       new ApiError("Confirm the facts of this request before searching.", 409),
     );
+
     render(<ResultsPage />);
+
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Confirm the facts");
   });
 
   it("keeps the results on screen when Run again fails, and Run again still works", async () => {
     render(<ResultsPage />);
+
     await screen.findByText("Return of deposits; deductions; liability");
+
     mocks.apiRequest.mockRejectedValueOnce(BROKEN);
+
     fireEvent.click(screen.getByRole("button", { name: "↻ Run again" }));
+
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Something went wrong on our side.");
+
     screen.getByText("Indiana + federal law · Housing");
     screen.getByText("Return of deposits; deductions; liability");
-    // the next run succeeds, compares with the results still on screen, and clears the alert
+
     fireEvent.click(screen.getByRole("button", { name: "↻ Run again" }));
+
     await screen.findByText("✓ Same order as the last run (3 of 3 hits)");
+
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("offers Try again and the confirmed searches when the first retrieval fails", async () => {
     mocks.apiRequest.mockRejectedValueOnce(BROKEN);
     render(<ResultsPage />);
+
     const alert = await screen.findByRole("alert");
+
     expect(alert.textContent).toContain("Something went wrong on our side.");
-    expect(screen.queryByRole("link", { name: "Open the research terms" })).toBeNull(); // not a 403
-    const searches = screen.getByRole("link", { name: "Your confirmed searches" });
+
+    expect(
+      screen.queryByRole("link", {
+        name: "Open the research terms",
+      }),
+    ).toBeNull();
+
+    const searches = screen.getByRole("link", {
+      name: "Your confirmed searches",
+    });
+
     expect(searches.getAttribute("href")).toBe("/research/results");
+
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
     await screen.findByText("Return of deposits; deductions; liability");
+
     expect(screen.queryByRole("alert")).toBeNull();
-    const retrieves = mocks.apiRequest.mock.calls.filter(([path]) => path === "/research/retrieve");
-    expect(retrieves).toHaveLength(2); // the failed load, then one POST for the click
+
+    const retrieves = mocks.apiRequest.mock.calls.filter(
+      ([path]) => path === "/research/retrieve",
+    );
+
+    expect(retrieves).toHaveLength(2);
   });
 
   it("links to the terms when retrieval is refused for unaccepted terms (403)", async () => {
     mocks.apiRequest.mockRejectedValue(NO_TERMS);
     render(<ResultsPage />);
+
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("Accept the current research terms to continue.");
-    const terms = within(alert).getByRole("link", { name: "Open the research terms" });
+
+    expect(alert.textContent).toContain(
+      "Accept the current research terms to continue.",
+    );
+
+    const terms = within(alert).getByRole("link", {
+      name: "Open the research terms",
+    });
+
     expect(terms.getAttribute("href")).toBe("/terms");
   });
 
   it("without a query id, lists the user's confirmed searches to open", async () => {
     mocks.queryId = null;
+
     mocks.apiRequest.mockResolvedValue({
       queries: [
         {
@@ -317,14 +423,24 @@ describe("research results page", () => {
         },
       ],
     });
+
     render(<ResultsPage />);
-    const link = await screen.findByRole("link", { name: /^Federal law only · Employment · / });
+
+    const link = await screen.findByRole("link", {
+      name: /^Federal law only · Employment · /,
+    });
+
     expect(link.getAttribute("href")).toBe("/research/results?query_id=qry_9");
-    expect(mocks.apiRequest).toHaveBeenCalledWith("/research/queries", "test-token");
+
+    expect(mocks.apiRequest).toHaveBeenCalledWith(
+      "/research/queries",
+      "test-token",
+    );
   });
 
   it("tells apart confirmed searches with the same scope by the date in each link", async () => {
     mocks.queryId = null;
+
     const deposit = {
       query_id: "qry_8",
       jurisdiction: "US-IN",
@@ -334,23 +450,33 @@ describe("research results page", () => {
         "Lafayette and never sent me a list of damages.",
       created_at: "2026-10-14T12:00:00Z",
     };
+
     const lease = {
       ...deposit,
       query_id: "qry_7",
-      description: "My landlord wants two months of rent because I ended my lease early.",
+      description:
+        "My landlord wants two months of rent because I ended my lease early.",
       created_at: "2026-10-09T21:15:00Z",
     };
+
     mocks.apiRequest.mockResolvedValue({
-      queries: [deposit, lease], // newest first, as the API lists them
+      queries: [deposit, lease],
       disclaimer: "Research, not legal advice.",
     });
+
     render(<ResultsPage />);
-    const links = await screen.findAllByRole("link", { name: /^Indiana \+ federal law · Housing/ });
-    expect(links.map((link) => link.textContent?.replace(/\s+/g, " "))).toEqual([
-      `Indiana + federal law · Housing · ${shownTime(deposit.created_at)}`,
-      `Indiana + federal law · Housing · ${shownTime(lease.created_at)}`,
-    ]);
-    // each search's full description stays under its link
+
+    const links = await screen.findAllByRole("link", {
+      name: /^Indiana \+ federal law · Housing/,
+    });
+
+    expect(links.map((link) => link.textContent?.replace(/\s+/g, " "))).toEqual(
+      [
+        `Indiana + federal law · Housing · ${shownTime(deposit.created_at)}`,
+        `Indiana + federal law · Housing · ${shownTime(lease.created_at)}`,
+      ],
+    );
+
     screen.getByText(deposit.description);
     screen.getByText(lease.description);
   });
@@ -358,16 +484,27 @@ describe("research results page", () => {
   it("links to the terms when the confirmed searches are refused (403)", async () => {
     mocks.queryId = null;
     mocks.apiRequest.mockRejectedValue(NO_TERMS);
+
     render(<ResultsPage />);
+
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("Accept the current research terms to continue.");
-    const terms = within(alert).getByRole("link", { name: "Open the research terms" });
+
+    expect(alert.textContent).toContain(
+      "Accept the current research terms to continue.",
+    );
+
+    const terms = within(alert).getByRole("link", {
+      name: "Open the research terms",
+    });
+
     expect(terms.getAttribute("href")).toBe("/terms");
   });
 
   it("asks a signed-out visitor to sign in and calls nothing", () => {
     mocks.signedIn = false;
+
     render(<ResultsPage />);
+
     screen.getByRole("link", { name: "Sign in" });
     expect(mocks.apiRequest).not.toHaveBeenCalled();
   });

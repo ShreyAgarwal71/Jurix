@@ -27,9 +27,14 @@ class IssueCategory(StrEnum):
     OTHER = "other"
 
 
-# Trim before checking length, so whitespace cannot satisfy the minimum.
 Description = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=20, max_length=2000, strict=True)
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=20,
+        max_length=2000,
+        strict=True,
+    ),
 ]
 
 
@@ -57,7 +62,6 @@ class IntakeBaseResponse(BaseModel):
 
     @field_serializer("created_at", when_used="json")
     def serialize_created_at(self, value: datetime) -> str:
-        """Use the contract's UTC timestamp format even if given another timezone."""
         return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
@@ -81,6 +85,7 @@ class IntakeReadResponse(IntakeBaseResponse):
     facts: list[ExtractedFact]
     clarifying_questions: list[str]
     urgency: UrgencyResponse
+    broadened_from_query_id: str | None = None
     updated_at: AwareDatetime
 
     @field_serializer("updated_at", when_used="json")

@@ -24,19 +24,31 @@ router = APIRouter(tags=["intake"])
 
 @router.put("/intake/{query_id}/facts", response_model=ConfirmationResponse)
 def put_facts(
-    query_id: str, request: ConfirmFactsRequest, user_id: ResearchUser, db: DbSession
+    query_id: str,
+    request: ConfirmFactsRequest,
+    user_id: ResearchUser,
+    db: DbSession,
 ) -> ConfirmationResponse:
     return confirm_facts(db, user_id, query_id, request)
 
 
 @router.post("/intake/{query_id}/extract", response_model=ExtractionResponse)
-def extract_intake(query_id: str, user_id: ResearchUser, db: DbSession) -> ExtractionResponse:
+def extract_intake(
+    query_id: str,
+    user_id: ResearchUser,
+    db: DbSession,
+) -> ExtractionResponse:
     return extract_intake_facts(db, user_id, query_id)
 
 
 @router.post("/intake", response_model=IntakeResponse, status_code=201)
-def post_intake(request: IntakeRequest, user_id: ResearchUser, db: DbSession) -> IntakeResponse:
+def post_intake(
+    request: IntakeRequest,
+    user_id: ResearchUser,
+    db: DbSession,
+) -> IntakeResponse:
     query = create_intake(db, user_id, request)
+
     return IntakeResponse(
         query_id=query.id,
         jurisdiction=Jurisdiction(query.jurisdiction),
@@ -72,3 +84,18 @@ def read_intake(
     db: DbSession,
 ) -> IntakeReadResponse:
     return get_intake(db, user_id, query_id)
+
+
+@router.post(
+    "/intake/{query_id}/broaden",
+    response_model=IntakeReadResponse,
+    status_code=201,
+)
+def post_broaden(
+    query_id: str,
+    user_id: ResearchUser,
+    db: DbSession,
+) -> IntakeReadResponse:
+    from app.services.research_navigation import broaden_intake
+
+    return broaden_intake(db, user_id, query_id)
