@@ -33,9 +33,21 @@ class ResearchQuery(Base):
     )
     confirmed_facts: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB, nullable=True)
     extracted_facts: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB, nullable=True)
+    clarifying_questions: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
     facts_revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )
     urgency_flags: Mapped[list[dict[str, str]]] = mapped_column(
         JSONB,

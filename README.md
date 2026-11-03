@@ -60,6 +60,17 @@ Each document is locked and committed atomically. Documents with any saved claus
 
 After pulling, run `uv run alembic upgrade head` from `02_backend` (the new table `app.clause_explanations`). `POST /documents/{document_id}/explain` starts explaining a document's clauses: it answers 202 with the job envelope, `Location: /operations/<job_id>` and `Retry-After: 2`, or 200 with the document when every clause is already explained (no model call). The job explains ten clauses per model call under the shared pace, checks each explanation (at most 60 words, no flag of the advice rules; a clause that fails is asked once more alone), stores each batch before the next call, and stops at a batch that still fails, keeping what it stored. `GET /operations/{job_id}` polls the job; `GET /documents/{document_id}` returns each clause's `explanation` (null until it has one) and the document's `explanation_progress`. "Continue explaining" (a new start after a failed job) makes a new job for the missing clauses only.
 
+## Legal-aid directory
+
+From `02_backend`, apply migrations and populate the curated directory in each local database:
+
+```bash
+uv run alembic upgrade head
+uv run python -m app.services.seed_legal_aid
+```
+
+The seed validates and inserts or updates three maintained entries using stable IDs; rerunning it does not create duplicates and does not remove other entries. Public source pages were checked on 2026-11-03 and are linked in each entry's website field. Update and reverify the seed when contact details change. `GET /legal-aid?jurisdiction=US-IN` returns Indiana entries; `US-FED` returns national resources, ordered by name then ID. Sign-in and current terms acceptance are required. National locators help users find providers; listing a resource does not guarantee eligibility, representation, or federal-case coverage. Phone numbers may be null for website-based directories.
+
 ## Backend layout
 
 ```
