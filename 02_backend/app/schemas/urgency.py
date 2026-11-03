@@ -40,3 +40,17 @@ class UrgencyResponse(BaseModel):
 
     flags: list[UrgencyFlag] = Field(default_factory=list)
     dismissed: bool = False
+
+
+class UrgencyDismissalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dismissed: Annotated[bool, Field(strict=True)]
+
+
+class UrgencyDismissalResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query_id: str
+    urgency: UrgencyResponse
+    disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."

@@ -12,8 +12,12 @@ from app.schemas.intake import (
     IssueCategory,
     Jurisdiction,
 )
+from app.schemas.urgency import (
+    UrgencyDismissalRequest,
+    UrgencyDismissalResponse,
+)
 from app.services.extraction import confirm_facts, extract_intake_facts
-from app.services.intake import create_intake
+from app.services.intake import create_intake, get_intake, update_urgency_dismissal
 
 router = APIRouter(tags=["intake"])
 
@@ -55,15 +59,31 @@ def post_intake(
     )
 
 
+@router.patch(
+    "/intake/{query_id}/urgency",
+    response_model=UrgencyDismissalResponse,
+)
+def patch_urgency(
+    query_id: str,
+    request: UrgencyDismissalRequest,
+    user_id: ResearchUser,
+    db: DbSession,
+) -> UrgencyDismissalResponse:
+    return update_urgency_dismissal(
+        db,
+        user_id,
+        query_id,
+        request.dismissed,
+    )
+
+
 @router.get("/intake/{query_id}", response_model=IntakeReadResponse)
-def get_intake(
+def read_intake(
     query_id: str,
     user_id: ResearchUser,
     db: DbSession,
 ) -> IntakeReadResponse:
-    from app.services.research_navigation import read_intake
-
-    return read_intake(db, user_id, query_id)
+    return get_intake(db, user_id, query_id)
 
 
 @router.post(

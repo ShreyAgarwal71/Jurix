@@ -23,6 +23,7 @@ from app.routers import (
     explanations,
     health,
     intake,
+    legal_aid,
     matter_items,
     matter_notes,
     matters,
@@ -104,3 +105,4 @@ app.include_router(explanations.router)
 app.include_router(users.router)
 app.include_router(matter_notes.router)
 app.include_router(evaluation.router)
+app.include_router(legal_aid.router)

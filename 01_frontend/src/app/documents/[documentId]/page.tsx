@@ -148,9 +148,13 @@ export default function DocumentPage() {
             {new Date(document.created_at).toLocaleDateString()}
           </p>
 
-          <AddToMatterButton itemType="document" itemId={document.document_id} />
+          <AddToMatterButton
+            itemType="document"
+            itemId={document.document_id}
+          />
 
           <ClauseList
+            key={document.document_id}
             document={document}
             progress={progress}
             onChanged={refreshDocument}

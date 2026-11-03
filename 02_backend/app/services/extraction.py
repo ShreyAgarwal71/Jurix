@@ -68,6 +68,7 @@ def extract_facts(client: AiClient, description: str) -> ModelFacts:
                     "\nYour previous response timed out. Return only the required JSON object."
                 )
                 continue
+
             raise HTTPException(504, detail="extraction_timeout") from None
         except ModelUnavailableError as error:
             raise HTTPException(
@@ -96,7 +97,11 @@ def extract_facts(client: AiClient, description: str) -> ModelFacts:
     raise HTTPException(502, detail="extraction_invalid_output")
 
 
-def extract_intake_facts(db: Session, user_id: str, query_id: str) -> ExtractionResponse:
+def extract_intake_facts(
+    db: Session,
+    user_id: str,
+    query_id: str,
+) -> ExtractionResponse:
     query = db.scalar(
         select(ResearchQuery)
         .where(
@@ -118,6 +123,7 @@ def extract_intake_facts(db: Session, user_id: str, query_id: str) -> Extraction
         raise HTTPException(503, detail="model_unavailable") from None
 
     result = extract_facts(client, query.description)
+
     urgency_flags = combine_urgency_flags(
         query.description,
         result.urgency_flags,
@@ -143,8 +149,11 @@ def extract_intake_facts(db: Session, user_id: str, query_id: str) -> Extraction
 
     query.extracted_facts = [fact.model_dump() for fact in facts]
     query.facts_status = response.status
-    query.urgency_flags = [flag.model_dump() for flag in urgency_flags]
-    query.clarifying_questions = list(result.clarifying_questions)
+    query.urgency_flags = [
+        flag.model_dump()
+        for flag in urgency_flags
+    ]
+    query.clarifying_questions = list(response.clarifying_questions)
 
     try:
         db.commit()
@@ -176,7 +185,10 @@ def confirm_facts(
     if query.facts_status not in ("ready_for_review", "confirmed"):
         raise HTTPException(409, detail="facts_not_ready")
 
-    allowed_ids = {fact["fact_id"] for fact in query.extracted_facts or []}
+    allowed_ids = {
+        fact["fact_id"]
+        for fact in query.extracted_facts or []
+    }
 
     if any(fact.fact_id not in allowed_ids for fact in request.facts):
         raise HTTPException(422, detail="invalid_fact_id")
@@ -188,6 +200,7 @@ def confirm_facts(
 
     query.confirmed_facts = reviewed
     query.facts_status = "confirmed"
+    query.clarifying_questions = []
 
     try:
         db.commit()

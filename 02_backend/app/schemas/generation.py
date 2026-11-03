@@ -16,6 +16,8 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, Field
 from app.schemas.cannot_answer import CannotAnswer
 from app.schemas.retrieval import RetrievalHit
 
+from app.schemas.urgency import UrgencyResponse
+
 
 class Citation(BaseModel):
     """One numbered citation of a sentence: the page shows [citation_number] as a link to the
@@ -155,6 +157,7 @@ class GenerateResponse(BaseModel):
     validation_report: ValidationReport | None
     # "not_flagged" when a two-check answer has sentences: the advice rules passed each one.
     advice_check: Literal["not_flagged"] | None
+    urgency: UrgencyResponse
     disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
     case_treatment_notice: Literal[
         "Jurix does not verify whether a cited case has been overruled or superseded."

@@ -20,6 +20,7 @@ import {
   type ValidationReport,
   type ValidationVersion,
 } from "../../components/validation-report";
+import { SavedUrgencyBanner } from "../../components/urgency-banner";
 
 type Citation = {
   citation_number: number;
@@ -173,6 +174,10 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
       <h1 className="text-3xl font-bold">What the law says</h1>
       <DisclaimerBanner />
 
+      {isSignedIn && answer && (
+        <SavedUrgencyBanner key={answer.query_id} queryId={answer.query_id} />
+      )}
+
       {!isLoaded && <p role="status">Loading…</p>}
 
       {isLoaded && !isSignedIn && (
@@ -224,6 +229,7 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
             <button type="button" className="underline" onClick={retry}>
               Generate again
             </button>
+
             <Link className="underline" href="/research/results">
               Your confirmed searches
             </Link>
@@ -241,6 +247,7 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
             <button type="button" className="underline" onClick={retry}>
               Try again
             </button>
+
             <Link className="underline" href="/research/results">
               Your confirmed searches
             </Link>

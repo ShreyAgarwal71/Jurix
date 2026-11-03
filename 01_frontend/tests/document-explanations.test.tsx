@@ -2,7 +2,7 @@ import { act } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import DocumentPage from "../src/app/documents/[documentId]/page";
-import { POLL_MS } from "../src/app/documents/[documentId]/explanations";
+import { ClauseList, NOT_STARTED, POLL_MS } from "../src/app/documents/[documentId]/explanations";
 import type { DocumentDetail, JobEnvelope } from "../src/lib/documents";
 
 const mocks = vi.hoisted(() => ({
@@ -61,6 +61,65 @@ const clauseCard = (position: number) =>
 
 // Fires the next poll; the test's first line must have called vi.useFakeTimers.
 const nextPoll = () => act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS); });
+
+it("toggles between one clause list and the exact full text while keeping explanation controls", () => {
+  const { container } = render(<ClauseList document={explained} progress={explained.explanation_progress!} onChanged={vi.fn()} />);
+  expect(container.querySelectorAll("article")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Full text" }));
+  expect(container.querySelector("#document-content")?.textContent).toBe(detail.text);
+  expect(container.querySelectorAll("article")).toHaveLength(0);
+  expect(screen.getByRole("button", { name: "Show clauses" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Show clauses" }));
+  expect(container.querySelectorAll("article")).toHaveLength(2);
+  expect(screen.getAllByText(label)).toHaveLength(2);
+});
+
+it("collapses only clauses over 1500 code points and expands them independently", () => {
+  const boundary = "🏠".repeat(1500);
+  const long = boundary + "END";
+  const document = { ...detail, clauses: [
+    clause(1, "", boundary, 0), clause(2, "", long, 1500), clause(3, "", long, 3003),
+  ] };
+  const { container } = render(<ClauseList document={document} progress={NOT_STARTED} onChanged={vi.fn()} />);
+  const cards = container.querySelectorAll("article");
+  expect(within(cards[0]).queryByRole("button", { name: "Show more" })).toBeNull();
+  expect(cards[1].textContent).not.toContain("END");
+  fireEvent.click(within(cards[1]).getByRole("button", { name: "Show more" }));
+  expect(cards[1].textContent).toContain(long);
+  expect(cards[2].textContent).not.toContain("END");
+  expect(within(cards[1]).getByRole("button", { name: "Show less" }).getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(within(cards[1]).getByRole("button", { name: "Show less" }));
+  expect(cards[1].textContent).not.toContain("END");
+});
+
+it("highlights the saved Unicode range, preserves all text, and scrolls and focuses the selection", () => {
+  const scroll = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scroll });
+  try {
+    const prefix = "🏠 First section.\n\n";
+    const selected = "Second 🏠 section.";
+    const text = prefix + selected + "\nTrailing text.";
+    const start = Array.from(prefix).length;
+    const document = { ...detail, text, clauses: [{ ...detail.clauses[1], start_char: start, end_char: start + Array.from(selected).length }] };
+    const { container } = render(<ClauseList document={document} progress={NOT_STARTED} onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Clause 2" }));
+    const mark = container.querySelector("mark");
+    expect(mark?.textContent).toBe(selected);
+    expect(container.querySelector("#document-content")?.textContent).toBe(text);
+    expect(scroll).toHaveBeenCalledWith({ block: "center" });
+    expect(globalThis.document.activeElement).toBe(mark);
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  }
+});
+
+it("shows full text without highlighting when a saved range is invalid", () => {
+  const document = { ...detail, clauses: [{ ...detail.clauses[0], end_char: 999999 }] };
+  const { container } = render(<ClauseList document={document} progress={NOT_STARTED} onChanged={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Clause 1" }));
+  expect(container.querySelector("mark")).toBeNull();
+  expect(container.querySelector("#document-content")?.textContent).toBe(detail.text);
+});
 
 afterEach(cleanup);
 afterEach(() => vi.useRealTimers());
