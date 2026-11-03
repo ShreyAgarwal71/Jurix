@@ -192,10 +192,12 @@ def test_db_generate_stores_and_returns_the_finished_answer(client, session):
         "validation_version",
         "validation_report",
         "advice_check",
+        "urgency",
         "disclaimer",
         "case_treatment_notice",
     }
     assert body["status"] == "answered"
+    assert body["urgency"] == {"flags": [], "dismissed": False}
     assert body["sentences"] == FINISHED
     assert body["word_count"] == 62
     assert body["message"] is None
@@ -680,6 +682,71 @@ def test_db_get_answer_returns_the_stored_answer_exactly_as_generated(client, fa
     assert response.json() == generated
     # Read from the stored row: nothing is generated or checked again.
     assert (fake.prompts, fake.judged) == ([], [])
+
+
+@pytest.mark.parametrize("no_support", [False, True])
+def test_db_answer_urgency_tracks_current_dismissal_without_changing_saved_content(
+    client, session, fake, no_support
+):
+    retrieval = add_retrieval(session)
+    query = session.get(ResearchQuery, retrieval.query_id)
+    query.description = "My court date is tomorrow and I need information."
+    flags = [{"kind": "court_date", "evidence": "court date", "detected_by": "phrase_fallback"}]
+    query.urgency_flags = flags
+    session.flush()
+    if no_support:
+        fake.replies = [
+            '{"sentences": [{"sentence": "Deposits are regulated.", "source_ids": []}]}'
+        ]
+
+    generated_response = client.post(PATH, json={"retrieval_id": retrieval.id})
+    assert generated_response.status_code == 200
+    generated = generated_response.json()
+    assert generated["status"] == ("insufficient_support" if no_support else "answered")
+    assert generated["urgency"] == {"flags": flags, "dismissed": False}
+    fake.prompts.clear()
+    fake.judged.clear()
+
+    for dismissed in (True, False):
+        assert (
+            client.patch(f"/intake/{query.id}/urgency", json={"dismissed": dismissed}).status_code
+            == 200
+        )
+        for response in (
+            client.get(f"/answers/{generated['answer_id']}"),
+            client.post(PATH, json={"retrieval_id": retrieval.id}),
+        ):
+            assert response.status_code == 200
+            body = response.json()
+            assert body["urgency"] == {"flags": flags, "dismissed": dismissed}
+            assert {key: value for key, value in body.items() if key != "urgency"} == {
+                key: value for key, value in generated.items() if key != "urgency"
+            }
+        assert (fake.prompts, fake.judged) == ([], [])
+
+
+def test_db_legacy_answer_never_reads_another_owners_query_urgency(client, session):
+    answer = add_legacy_answer(session, FINISHED[0]["text"])
+    foreign = ResearchQuery(
+        id=answer.query_id,
+        user_id="another-owner",
+        jurisdiction="US-IN",
+        issue_category="housing",
+        description="My eviction notice arrived yesterday at my home.",
+        urgency_flags=[
+            {
+                "kind": "eviction_notice",
+                "evidence": "eviction notice",
+                "detected_by": "model",
+            }
+        ],
+        urgency_dismissed=True,
+    )
+    session.add(foreign)
+    session.flush()
+    response = client.get(f"/answers/{answer.id}")
+    assert response.status_code == 200
+    assert response.json()["urgency"] == {"flags": [], "dismissed": False}
 
 
 def test_db_get_answer_is_404_for_another_user_and_for_an_unknown_id(client):

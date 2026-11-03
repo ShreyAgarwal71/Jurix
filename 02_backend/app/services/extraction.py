@@ -131,6 +131,7 @@ def extract_intake_facts(db: Session, user_id: str, query_id: str) -> Extraction
     query.extracted_facts = [fact.model_dump() for fact in facts]
     query.facts_status = response.status
     query.urgency_flags = [flag.model_dump() for flag in urgency_flags]
+    query.clarifying_questions = list(response.clarifying_questions)
     try:
         db.commit()
     except Exception:
@@ -159,6 +160,7 @@ def confirm_facts(
         query.facts_revision += 1
     query.confirmed_facts = reviewed
     query.facts_status = "confirmed"
+    query.clarifying_questions = []
     try:
         db.commit()
         db.refresh(query)

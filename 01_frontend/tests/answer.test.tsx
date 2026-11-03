@@ -25,6 +25,15 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("../src/lib/api", async () => ({ ...(await vi.importActual("../src/lib/api")), apiRequest: mocks.apiRequest }));
+// Keep the nonurgent saved-request lookup separate from the generation-response mock.
+vi.mock("../src/lib/urgency", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/urgency")>()),
+  getIntakeUrgency: async (_token: string, queryId: string) => ({
+    query_id: queryId,
+    jurisdiction: "US-IN",
+    urgency: { flags: [], dismissed: false },
+  }),
+}));
 
 // What POST /research/generate answers for the demo retrieval when the model replies with the
 // backend tests' GOOD_DRAFT: the second sentence cites § 32-31-3-12 again, so it reuses number 1.

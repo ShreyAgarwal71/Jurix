@@ -76,6 +76,144 @@ def payload(**changes):
     }
 
 
+def test_read_new_intake_returns_empty_review_state_without_modifying_it(client):
+    created = client.post("/intake", json=payload()).json()
+    response = client.get(f"/intake/{created['query_id']}")
+    assert response.status_code == 200
+    body = response.json()
+    for key in ("query_id", "jurisdiction", "issue_category", "description", "created_at"):
+        assert body[key] == created[key]
+    assert body["facts_status"] == "not_extracted"
+    assert body["facts_revision"] == 0
+    assert body["facts"] == body["clarifying_questions"] == []
+    assert body["urgency"] == {"flags": [], "dismissed": False}
+    assert body["updated_at"].endswith("Z")
+    assert client.get(f"/intake/{created['query_id']}").json() == body
+    assert "user_id" not in body
+
+
+def test_read_returns_extracted_then_corrected_facts_and_current_dismissal(client):
+    query_id = client.post(
+        "/intake", json=payload(description="My court date is tomorrow and I need information.")
+    ).json()["query_id"]
+    extracted = client.post(f"/intake/{query_id}/extract").json()
+    before = client.get(f"/intake/{query_id}").json()
+    assert before["facts"] == extracted["facts"]
+    assert before["urgency"] == extracted["urgency"]
+    corrected = [{**extracted["facts"][0], "text": "The user corrected this statement."}]
+    assert client.put(f"/intake/{query_id}/facts", json={"facts": corrected}).status_code == 200
+    assert client.patch(f"/intake/{query_id}/urgency", json={"dismissed": True}).status_code == 200
+    saved = client.get(f"/intake/{query_id}").json()
+    assert saved["facts_status"] == "confirmed"
+    assert saved["facts_revision"] == 1
+    assert saved["facts"] == corrected
+    assert saved["clarifying_questions"] == []
+    assert saved["urgency"] == {**extracted["urgency"], "dismissed": True}
+
+
+def test_read_preserves_clarifying_questions(client, monkeypatch):
+    use_extraction_client(
+        monkeypatch,
+        ScriptedExtractionClient(
+            '{"facts": [], "clarifying_questions": ["When did this happen?"], "urgency_flags": []}'
+        ),
+    )
+    query_id = client.post("/intake", json=payload()).json()["query_id"]
+    assert client.post(f"/intake/{query_id}/extract").status_code == 200
+    saved = client.get(f"/intake/{query_id}").json()
+    assert saved["facts_status"] == "needs_detail"
+    assert saved["facts"] == []
+    assert saved["clarifying_questions"] == ["When did this happen?"]
+
+
+def test_read_hides_foreign_requests_and_requires_authentication(client, intake_session):
+    query_id = client.post("/intake", json=payload()).json()["query_id"]
+    intake_session.get(ResearchQuery, query_id).user_id = "another-owner"
+    intake_session.commit()
+    foreign = client.get(f"/intake/{query_id}")
+    missing = client.get("/intake/missing")
+    assert foreign.status_code == missing.status_code == 404
+    assert foreign.json()["error"] == missing.json()["error"]
+    app.dependency_overrides.pop(require_research_user)
+    assert client.get(f"/intake/{query_id}").status_code == 401
+
+
+def test_dismissal_persists_and_can_be_reversed_without_deleting_flags(client, intake_session):
+    query_id = client.post("/intake", json=payload()).json()["query_id"]
+    query = intake_session.get(ResearchQuery, query_id)
+    flags = [{"kind": "deadline", "evidence": "deadline", "detected_by": "phrase_fallback"}]
+    query.urgency_flags = flags
+    intake_session.commit()
+
+    for dismissed in [True, True, False]:
+        response = client.patch(f"/intake/{query_id}/urgency", json={"dismissed": dismissed})
+        assert response.status_code == 200
+        assert response.json() == {
+            "query_id": query_id,
+            "urgency": {"flags": flags, "dismissed": dismissed},
+            "disclaimer": "Research, not legal advice.",
+        }
+        intake_session.expire_all()
+        stored = intake_session.get(ResearchQuery, query_id)
+        assert stored.urgency_dismissed is dismissed
+        assert stored.urgency_flags == flags
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"dismissed": "true"},
+        {"dismissed": "false"},
+        {"dismissed": 1},
+        {"dismissed": 0},
+        {"dismissed": None},
+        {"dismissed": True, "flags": []},
+    ],
+)
+def test_dismissal_requires_only_a_strict_boolean(client, intake_session, body):
+    query_id = client.post("/intake", json=payload()).json()["query_id"]
+    assert client.patch(f"/intake/{query_id}/urgency", json=body).status_code == 422
+    intake_session.expire_all()
+    assert intake_session.get(ResearchQuery, query_id).urgency_dismissed is False
+
+
+def test_foreign_and_missing_dismissal_have_identical_errors(client, intake_session):
+    query_id = client.post("/intake", json=payload()).json()["query_id"]
+    query = intake_session.get(ResearchQuery, query_id)
+    query.user_id = "another-owner"
+    intake_session.commit()
+    foreign = client.patch(f"/intake/{query_id}/urgency", json={"dismissed": True})
+    missing = client.patch("/intake/missing-request/urgency", json={"dismissed": True})
+    assert foreign.status_code == missing.status_code == 404
+    # Each request gets its own tracing ID; resource existence must not change the error.
+    assert foreign.json()["error"] == missing.json()["error"]
+    assert foreign.json()["disclaimer"] == missing.json()["disclaimer"]
+    intake_session.expire_all()
+    assert intake_session.get(ResearchQuery, query_id).urgency_dismissed is False
+
+
+def test_dismissal_requires_authentication(client):
+    app.dependency_overrides.pop(require_research_user)
+    response = client.patch("/intake/missing/urgency", json={"dismissed": True})
+    assert response.status_code == 401
+
+
+def test_reextraction_preserves_dismissal_and_new_requests_start_undismissed(
+    client, intake_session
+):
+    query_id = client.post(
+        "/intake", json=payload(description="My court date is tomorrow and I need information.")
+    ).json()["query_id"]
+    client.patch(f"/intake/{query_id}/urgency", json={"dismissed": True})
+    extracted = client.post(f"/intake/{query_id}/extract")
+    assert extracted.status_code == 200
+    assert extracted.json()["urgency"]["dismissed"] is True
+    assert extracted.json()["urgency"]["flags"]
+    another_id = client.post("/intake", json=payload()).json()["query_id"]
+    assert intake_session.get(ResearchQuery, another_id).urgency_dismissed is False
+
+
 def test_intake_persists_scope_and_server_owned_identity(client, intake_session):
     response = client.post("/intake", json=payload())
 

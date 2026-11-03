@@ -7,10 +7,12 @@ import { useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/api";
 import { getSettings } from "@/lib/settings";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
+import type { Jurisdiction, Urgency } from "@/lib/urgency";
+import { UrgencyBanner } from "../components/urgency-banner";
 
 type Intake = {
   query_id: string;
-  jurisdiction: string;
+  jurisdiction: Jurisdiction;
   issue_category: string;
   description: string;
 };
@@ -22,6 +24,7 @@ type Extraction = {
   facts: Fact[];
   clarifying_questions: string[];
   disclaimer: string;
+  urgency: Urgency;
 };
 type Confirmation = {
   query_id: string;
@@ -66,6 +69,7 @@ export default function ResearchPage() {
   );
   // The buttons under the review wait while a request is in flight.
   const busy = saving || extracting || confirming;
+  const [urgency, setUrgency] = useState<Urgency | null>(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -126,6 +130,7 @@ export default function ResearchPage() {
     setExtracting(true);
     setError("");
     setNeedsDetail(false);
+
     try {
       const result: Extraction = await apiRequest(
         `/intake/${encodeURIComponent(queryId)}/extract`,
@@ -133,6 +138,7 @@ export default function ResearchPage() {
         { method: "POST" },
       );
       setFacts(result.facts);
+      setUrgency(result.urgency);
       setQuestions(result.clarifying_questions);
       setNeedsDetail(result.status === "needs_detail");
       setFactsLoaded(true);
@@ -186,6 +192,7 @@ export default function ResearchPage() {
     setFactsLoaded(false);
     setConfirmed(false);
     setError("");
+    setUrgency(null);
   }
 
   return (
@@ -240,7 +247,9 @@ export default function ResearchPage() {
             >
               <option value="">Choose an issue category</option>
               {Object.entries(CATEGORIES).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
+                <option key={value} value={value}>
+                  {label}
+                </option>
               ))}
             </select>
           </div>
@@ -287,6 +296,15 @@ export default function ResearchPage() {
             · {CATEGORIES[saved.issue_category] ?? saved.issue_category}
           </p>
           <p>{saved.description}</p>
+          {urgency && (
+            <UrgencyBanner
+              key={saved.query_id}
+              queryId={saved.query_id}
+              jurisdiction={saved.jurisdiction}
+              urgency={urgency}
+              onChanged={setUrgency}
+            />
+          )}
           {!needsDetail && (
             <>
               <h3 className="text-lg font-semibold">Review extracted facts</h3>

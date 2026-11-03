@@ -5,7 +5,7 @@ The flow (03_documents/05 API Contract.md, sections 5 and 16): find the retrieva
 refuse one without results, return the answer already stored for it, else draft one with the
 model (app/services/generation.py), finish it (finish_answer, whose docstring lists its checks
 in order), store it with its validation report and return it. GET /answers/{answer_id} returns
-a stored answer again, unchanged (get_answer).
+a stored answer again, with unchanged content/report and current request urgency (get_answer).
 
 What a reader must know:
 - A retrieval snapshot is the user's row of app.retrievals, stored by Rachel's
@@ -55,6 +55,7 @@ from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
 from app.schemas.generation import GenerateRequest, GenerateResponse
+from app.schemas.urgency import UrgencyResponse
 from app.services.generation import (
     VALIDATION_VERSION,
     FinishedAnswer,
@@ -178,7 +179,7 @@ def generate_answer(db: Session, user_id: str, request: GenerateRequest) -> Gene
         # can take a while; store_answer starts a new transaction.
         db.commit()
         answer = store_answer(db, user_id, snapshot, answer_sentences(snapshot))
-    return response_for(answer)
+    return response_for(db, answer)
 
 
 def stored_answer(db: Session, user_id: str, snapshot: RetrievalSnapshot) -> Answer | None:
@@ -249,10 +250,24 @@ def store_answer(
     return answer
 
 
-def response_for(answer: Answer) -> GenerateResponse:
+def response_for(db: Session, answer: Answer) -> GenerateResponse:
     """The contract's response for a stored answer: message appears only without support, and a
-    legacy answer (stored before T-86) has no report and no advice_check.
+    legacy answer (stored before T-86) has no report and no advice_check. Urgency is read
+    from the current owned request, not frozen with the answer's content or report.
     """
+    # Select columns rather than a cached ORM object so a repeated read sees current
+    # dismissal. Legacy/demo answers may have no request row; never use another owner's.
+    urgency_row = db.execute(
+        select(ResearchQuery.urgency_flags, ResearchQuery.urgency_dismissed).where(
+            ResearchQuery.id == answer.query_id,
+            ResearchQuery.user_id == answer.user_id,
+        )
+    ).one_or_none()
+    urgency = UrgencyResponse.model_validate(
+        {"flags": urgency_row[0], "dismissed": urgency_row[1]}
+        if urgency_row is not None
+        else {"flags": [], "dismissed": False}
+    )
     return GenerateResponse(
         answer_id=answer.id,
         query_id=answer.query_id,
@@ -269,15 +284,16 @@ def response_for(answer: Answer) -> GenerateResponse:
         advice_check=(
             "not_flagged" if answer.validation_version != "legacy" and answer.sentences else None
         ),
+        urgency=urgency,
     )
 
 
 def get_answer(db: Session, user_id: str, answer_id: str) -> GenerateResponse:
-    """GET /answers/{answer_id}: this user's stored answer, exactly as POST /research/generate
-    returned it; nothing is generated or checked again. Another user's id gets the same 404
+    """GET /answers/{answer_id}: this user's stored answer with current request urgency;
+    nothing is generated or checked again. Another user's id gets the same 404
     answer_not_found as an unknown one, so a 404 never tells whether an id exists.
     """
     answer = db.scalar(select(Answer).where(Answer.id == answer_id, Answer.user_id == user_id))
     if answer is None:
         raise HTTPException(404, detail="answer_not_found")
-    return response_for(answer)
+    return response_for(db, answer)

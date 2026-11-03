@@ -14,6 +14,7 @@ import {
   type ValidationReport,
   type ValidationVersion,
 } from "../../components/validation-report";
+import { SavedUrgencyBanner } from "../../components/urgency-banner";
 
 // The types below are the parts of the response of POST /research/generate that the page
 // reads; the whole schema is 02_backend/app/schemas/generation.py.
@@ -175,6 +176,9 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
       <h1 className="text-3xl font-bold">What the law says</h1>
       <DisclaimerBanner />
+      {isSignedIn && answer && (
+        <SavedUrgencyBanner key={answer.query_id} queryId={answer.query_id} />
+      )}
       {!isLoaded && <p role="status">Loading…</p>}
       {isLoaded && !isSignedIn && (
         <p>
@@ -330,7 +334,11 @@ function AnswerReport({ answer }: { answer: Answer }) {
       {checks}
       <div className="flex flex-wrap items-start gap-3">
         <SaveAsMatterButton queryId={answer.query_id} />
-        <AddToMatterButton itemType="answer" itemId={answer.answer_id} label="this answer" />
+        <AddToMatterButton
+          itemType="answer"
+          itemId={answer.answer_id}
+          label="this answer"
+        />
       </div>
       <section aria-labelledby="sources" className="space-y-2">
         <h2 id="sources" className="text-xl font-bold">
@@ -358,7 +366,10 @@ function AnswerReport({ answer }: { answer: Answer }) {
                 </>
               )}
               <div className="mt-1">
-                <AddToMatterButton itemId={citation.source_id} label={citation.citation} />
+                <AddToMatterButton
+                  itemId={citation.source_id}
+                  label={citation.citation}
+                />
               </div>
             </li>
           ))}

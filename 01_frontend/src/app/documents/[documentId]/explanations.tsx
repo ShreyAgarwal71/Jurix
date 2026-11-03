@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   getJob,
@@ -36,32 +36,158 @@ type Props = {
   onChanged: () => void;
 };
 
-// A stand-in clause list until Shrey's clause view (T-69) replaces it; that view keeps
-// ExplainClauses under its heading and ClauseExplanation under each clause.
+// The document's clause view, with explanation controls and an optional full-text view.
 export function ClauseList({ document, progress, onChanged }: Props) {
+  const [showFullText, setShowFullText] = useState(false);
+  const [selectedClause, setSelectedClause] = useState<Clause | null>(null);
+
+  function openClause(clause: Clause) {
+    setSelectedClause(clause);
+    setShowFullText(true);
+  }
+
   return (
-    <section aria-labelledby="clauses" className="space-y-3">
-      <h2 id="clauses" className="text-xl font-semibold">
-        Clauses ({document.clause_count})
-      </h2>
+    <section aria-labelledby="clauses" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="clauses" className="text-xl font-semibold">
+          Clauses ({document.clause_count})
+        </h2>
+
+        <button
+          type="button"
+          aria-pressed={showFullText}
+          aria-controls="document-content"
+          onClick={() => setShowFullText((previous) => !previous)}
+          className="rounded-lg border px-4 py-2 font-semibold"
+        >
+          {showFullText ? "Show clauses" : "Full text"}
+        </button>
+      </div>
+
       <ExplainClauses
         document={document}
         progress={progress}
         onChanged={onChanged}
       />
-      {document.clauses.map((clause) => (
-        <article
-          key={clause.clause_id}
-          className="space-y-3 rounded-lg border p-4"
-        >
-          {/* A clause's heading is its own first line and already part of its text, so only
-              its number is shown here. */}
-          <h3 className="font-semibold">Clause {clause.position}</h3>
-          <div className="whitespace-pre-wrap break-words">{clause.text}</div>
-          <ClauseExplanation clause={clause} progress={progress} />
-        </article>
-      ))}
+
+      <div id="document-content">
+        {showFullText ? (
+          <FullDocumentText
+            text={document.text}
+            selectedClause={selectedClause}
+          />
+        ) : (
+          <div className="space-y-4">
+            {document.clauses.length === 0 && (
+              <p>No saved clauses are available for this document.</p>
+            )}
+
+            {document.clauses.map((clause) => (
+              <article
+                key={clause.clause_id}
+                className="space-y-3 rounded-lg border p-4"
+              >
+                <h3>
+                  <button
+                    type="button"
+                    onClick={() => openClause(clause)}
+                    title="Show this clause in full text"
+                    className="font-semibold underline"
+                  >
+                    Clause {clause.position}
+                  </button>
+                </h3>
+
+                <ClauseText clause={clause} />
+
+                <ClauseExplanation clause={clause} progress={progress} />
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
+  );
+}
+
+function FullDocumentText({
+  text,
+  selectedClause,
+}: {
+  text: string;
+  selectedClause: Clause | null;
+}) {
+  const highlightedText = useRef<HTMLElement>(null);
+  const characters = Array.from(text);
+
+  const validSelection =
+    selectedClause !== null &&
+    selectedClause.start_char >= 0 &&
+    selectedClause.end_char > selectedClause.start_char &&
+    selectedClause.end_char <= characters.length;
+
+  useEffect(() => {
+    if (!validSelection) return;
+
+    highlightedText.current?.scrollIntoView({
+      block: "center",
+    });
+    highlightedText.current?.focus({ preventScroll: true });
+  }, [selectedClause, validSelection]);
+
+  return (
+    <div className="whitespace-pre-wrap break-words rounded-lg border p-4">
+      {validSelection && selectedClause ? (
+        <>
+          {characters.slice(0, selectedClause.start_char).join("")}
+          <mark
+            ref={highlightedText}
+            tabIndex={-1}
+            aria-label={`Clause ${selectedClause.position}`}
+            className="scroll-mt-24 rounded bg-yellow-200 text-black outline-offset-4"
+          >
+            {characters
+              .slice(selectedClause.start_char, selectedClause.end_char)
+              .join("")}
+          </mark>
+          {characters.slice(selectedClause.end_char).join("")}
+        </>
+      ) : (
+        text
+      )}
+    </div>
+  );
+}
+
+function ClauseText({ clause }: { clause: Clause }) {
+  const [expanded, setExpanded] = useState(false);
+
+  const characters = Array.from(clause.text);
+  const isLong = characters.length > 1500;
+  const visibleText =
+    isLong && !expanded ? characters.slice(0, 1500).join("") : clause.text;
+
+  const textId = `clause-text-${clause.clause_id}`;
+
+  return (
+    <div className="space-y-2">
+      <div id={textId} className="whitespace-pre-wrap break-words">
+        {visibleText}
+        {isLong && !expanded && "…"}
+      </div>
+
+      {isLong && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={textId}
+          onClick={() => setExpanded((previous) => !previous)}
+          className="font-semibold underline"
+        >
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -109,7 +235,9 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
       } catch (e) {
         if (live) {
           setMessage(
-            e instanceof Error ? e.message : "Unable to check the explanations.",
+            e instanceof Error
+              ? e.message
+              : "Unable to check the explanations.",
           );
           setStopped(true);
         }
