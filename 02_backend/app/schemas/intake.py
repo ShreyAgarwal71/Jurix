@@ -2,7 +2,17 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints, field_serializer
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_serializer,
+)
+
+from app.schemas.extraction import ExtractedFact
+from app.schemas.urgency import UrgencyResponse
 
 
 class Jurisdiction(StrEnum):
@@ -17,9 +27,14 @@ class IssueCategory(StrEnum):
     OTHER = "other"
 
 
-# Trim before checking length, so whitespace cannot satisfy the minimum.
 Description = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=20, max_length=2000, strict=True)
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=20,
+        max_length=2000,
+        strict=True,
+    ),
 ]
 
 
@@ -34,7 +49,7 @@ class IntakeRequest(BaseModel):
 
 
 class IntakeResponse(BaseModel):
-    """The public result of creating an intake; server-managed fields are included."""
+    """The public result of creating an intake."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -48,5 +63,31 @@ class IntakeResponse(BaseModel):
 
     @field_serializer("created_at", when_used="json")
     def serialize_created_at(self, value: datetime) -> str:
-        """Use the contract's UTC timestamp format even if given another timezone."""
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+class IntakeReadResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query_id: str
+    jurisdiction: Jurisdiction
+    issue_category: IssueCategory
+    description: str
+    facts_status: Literal[
+        "not_extracted",
+        "ready_for_review",
+        "needs_detail",
+        "confirmed",
+    ]
+    facts_revision: int
+    facts: list[ExtractedFact]
+    clarifying_questions: list[str]
+    urgency: UrgencyResponse = Field(default_factory=UrgencyResponse)
+    broadened_from_query_id: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
+
+    @field_serializer("created_at", "updated_at", when_used="json")
+    def serialize_timestamp(self, value: datetime) -> str:
         return value.astimezone(UTC).isoformat().replace("+00:00", "Z")

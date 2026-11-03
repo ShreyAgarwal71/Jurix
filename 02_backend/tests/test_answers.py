@@ -189,6 +189,8 @@ def test_db_generate_stores_and_returns_the_finished_answer(client, session):
         "sentences",
         "word_count",
         "message",
+        "cannot_answer",
+        "available_sources",
         "validation_version",
         "validation_report",
         "advice_check",

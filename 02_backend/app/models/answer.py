@@ -35,6 +35,14 @@ class Answer(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     sentences: Mapped[list[dict]] = mapped_column(JSONB, nullable=False)  # AnswerSentence objects
     word_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Preserve the retrieval evidence for an insufficient-support answer.
+    # Reopening must not regenerate it or read changed corpus content.
+    available_sources: Mapped[list[dict]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
     # The ValidationReport of app/schemas/generation.py, as finish_answer made it (T-86); null
     # on a legacy answer.
     validation_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

@@ -1,0 +1,81 @@
+"""Persist research review state and broadening provenance (T-97)."""
+
+import sqlalchemy as sa
+from alembic import op
+from sqlalchemy.dialects import postgresql
+
+revision = "research_navigation"
+down_revision = "answer_available_sources"
+branch_labels = None
+depends_on = None
+
+
+def upgrade():
+    op.add_column(
+        "research_queries",
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
+        schema="app",
+    )
+    op.execute("UPDATE app.research_queries SET updated_at = created_at")
+
+    op.add_column(
+        "research_queries",
+        sa.Column(
+            "clarifying_questions",
+            postgresql.JSONB(),
+            nullable=False,
+            server_default="[]",
+        ),
+        schema="app",
+    )
+
+    op.add_column(
+        "research_queries",
+        sa.Column("broadened_from_query_id", sa.String(64), nullable=True),
+        schema="app",
+    )
+
+    op.create_foreign_key(
+        "research_queries_broadened_from_fkey",
+        "research_queries",
+        "research_queries",
+        ["broadened_from_query_id"],
+        ["id"],
+        source_schema="app",
+        referent_schema="app",
+        ondelete="SET NULL",
+    )
+
+    op.create_index(
+        "ix_app_research_queries_broadened_from_query_id",
+        "research_queries",
+        ["broadened_from_query_id"],
+        schema="app",
+    )
+
+
+def downgrade():
+    op.drop_index(
+        "ix_app_research_queries_broadened_from_query_id",
+        table_name="research_queries",
+        schema="app",
+    )
+
+    op.drop_constraint(
+        "research_queries_broadened_from_fkey",
+        "research_queries",
+        schema="app",
+        type_="foreignkey",
+    )
+
+    for name in [
+        "broadened_from_query_id",
+        "clarifying_questions",
+        "updated_at",
+    ]:
+        op.drop_column("research_queries", name, schema="app")

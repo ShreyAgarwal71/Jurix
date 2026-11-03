@@ -13,9 +13,6 @@ from app.ai.client import ModelUnavailableError
 
 log = logging.getLogger(__name__)
 
-
-# The statuses whose error may pass on a second try: the provider's limit, a bad or missing
-# reply and a timeout. A failed evaluation case reads the same rule (app/eval/run.py).
 RETRYABLE_STATUSES = (429, 502, 503, 504)
 
 
@@ -42,22 +39,32 @@ def error_response(
     )
 
 
-# The message for each error code: http_error_handler reads it for an HTTPException's detail,
-# and a failed job (app/services/jobs.py) for the error it stores.
 ERROR_MESSAGES = {
-    "stale_retrieval": "Your reviewed facts changed. Run the search again before generating an answer.",
+    "cannot_broaden_request": (
+        "Run a federal-only search with confirmed facts and no relevant results "
+        "before broadening."
+    ),
+    "stale_retrieval": (
+        "Your reviewed facts changed. Run the search again before generating an answer."
+    ),
     "facts_not_ready": "Extract facts before confirming them.",
-    "facts_already_confirmed": "These facts are already confirmed. Start a new request to extract again.",
+    "facts_already_confirmed": (
+        "These facts are already confirmed. Start a new request to extract again."
+    ),
     "invalid_fact_id": "Confirm only facts from this request’s current extracted list.",
     "model_unavailable": "The model is temporarily unavailable. Try again later.",
     "extraction_timeout": "Fact extraction timed out. Try again.",
     "extraction_invalid_output": "Fact extraction returned an invalid response. Try again.",
-    "description_needs_detail": "Add concrete details about what happened, then submit a new request.",
+    "description_needs_detail": (
+        "Add concrete details about what happened, then submit a new request."
+    ),
     "intake_not_found": "Research request not found.",
     "retrieval_not_found": "Retrieval not found.",
     "query_not_found": "Research request not found.",
     "facts_not_confirmed": "Confirm the facts of this request before searching.",
-    "no_retrieval_results": ("No relevant sources were found, so there is nothing to answer from."),
+    "no_retrieval_results": (
+        "No relevant sources were found, so there is nothing to answer from."
+    ),
     "generation_invalid_output": "Answer generation returned an invalid response. Try again.",
     "generation_timeout": "Answer generation timed out. Try again.",
     "validation_unavailable": "Citation checking is temporarily unavailable. Try again.",
@@ -73,14 +80,14 @@ ERROR_MESSAGES = {
     ),
     "admin_required": "You don't have permission to do that.",
     "sample_not_found": "Sample opinion not found.",
-    "paste_too_long": ("Pasted text exceeds the 100,000-character limit. Try shorter text."),
+    "paste_too_long": "Pasted text exceeds the 100,000-character limit. Try shorter text.",
     "empty_document": "Document text must not be blank.",
-    "document_unreadable": ("The document contains unreadable or unsupported text."),
-    "file_too_large": ("Upload failed: file over 20 MB. Try a smaller file."),
+    "document_unreadable": "The document contains unreadable or unsupported text.",
+    "file_too_large": "Upload failed: file over 20 MB. Try a smaller file.",
     "unsupported_file_type": (
         "Upload failed: unsupported file type. Choose a PDF, DOCX, or TXT file."
     ),
-    "invalid_file_name": ("Upload failed: the filename is invalid or exceeds 255 characters."),
+    "invalid_file_name": "Upload failed: the filename is invalid or exceeds 255 characters.",
     "no_readable_text": "No readable text was found in this file",
     "invalid_json": "The request body must contain valid JSON.",
     "invalid_document_form": (
@@ -102,8 +109,7 @@ ERROR_MESSAGES = {
         "Document processing is temporarily unavailable. "
         "Try again after the extraction worker is available."
     ),
-    "document_processing_failed": ("Document processing failed unexpectedly."),
-    # Model jobs (T-100, app/services/jobs.py).
+    "document_processing_failed": "Document processing failed unexpectedly.",
     "job_not_found": "Job not found.",
     "job_interrupted": "The server restarted while this job was running. Start it again.",
     "explanation_timeout": "Clause explanation timed out. Try again.",
@@ -113,7 +119,6 @@ ERROR_MESSAGES = {
         "remaining clauses."
     ),
     "answer_check_unavailable": "The advice check is temporarily unavailable. Try again.",
-    # Our words for the contract's 500 internal_error (Common errors gives only the code).
     "internal_error": (
         "Something went wrong on our side. Try again, and tell the team if it keeps happening."
     ),
@@ -125,43 +130,45 @@ ERROR_MESSAGES = {
 
 
 def retry_after_headers(error: ModelUnavailableError) -> dict[str, str] | None:
-    """The Retry-After header for a 503 caused by `error`: the whole seconds it says to wait,
-    rounded up, or no header when it does not say (a 503 is retryable either way).
-    """
     if error.retry_after is None:
         return None
+
     return {"Retry-After": str(math.ceil(error.retry_after))}
 
 
 class UnhandledErrorMiddleware(BaseHTTPMiddleware):
-    """Turn an exception no handler caught into the contract's 500 internal_error envelope.
-
-    Starlette answers such an exception from outside the CORS layer, with no CORS headers, so a
-    page in the browser reads it as a network failure ("Failed to fetch") and shows no message.
-    This middleware runs inside the CORS layer (app/main.py adds it before CORSMiddleware), so
-    its response carries the CORS headers and the page shows the message. An exception handler
-    for Exception would not do: Starlette gives it to ServerErrorMiddleware, which sits outside
-    the CORS layer. The traceback still goes to the log.
-    """
+    """Return the contract's error envelope from inside the CORS layer."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         try:
             return await call_next(request)
         except Exception:
             log.exception("Unhandled error on %s %s", request.method, request.url.path)
-            return error_response(500, "internal_error", ERROR_MESSAGES["internal_error"])
+            return error_response(
+                500,
+                "internal_error",
+                ERROR_MESSAGES["internal_error"],
+            )
 
 
-async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    # Do not return Pydantic's input values: descriptions may contain private information.
+async def validation_error_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
     details = [
-        {"field": ".".join(str(part) for part in error["loc"]), "message": error["msg"]}
+        {
+            "field": ".".join(str(part) for part in error["loc"]),
+            "message": error["msg"],
+        }
         for error in exc.errors()
     ]
+
     unsupported = any(
-        error["loc"] == ("body", "jurisdiction") and error["type"] == "enum"
+        error["loc"] == ("body", "jurisdiction")
+        and error["type"] == "enum"
         for error in exc.errors()
     )
+
     return error_response(
         422,
         "unsupported_jurisdiction" if unsupported else "validation_error",
@@ -178,11 +185,15 @@ async def http_error_handler(request: Request, exc: HTTPException) -> JSONRespon
             "Sign in to continue.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
     if isinstance(exc.detail, str) and exc.detail in ERROR_MESSAGES:
-        response = error_response(
-            exc.status_code, exc.detail, ERROR_MESSAGES[exc.detail], headers=exc.headers
+        return error_response(
+            exc.status_code,
+            exc.detail,
+            ERROR_MESSAGES[exc.detail],
+            headers=exc.headers,
         )
-        return response
+
     return error_response(
         exc.status_code,
         "request_failed",

@@ -58,6 +58,7 @@ def extract_facts(client: AiClient, description: str) -> ModelFacts:
         "Keep each statement under 500 characters.\nDescription as a JSON string:\n"
         + json.dumps(description)
     )
+
     for attempt in range(2):
         try:
             reply = client.generate(prompt)
@@ -70,8 +71,11 @@ def extract_facts(client: AiClient, description: str) -> ModelFacts:
             raise HTTPException(504, detail="extraction_timeout") from None
         except ModelUnavailableError as error:
             raise HTTPException(
-                503, detail="model_unavailable", headers=retry_after_headers(error)
+                503,
+                detail="model_unavailable",
+                headers=retry_after_headers(error),
             ) from None
+
         try:
             result = ModelFacts.model_validate_json(reply)
         except ValidationError:
@@ -86,27 +90,33 @@ def extract_facts(client: AiClient, description: str) -> ModelFacts:
                 "nonblank string of at most 500 characters."
             )
             continue
+
         return result
+
     raise HTTPException(502, detail="extraction_invalid_output")
 
 
 def extract_intake_facts(db: Session, user_id: str, query_id: str) -> ExtractionResponse:
     query = db.scalar(
         select(ResearchQuery)
-        .where(ResearchQuery.id == query_id, ResearchQuery.user_id == user_id)
+        .where(
+            ResearchQuery.id == query_id,
+            ResearchQuery.user_id == user_id,
+        )
         .with_for_update()
     )
 
     if query is None:
-        # Use the same response for missing and other users' requests.
         raise HTTPException(404, detail="intake_not_found")
 
     if query.facts_status == "confirmed":
         raise HTTPException(409, detail="facts_already_confirmed")
+
     try:
         client = extraction_client()
     except ModelUnavailableError:
         raise HTTPException(503, detail="model_unavailable") from None
+
     result = extract_facts(client, query.description)
     urgency_flags = combine_urgency_flags(
         query.description,
@@ -117,10 +127,12 @@ def extract_intake_facts(db: Session, user_id: str, query_id: str) -> Extraction
         flags=urgency_flags,
         dismissed=query.urgency_dismissed,
     )
+
     facts = [
         ExtractedFact(fact_id=f"fact-{index}", text=text)
         for index, text in enumerate(result.facts, start=1)
     ]
+
     response = ExtractionResponse(
         query_id=query.id,
         status="ready_for_review" if facts else "needs_detail",
@@ -128,45 +140,67 @@ def extract_intake_facts(db: Session, user_id: str, query_id: str) -> Extraction
         clarifying_questions=result.clarifying_questions,
         urgency=urgency,
     )
+
     query.extracted_facts = [fact.model_dump() for fact in facts]
     query.facts_status = response.status
     query.urgency_flags = [flag.model_dump() for flag in urgency_flags]
+    query.clarifying_questions = list(result.clarifying_questions)
+
     try:
         db.commit()
     except Exception:
         db.rollback()
         raise
+
     return response
 
 
 def confirm_facts(
-    db: Session, user_id: str, query_id: str, request: ConfirmFactsRequest
+    db: Session,
+    user_id: str,
+    query_id: str,
+    request: ConfirmFactsRequest,
 ) -> ConfirmationResponse:
     query = db.scalar(
         select(ResearchQuery)
-        .where(ResearchQuery.id == query_id, ResearchQuery.user_id == user_id)
+        .where(
+            ResearchQuery.id == query_id,
+            ResearchQuery.user_id == user_id,
+        )
         .with_for_update()
     )
+
     if query is None:
         raise HTTPException(404, detail="intake_not_found")
+
     if query.facts_status not in ("ready_for_review", "confirmed"):
         raise HTTPException(409, detail="facts_not_ready")
+
     allowed_ids = {fact["fact_id"] for fact in query.extracted_facts or []}
+
     if any(fact.fact_id not in allowed_ids for fact in request.facts):
         raise HTTPException(422, detail="invalid_fact_id")
+
     reviewed = [fact.model_dump() for fact in request.facts]
+
     if query.confirmed_facts != reviewed:
         query.facts_revision += 1
+
     query.confirmed_facts = reviewed
     query.facts_status = "confirmed"
+
     try:
         db.commit()
         db.refresh(query)
     except Exception:
         db.rollback()
         raise
+
     return ConfirmationResponse(
         query_id=query.id,
-        facts=[ExtractedFact.model_validate(fact) for fact in (query.confirmed_facts or [])],
+        facts=[
+            ExtractedFact.model_validate(fact)
+            for fact in (query.confirmed_facts or [])
+        ],
         facts_revision=query.facts_revision,
     )

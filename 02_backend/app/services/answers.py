@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -65,16 +65,18 @@ from app.services.generation import (
     finish_answer,
     word_count,
 )
+from app.schemas.cannot_answer import (
+    NO_SUPPORT_MESSAGE,
+    no_supported_answer,
+)
+from app.schemas.retrieval import RetrievalHit
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests/fixtures/retrieval_security_deposit.json"
 # The fixture's retrieval id, answered for every research user this sprint.
 DEMO_RETRIEVAL_ID = "ret_demo_01"
-# The contract's wording for an answer with no sentence left.
-NO_SUPPORT_MESSAGE = "The retrieved sources did not support an answer that could be validated."
-
 
 class RetrievalSnapshot(BaseModel):
-    """What generation needs from a stored retrieval: its ids, the confirmed facts, the hits."""
+    """Generation inputs and the complete evidence to preserve."""
 
     retrieval_id: str
     query_id: str
@@ -82,6 +84,9 @@ class RetrievalSnapshot(BaseModel):
     status: Literal["results_found", "no_relevant_results"]
     facts: list[str]
     passages: list[Passage]
+    available_sources: list[RetrievalHit] = Field(
+        default_factory=list,
+    )
 
 
 def find_snapshot(db: Session, user_id: str, retrieval_id: str) -> RetrievalSnapshot | None:
@@ -108,7 +113,8 @@ def find_snapshot(db: Session, user_id: str, retrieval_id: str) -> RetrievalSnap
         facts_revision=retrieval.facts_revision,
         status=retrieval.status,
         facts=[fact["text"] for fact in query.confirmed_facts],
-        passages=retrieval.hits,  # a stored hit validates as a Passage unchanged
+        passages=retrieval.hits,
+        available_sources=retrieval.hits,
     )
 
 
@@ -121,8 +127,12 @@ def demo_snapshot() -> RetrievalSnapshot:
         query_id=retrieval["query_id"],
         facts_revision=retrieval["facts_revision"],
         status=retrieval["status"],
-        facts=[fact["text"] for fact in fixture["confirmed_facts"]["facts"]],
+        facts=[
+            fact["text"]
+            for fact in fixture["confirmed_facts"]["facts"]
+        ],
         passages=retrieval["hits"],
+        available_sources=retrieval["hits"],
     )
 
 
@@ -151,8 +161,31 @@ def with_local_ids(db: Session, snapshot: RetrievalSnapshot) -> RetrievalSnapsho
         if local_id is not None:
             passage = passage.model_copy(update={"source_id": str(local_id)})
         passages.append(passage)
-    return snapshot.model_copy(update={"passages": passages})
+    local_ids = {
+        original.source_id: local.source_id
+        for original, local in zip(
+            snapshot.passages,
+            passages,
+            strict=True,
+        )
+    }
 
+    return snapshot.model_copy(
+        update={
+            "passages": passages,
+            "available_sources": [
+                hit.model_copy(
+                    update={
+                        "source_id": local_ids.get(
+                            hit.source_id,
+                            hit.source_id,
+                        )
+                    }
+                )
+                for hit in snapshot.available_sources
+            ],
+        }
+    )
 
 def generation_client() -> AiClient:
     """The model client .env describes; tests replace this function with a fake."""
@@ -221,38 +254,58 @@ def answer_sentences(snapshot: RetrievalSnapshot) -> FinishedAnswer:
 
 
 def store_answer(
-    db: Session, user_id: str, snapshot: RetrievalSnapshot, finished: FinishedAnswer
+    db: Session,
+    user_id: str,
+    snapshot: RetrievalSnapshot,
+    finished: FinishedAnswer,
 ) -> Answer:
-    """Save the finished answer with its validation report, or return the one a request running
-    at the same time saved.
-    """
+    """Save the finished answer and preserve evidence if none survived."""
+
     sentences = finished.sentences
+
     answer = Answer(
         user_id=user_id,
         query_id=snapshot.query_id,
         retrieval_id=snapshot.retrieval_id,
         facts_revision=snapshot.facts_revision,
-        status="answered" if sentences else "insufficient_support",
-        sentences=[sentence.model_dump() for sentence in sentences],
-        word_count=word_count([sentence.text for sentence in sentences]),
+        status=(
+            "answered"
+            if sentences
+            else "insufficient_support"
+        ),
+        sentences=[
+            sentence.model_dump()
+            for sentence in sentences
+        ],
+        word_count=word_count(
+            [sentence.text for sentence in sentences]
+        ),
+        available_sources=(
+            [
+                hit.model_dump(mode="json")
+                for hit in snapshot.available_sources
+            ]
+            if not sentences
+            else []
+        ),
         validation_report=finished.report.model_dump(),
         validation_version=VALIDATION_VERSION,
     )
+
     db.add(answer)
+
     try:
         db.commit()
     except IntegrityError:
-        # A second request for the same retrieval (a reload while the model was still writing)
-        # stored its answer first and the unique constraint refused this one: use that row.
         db.rollback()
         return stored_answer(db, user_id, snapshot)
+
     return answer
 
 
 def response_for(answer: Answer) -> GenerateResponse:
-    """The contract's response for a stored answer: message appears only without support, and a
-    legacy answer (stored before T-86) has no report and no advice_check.
-    """
+    """Return saved content without regenerating or rechecking evidence."""
+
     return GenerateResponse(
         answer_id=answer.id,
         query_id=answer.query_id,
@@ -261,13 +314,30 @@ def response_for(answer: Answer) -> GenerateResponse:
         status=answer.status,
         sentences=answer.sentences,
         word_count=answer.word_count,
-        message=None if answer.status == "answered" else NO_SUPPORT_MESSAGE,
+        message=(
+            None
+            if answer.status == "answered"
+            else NO_SUPPORT_MESSAGE
+        ),
+        cannot_answer=(
+            None
+            if answer.status == "answered"
+            else no_supported_answer()
+        ),
+        available_sources=(
+            answer.available_sources
+            if answer.status == "insufficient_support"
+            else []
+        ),
         validation_version=answer.validation_version,
-        validation_report=answer.validation_report,  # the stored dict, validated as sentences is
-        # The advice rules passed each sentence of a two-check answer (finish_answer); an answer
-        # without sentences, or a legacy one, has no advice_check (contract, section 16).
+        validation_report=answer.validation_report,
         advice_check=(
-            "not_flagged" if answer.validation_version != "legacy" and answer.sentences else None
+            "not_flagged"
+            if (
+                answer.validation_version != "legacy"
+                and answer.sentences
+            )
+            else None
         ),
     )
 
