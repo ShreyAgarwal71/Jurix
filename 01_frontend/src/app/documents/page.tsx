@@ -165,7 +165,19 @@ export default function DocumentsPage() {
           </h2>
 
           {page.documents.length === 0 ? (
-            <p>You haven’t uploaded or pasted any documents yet.</p>
+            <div className="space-y-3 rounded-lg border p-4">
+              <p>
+                You haven’t uploaded or pasted any documents yet, so start with a
+                contract or lease to see its clauses explained in plain language.
+              </p>
+              <button
+                type="button"
+                onClick={() => document.getElementById("document-file")?.focus()}
+                className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white"
+              >
+                Upload a document
+              </button>
+            </div>
           ) : (
             <ul className="space-y-3">
               {page.documents.map((document) => (

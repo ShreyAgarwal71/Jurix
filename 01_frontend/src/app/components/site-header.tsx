@@ -23,13 +23,13 @@ export function SiteHeader() {
         {isLoaded &&
           (isSignedIn ? (
             <nav aria-label="Account" className="flex items-center gap-2 text-sm sm:gap-4 sm:text-base">
-              <Link href="/matters" className="font-semibold">
+              <Link href="/matters" data-tour="nav-matters" className="font-semibold">
                 Matters
               </Link>
-              <Link href="/documents" className="font-semibold">
+              <Link href="/documents" data-tour="nav-documents" className="font-semibold">
                 Documents
               </Link>
-              <Link href="/settings" className="font-semibold">
+              <Link href="/settings" data-tour="nav-settings" className="font-semibold">
                 Settings
               </Link>
               <SignOutButton />

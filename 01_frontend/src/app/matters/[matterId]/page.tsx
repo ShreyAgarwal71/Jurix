@@ -8,10 +8,14 @@ import { ApiError } from "@/lib/api";
 import { getMatter, JURISDICTIONS, type Matter } from "@/lib/matters";
 import { Badge } from "../../components/badge";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { EditMatterForm } from "./edit-matter-form";
 import { MatterItems } from "./matter-items";
+import { MatterNotes } from "./matter-notes";
+import { SavedRequest } from "./saved-request";
 
-// One matter's page (US-01-F and US-04-F): its details from GET /matters/{id} and its saved items,
-// or "Matter not found" for a matter that is missing or belongs to another account.
+// One matter's page (US-01-F, US-04-F and US-03-F): its details from GET /matters/{id}, the edit
+// form, the request it was saved from, its saved items and its notes, or "Matter not found" for a
+// matter that is missing or belongs to another account.
 
 // What the last load found, kept with its id so another matter's details never stay on screen.
 type LoadResult = {
@@ -61,6 +65,10 @@ export default function MatterPage() {
     setAttempt((n) => n + 1);
   }
 
+  function saved(matter: Matter) {
+    setResult({ id: matter.id, matter });
+  }
+
   return (
     <main className="mx-auto w-full max-w-4xl space-y-6 px-6 py-10">
       <Link className="font-semibold underline" href="/matters">Back to matters</Link>
@@ -89,7 +97,15 @@ export default function MatterPage() {
       {current?.matter && (
         <>
           <MatterDetails matter={current.matter} />
-          <MatterItems key={current.matter.id} matterId={current.matter.id} />
+          <EditMatterForm key={current.matter.id} matter={current.matter} onSaved={saved} />
+          {current.matter.research_query_id && (
+            <SavedRequest
+              key={current.matter.research_query_id}
+              queryId={current.matter.research_query_id}
+            />
+          )}
+          <MatterItems key={`items-${current.matter.id}`} matterId={current.matter.id} />
+          <MatterNotes key={`notes-${current.matter.id}`} matterId={current.matter.id} />
         </>
       )}
     </main>

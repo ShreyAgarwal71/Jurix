@@ -153,3 +153,27 @@ def test_a_user_only_sees_their_own_settings(client):
 
     assert response.json()["email"] == "settings-other@example.com"
     assert response.json()["display_name"] is None
+
+
+def test_a_walkthrough_test_account_always_has_the_walkthrough_unseen(client, monkeypatch):
+    monkeypatch.setattr(
+        "app.routers.users.settings.walkthrough_test_emails",
+        " someone@example.com, Settings-Test@Example.com ",
+    )
+    signed_in(client)
+
+    saved = client.patch("/users/me", json={"walkthrough_seen": True})
+    read_back = client.get("/users/me")
+
+    assert saved.status_code == 200
+    assert saved.json()["walkthrough_seen"] is False
+    assert read_back.json()["walkthrough_seen"] is False
+
+
+def test_other_accounts_keep_their_walkthrough_flag(client, monkeypatch):
+    monkeypatch.setattr("app.routers.users.settings.walkthrough_test_emails", "someone@example.com")
+    signed_in(client)
+
+    client.patch("/users/me", json={"walkthrough_seen": True})
+
+    assert client.get("/users/me").json()["walkthrough_seen"] is True

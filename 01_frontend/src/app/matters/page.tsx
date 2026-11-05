@@ -67,7 +67,7 @@ export default function MattersPage() {
         </div>
       )}
       {!matters && !error && !needsTerms && <p role="status">Loading your matters…</p>}
-      {matters && !creating && (
+      {matters && matters.length > 0 && !creating && (
         <button
           type="button"
           className="rounded-lg border px-4 py-2 font-semibold"
@@ -77,19 +77,31 @@ export default function MattersPage() {
         </button>
       )}
       {creating && <NewMatterForm onSaved={saved} onCancel={() => setCreating(false)} />}
-      {matters && <Board matters={matters} />}
+      {matters && !(creating && matters.length === 0) && (
+        <Board matters={matters} onNew={() => setCreating(true)} />
+      )}
     </main>
   );
 }
 
-// Open matters above archived ones. The API sorts each group by last update, newest first.
-function Board({ matters }: { matters: Matter[] }) {
+// Open matters above archived ones. The API sorts each group by last update, newest first. With
+// no matters yet, one sentence on what a matter is and a button that starts one (US-02-B, T-80).
+function Board({ matters, onNew }: { matters: Matter[]; onNew: () => void }) {
   if (matters.length === 0) {
     return (
-      <p>
-        You haven&apos;t saved any matters yet.{" "}
-        <Link className="underline" href="/research">Start your research</Link> to save one.
-      </p>
+      <div className="space-y-3 rounded-lg border p-4">
+        <p>
+          A matter keeps the research answers, cases, statutes, documents and notes about one
+          legal situation together in one place.
+        </p>
+        <button
+          type="button"
+          className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white"
+          onClick={onNew}
+        >
+          Start a new matter
+        </button>
+      </div>
     );
   }
   const open = matters.filter((matter) => matter.status === "open");

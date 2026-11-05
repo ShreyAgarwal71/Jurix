@@ -2,8 +2,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ResearchPage from "../src/app/research/page";
 
-// Tests for the default jurisdiction on the research form (US-04-A, T-76 and T-78). Clerk,
-// next/navigation, next/link and the API are mocked, so no server or account is needed.
+// Tests for the default jurisdiction and the example situations on the research form (US-04-A,
+// T-76 and T-78; US-02-B, T-80 and T-81). Clerk, next/navigation, next/link and the API are
+// mocked, so no server or account is needed.
 
 const mocks = vi.hoisted(() => ({
   getToken: vi.fn(async () => "test-token"),
@@ -118,6 +119,45 @@ describe("research form default jurisdiction", () => {
     await vi.waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith("/terms"));
 
     expect(requested("/users/me")).toHaveLength(0);
+  });
+
+  it("an example situation fills the jurisdiction, category and description, all editable", async () => {
+    mocks.defaultJurisdiction = "US-FED";
+    render(<ResearchPage />);
+    await screen.findByLabelText("Jurisdiction");
+
+    expect(screen.getAllByRole("button", { name: /landlord|employer|gym/ })).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "My landlord kept my security deposit" }));
+
+    const description = screen.getByLabelText("Describe your situation") as HTMLTextAreaElement;
+    expect(jurisdiction().value).toBe("US-IN");
+    expect((screen.getByLabelText("Issue category") as HTMLSelectElement).value).toBe("housing");
+    expect(description.value).toMatch(/security deposit/);
+    expect(screen.queryByRole("heading", { name: /Try an example/ })).toBeNull();
+
+    fireEvent.change(description, { target: { value: DESCRIPTION } });
+    fireEvent.change(jurisdiction(), { target: { value: "US-FED" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save research request" }));
+
+    await screen.findByText("Research request saved");
+    const body = JSON.parse(String(requested("/intake")[0][2].body));
+    expect(body).toMatchObject({
+      jurisdiction: "US-FED",
+      issue_category: "housing",
+      description: DESCRIPTION,
+    });
+  });
+
+  it("hides the examples once the form has a description", async () => {
+    render(<ResearchPage />);
+    await screen.findByLabelText("Jurisdiction");
+    expect(screen.getByRole("heading", { name: /Try an example/ })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Describe your situation"), {
+      target: { value: DESCRIPTION },
+    });
+
+    expect(screen.queryByRole("heading", { name: /Try an example/ })).toBeNull();
   });
 
   it("Restart goes back to the default", async () => {
