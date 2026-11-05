@@ -2,7 +2,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -60,6 +60,7 @@ def accept_current(client, headers):
     [
         ("get", "/auth/me"),
         ("get", "/auth/admin/users"),
+        ("post", "/auth/sync"),
         ("get", "/terms/status"),
         ("post", "/terms/accept"),
         ("post", "/intake"),
@@ -138,3 +139,27 @@ def test_signup_verify_login_logout_flow(client):
     assert me.json()["role"] == "user"
     assert client.get("/auth/me").status_code == 401
     assert client.get("/auth/me", headers=expired()).status_code == 401
+
+
+def test_sync_answers_true_for_account_with_current_terms(client):
+    headers = auth(sub="auth-regular-user")
+    assert accept_current(client, headers).status_code == 200
+    response = client.post("/auth/sync", headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {"terms_accepted": True}
+
+
+def test_sync_answers_false_for_account_without_acceptance(client, session):
+    session.add(User(clerk_user_id="auth-test-user", email="auth-test@example.com", role="user"))
+    session.flush()
+    response = client.post("/auth/sync", headers=auth(sub="auth-test-user"))
+    assert response.status_code == 200
+    assert response.json() == {"terms_accepted": False}
+
+
+def test_sync_answers_false_for_new_identity_and_creates_no_user(client, session):
+    users_before = session.scalar(select(func.count()).select_from(User))
+    response = client.post("/auth/sync", headers=auth(sub="auth-new-identity"))
+    assert response.status_code == 200
+    assert response.json() == {"terms_accepted": False}
+    assert session.scalar(select(func.count()).select_from(User)) == users_before

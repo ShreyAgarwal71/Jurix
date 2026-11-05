@@ -110,7 +110,7 @@ export function UrgencyBanner({
 export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
   const { getToken } = useAuth();
   const [request, setRequest] = useState<IntakeUrgency | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  const [notFoundId, setNotFoundId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
@@ -137,7 +137,7 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
           // The caller has no such request (the shared demo answer's, for one),
           // so there is no notice to show.
           if (error instanceof ApiError && error.code === "query_not_found") {
-            setNotFound(true);
+            setNotFoundId(queryId);
           } else {
             setError(
               error instanceof Error
@@ -156,7 +156,7 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
     };
   }, [getToken, queryId, retry]);
 
-  if (notFound) {
+  if (notFoundId === queryId) {
     return null;
   }
 
@@ -180,12 +180,6 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
 
   if (!current) {
     return <p role="status">Loading urgency notice…</p>;
-  }
-
-  // A saved request without urgency data shows no notice, so a missing field
-  // cannot crash the answer page around it.
-  if (!current.urgency) {
-    return null;
   }
 
   return (

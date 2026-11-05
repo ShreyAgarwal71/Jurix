@@ -157,15 +157,6 @@ it("retries a failed saved-request lookup", async () => {
   await screen.findByRole("complementary", { name: "Urgency notice" });
 });
 
-it("shows no notice and keeps the page when the saved request has no urgency", async () => {
-  mocks.apiRequest.mockResolvedValueOnce({ query_id: "query-1", jurisdiction: "US-IN" });
-  const view = render(<main><h1>Answer</h1><SavedUrgencyBanner queryId="query-1" /></main>);
-  // Once loaded, only the heading is left. A crash would have unmounted the heading too.
-  await waitFor(() => expect(view.container.textContent).toBe("Answer"));
-  expect(screen.queryByRole("complementary", { name: "Urgency notice" })).toBeNull();
-  expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-1", "token");
-});
-
 it("renders nothing when the saved request is not found", async () => {
   mocks.apiRequest.mockRejectedValueOnce(new ApiError("Research request not found.", 404, "query_not_found"));
   const view = render(<SavedUrgencyBanner queryId="query-1" />);

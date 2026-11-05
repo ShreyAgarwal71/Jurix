@@ -89,6 +89,7 @@ def get_intake(
             "facts_revision": query.facts_revision,
             "facts": facts or [],
             "clarifying_questions": query.clarifying_questions or [],
+            "broadened_from_query_id": query.broadened_from_query_id,
             "urgency": {
                 "flags": query.urgency_flags or [],
                 "dismissed": query.urgency_dismissed,

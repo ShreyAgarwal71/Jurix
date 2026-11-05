@@ -1,5 +1,5 @@
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.matter_note import MatterNote
@@ -71,9 +71,15 @@ def create_note(
 ) -> MatterNote:
     get_matter(db, user, matter_id)
 
+    # One time for both columns, read from the database clock that also stamps edits: a new
+    # note is not "edited". Left to the two column defaults, clock_timestamp() is evaluated once
+    # per column and the values can differ by a microsecond.
+    now = db.scalar(select(func.clock_timestamp()))
     note = MatterNote(
         matter_id=matter_id,
         body=request.body,
+        created_at=now,
+        updated_at=now,
     )
 
     db.add(note)

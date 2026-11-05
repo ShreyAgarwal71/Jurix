@@ -10,9 +10,9 @@ depends_on = None
 
 
 def upgrade():
-    # Shrey's migration 1a087ceb7dcf adds the same two shared columns, and Alembic may run
-    # either branch first after the merge revision, so each add is skipped when the column
-    # already exists (the definitions match).
+    # Shrey's migration 1a087ceb7dcf adds the same two shared columns, and Alembic may apply
+    # either branch first on its way to the merge revision ba09e77a351b, so each add is
+    # skipped when the column already exists (the definitions match).
     op.execute(
         "ALTER TABLE app.research_queries "
         "ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now()"

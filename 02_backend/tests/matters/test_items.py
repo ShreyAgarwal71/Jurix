@@ -1,5 +1,3 @@
-import pytest
-from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from app.core.auth import get_current_user
@@ -7,8 +5,6 @@ from app.main import app
 from app.models.answer import Answer
 from app.models.documents import Document
 from app.models.matter_item import MatterItem
-from app.schemas.matter_items import MatterItemCreate
-from app.services.matter_items import add_matter_item
 
 
 def setup_item(client, matter_session, users):
@@ -394,16 +390,4 @@ def test_cannot_save_another_users_or_an_unknown_document(
     assert foreign.status_code == unknown.status_code == 404
     assert foreign.json()["error"] == unknown.json()["error"]
     assert client.get(path).json() == []
-
-    # ERROR_MESSAGES in app/core/errors.py does not list this code yet, so both responses say
-    # request_failed; check the code the service raises instead.
-    for item_id in [document.id, "nonexistent"]:
-        with pytest.raises(HTTPException) as raised:
-            add_matter_item(
-                matter_session,
-                users[0],
-                matter_id,
-                MatterItemCreate(item_type="document", item_id=item_id),
-            )
-        assert raised.value.status_code == 404
-        assert raised.value.detail == "matter_item_source_not_found"
+    assert foreign.json()["error"]["code"] == "matter_item_source_not_found"

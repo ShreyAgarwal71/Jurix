@@ -120,6 +120,12 @@ ERROR_MESSAGES = {
         "Something went wrong on our side. Try again, and tell the team if it keeps happening."
     ),
     "document_not_found": "Document not found.",
+    # Matters and their items (US-01-F, US-04-F): the codes the services raise, so the
+    # envelope names them instead of the generic request_failed.
+    "matter_not_found": "Matter not found.",
+    "matter_item_not_found": "Matter item not found.",
+    "matter_item_source_not_found": "The item to save was not found.",
+    "invalid_source_id": "The source id is invalid.",
     "invalid_cursor": "The list position is invalid. Refresh the list.",
     "matter_note_not_found": "Note not found.",
     "evaluation_not_found": "Evaluation run not found.",

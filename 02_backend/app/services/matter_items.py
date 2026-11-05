@@ -61,9 +61,11 @@ def _resolve_item(db: Session, user: User, item_type: str, item_id: str) -> dict
 
     if item_type == "document":
         # Documents belong to the Clerk user id, as in app/services/documents.py.
-        document = db.scalar(
-            select(Document).where(Document.id == item_id, Document.user_id == user.clerk_user_id)
-        )
+        document = db.execute(
+            select(Document.id, Document.title).where(
+                Document.id == item_id, Document.user_id == user.clerk_user_id
+            )
+        ).first()
         if document is None:
             raise HTTPException(404, detail="matter_item_source_not_found")
         return {
