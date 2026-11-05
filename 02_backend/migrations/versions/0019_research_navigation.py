@@ -2,7 +2,6 @@
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.dialects import postgresql
 
 revision = "research_navigation"
 down_revision = "answer_available_sources"
@@ -11,27 +10,18 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column(
-        "research_queries",
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.text("now()"),
-        ),
-        schema="app",
+    # Shrey's migration 1a087ceb7dcf adds the same two shared columns, and Alembic may apply
+    # either branch first on its way to the merge revision ba09e77a351b, so each add is
+    # skipped when the column already exists (the definitions match).
+    op.execute(
+        "ALTER TABLE app.research_queries "
+        "ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now()"
     )
     op.execute("UPDATE app.research_queries SET updated_at = created_at")
 
-    op.add_column(
-        "research_queries",
-        sa.Column(
-            "clarifying_questions",
-            postgresql.JSONB(),
-            nullable=False,
-            server_default="[]",
-        ),
-        schema="app",
+    op.execute(
+        "ALTER TABLE app.research_queries "
+        "ADD COLUMN IF NOT EXISTS clarifying_questions JSONB NOT NULL DEFAULT '[]'::jsonb"
     )
 
     op.add_column(

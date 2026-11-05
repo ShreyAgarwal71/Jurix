@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models.answer import Answer
 from app.models.case_law_chunk import CaseLawChunk
+from app.models.documents import Document
 from app.models.matter import Matter
 from app.models.matter_item import MatterItem
 from app.models.statute_chunk import StatuteChunk
@@ -59,8 +60,20 @@ def _resolve_item(db: Session, user: User, item_type: str, item_id: str) -> dict
         }
 
     if item_type == "document":
-        # Replace this branch with an owner-scoped lookup when the document model lands.
-        raise HTTPException(501, detail="document_items_unavailable")
+        # Documents belong to the Clerk user id, as in app/services/documents.py.
+        document = db.execute(
+            select(Document.id, Document.title).where(
+                Document.id == item_id, Document.user_id == user.clerk_user_id
+            )
+        ).first()
+        if document is None:
+            raise HTTPException(404, detail="matter_item_source_not_found")
+        return {
+            "item_id": document.id,
+            "title": document.title,
+            "citation": None,
+            "href": f"/documents/{document.id}",
+        }
     raise HTTPException(422, detail="invalid_matter_item_type")
 
 

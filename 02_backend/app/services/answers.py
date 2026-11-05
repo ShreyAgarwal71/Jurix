@@ -124,9 +124,7 @@ def with_local_ids(
             )
 
         if local_id is not None:
-            passage = passage.model_copy(
-                update={"source_id": str(local_id)}
-            )
+            passage = passage.model_copy(update={"source_id": str(local_id)})
 
         passages.append(passage)
 
@@ -253,10 +251,7 @@ def store_answer(
         sentences=[sentence.model_dump() for sentence in sentences],
         word_count=word_count([sentence.text for sentence in sentences]),
         available_sources=(
-            [
-                hit.model_dump(mode="json")
-                for hit in snapshot.available_sources
-            ]
+            [hit.model_dump(mode="json") for hit in snapshot.available_sources]
             if not sentences
             else []
         ),
@@ -309,27 +304,15 @@ def response_for(db: Session, answer: Answer) -> GenerateResponse:
         status=answer.status,
         sentences=answer.sentences,
         word_count=answer.word_count,
-        message=(
-            None
-            if answer.status == "answered"
-            else NO_SUPPORT_MESSAGE
-        ),
-        cannot_answer=(
-            None
-            if answer.status == "answered"
-            else no_supported_answer()
-        ),
+        message=(None if answer.status == "answered" else NO_SUPPORT_MESSAGE),
+        cannot_answer=(None if answer.status == "answered" else no_supported_answer()),
         available_sources=(
-            answer.available_sources
-            if answer.status == "insufficient_support"
-            else []
+            answer.available_sources if answer.status == "insufficient_support" else []
         ),
         validation_version=answer.validation_version,
         validation_report=answer.validation_report,
         advice_check=(
-            "not_flagged"
-            if answer.validation_version != "legacy" and answer.sentences
-            else None
+            "not_flagged" if answer.validation_version != "legacy" and answer.sentences else None
         ),
         urgency=urgency,
     )

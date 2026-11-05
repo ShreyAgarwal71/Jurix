@@ -3,9 +3,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
-from app.core.auth import get_current_user, require_admin
+from app.core.auth import get_current_user, get_verified_identity, require_admin
 from app.core.db import DbSession
 from app.models.user import User
+from app.services.terms import accepted_current_terms, current_terms
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -18,6 +19,16 @@ def get_me(user: Annotated[User, Depends(get_current_user)]):
         "email": user.email,
         "role": user.role,
     }
+
+
+@router.post("/sync")
+def sync_social_sign_in(identity: Annotated[dict, Depends(get_verified_identity)], db: DbSession):
+    """The frontend's social sign-in callback (sso-callback/page.tsx) calls this once Clerk has
+    signed the user in, then opens "/" when terms_accepted is true and "/terms" when it is false.
+    Nothing is created here: a new account gets its row when it accepts the terms at /terms/accept.
+    """
+    terms = current_terms(db)
+    return {"terms_accepted": accepted_current_terms(db, identity["sub"], terms)}
 
 
 @router.get("/admin/users")

@@ -149,10 +149,7 @@ def extract_intake_facts(
 
     query.extracted_facts = [fact.model_dump() for fact in facts]
     query.facts_status = response.status
-    query.urgency_flags = [
-        flag.model_dump()
-        for flag in urgency_flags
-    ]
+    query.urgency_flags = [flag.model_dump() for flag in urgency_flags]
     query.clarifying_questions = list(response.clarifying_questions)
 
     try:
@@ -185,10 +182,7 @@ def confirm_facts(
     if query.facts_status not in ("ready_for_review", "confirmed"):
         raise HTTPException(409, detail="facts_not_ready")
 
-    allowed_ids = {
-        fact["fact_id"]
-        for fact in query.extracted_facts or []
-    }
+    allowed_ids = {fact["fact_id"] for fact in query.extracted_facts or []}
 
     if any(fact.fact_id not in allowed_ids for fact in request.facts):
         raise HTTPException(422, detail="invalid_fact_id")
@@ -211,9 +205,6 @@ def confirm_facts(
 
     return ConfirmationResponse(
         query_id=query.id,
-        facts=[
-            ExtractedFact.model_validate(fact)
-            for fact in (query.confirmed_facts or [])
-        ],
+        facts=[ExtractedFact.model_validate(fact) for fact in (query.confirmed_facts or [])],
         facts_revision=query.facts_revision,
     )

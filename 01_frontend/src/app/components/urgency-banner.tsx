@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 
 import { LegalAidContacts } from "./legal-aid-contacts";
 
+import { ApiError } from "@/lib/api";
 import {
   updateUrgencyDismissal,
   type Urgency,
@@ -109,6 +110,7 @@ export function UrgencyBanner({
 export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
   const { getToken } = useAuth();
   const [request, setRequest] = useState<IntakeUrgency | null>(null);
+  const [notFoundId, setNotFoundId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
@@ -132,11 +134,17 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
         }
       } catch (error) {
         if (active) {
-          setError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load the urgency notice.",
-          );
+          // The caller has no such request (the shared demo answer's, for one),
+          // so there is no notice to show.
+          if (error instanceof ApiError && error.code === "query_not_found") {
+            setNotFoundId(queryId);
+          } else {
+            setError(
+              error instanceof Error
+                ? error.message
+                : "Unable to load the urgency notice.",
+            );
+          }
         }
       }
     }
@@ -147,6 +155,10 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
       active = false;
     };
   }, [getToken, queryId, retry]);
+
+  if (notFoundId === queryId) {
+    return null;
+  }
 
   if (error) {
     return (
