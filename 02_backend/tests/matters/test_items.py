@@ -1,9 +1,14 @@
+import pytest
+from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from app.core.auth import get_current_user
 from app.main import app
 from app.models.answer import Answer
+from app.models.documents import Document
 from app.models.matter_item import MatterItem
+from app.schemas.matter_items import MatterItemCreate
+from app.services.matter_items import add_matter_item
 
 
 def setup_item(client, matter_session, users):
@@ -291,3 +296,114 @@ def test_statute_reference_resolves_and_removal_keeps_corpus(
         ).status_code
         == 422
     )
+
+
+def add_document(matter_session, owner):
+    text = "Rent is due on the first of each month."
+    document = Document(
+        user_id=owner.clerk_user_id,
+        title="Lease agreement",
+        kind="paste",
+        format="text",
+        text=text,
+        character_count=len(text),
+        status="ready",
+    )
+
+    matter_session.add(document)
+    matter_session.flush()
+
+    return document
+
+
+def test_document_reference_resolves_and_removal_keeps_document(
+    client,
+    matter_session,
+    users,
+):
+    matter_id, _ = setup_item(
+        client,
+        matter_session,
+        users,
+    )
+    document = add_document(matter_session, users[0])
+
+    path = f"/matters/{matter_id}/items"
+    payload = {
+        "item_type": "document",
+        "item_id": document.id,
+    }
+
+    first = client.post(path, json=payload)
+    assert first.status_code == 200, first.text
+
+    item = first.json()
+    assert item["item_type"] == "document"
+    assert item["item_id"] == document.id
+    assert item["title"] == document.title
+    assert item["citation"] is None
+    assert item["href"] == f"/documents/{document.id}"
+
+    repeated = client.post(path, json=payload)
+    assert repeated.status_code == 200
+    assert repeated.json()["id"] == item["id"]
+
+    listed = client.get(path)
+    assert listed.status_code == 200
+    assert listed.json() == [item]
+
+    assert client.delete(path + "/" + item["id"]).status_code == 204
+    assert client.get(path).json() == []
+
+    # Removing the item leaves the document itself in place.
+    opened = client.get(f"/documents/{document.id}")
+    assert opened.status_code == 200
+    assert opened.json()["title"] == document.title
+
+
+def test_cannot_save_another_users_or_an_unknown_document(
+    client,
+    matter_session,
+    users,
+):
+    matter_id, _ = setup_item(
+        client,
+        matter_session,
+        users,
+    )
+    document = add_document(matter_session, users[1])
+
+    path = f"/matters/{matter_id}/items"
+
+    foreign = client.post(
+        path,
+        json={
+            "item_type": "document",
+            "item_id": document.id,
+        },
+    )
+    unknown = client.post(
+        path,
+        json={
+            "item_type": "document",
+            "item_id": "nonexistent",
+        },
+    )
+
+    # Another user's document looks exactly like a missing one.
+    assert foreign.status_code == unknown.status_code == 404
+    assert foreign.json()["error"] == unknown.json()["error"]
+    assert client.get(path).json() == []
+
+    # ERROR_MESSAGES in app/core/errors.py does not list this code yet, so both responses say
+    # request_failed; check the code the service raises instead.
+    for item_id in [document.id, "nonexistent"]:
+        with pytest.raises(HTTPException) as raised:
+            add_matter_item(
+                matter_session,
+                users[0],
+                matter_id,
+                MatterItemCreate(item_type="document", item_id=item_id),
+            )
+        assert raised.value.status_code == 404
+        assert raised.value.detail == "matter_item_source_not_found"
