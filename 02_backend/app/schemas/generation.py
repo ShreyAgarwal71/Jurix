@@ -11,11 +11,10 @@ contract can ignore them.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.cannot_answer import CannotAnswer
 from app.schemas.retrieval import RetrievalHit
-
 from app.schemas.urgency import UrgencyResponse
 
 

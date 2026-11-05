@@ -66,8 +66,7 @@ def query_history(db: Session, user_id: str, query) -> dict:
     )
 
     if operation is not None and (
-        answer is None
-        or (operation.created_at, operation.id) > (answer.created_at, answer.id)
+        answer is None or (operation.created_at, operation.id) > (answer.created_at, answer.id)
     ):
         if operation.status in {"queued", "running"}:
             state["answer_status"] = "pending"

@@ -54,9 +54,7 @@ def client(db):
     previous = app.dependency_overrides.copy()
 
     app.dependency_overrides[get_db] = lambda: db
-    app.dependency_overrides[require_research_user] = (
-        lambda: OWNER
-    )
+    app.dependency_overrides[require_research_user] = lambda: OWNER
 
     try:
         with TestClient(app) as test_client:
@@ -71,9 +69,7 @@ def add_query(db, jurisdiction="US-IN"):
         user_id=OWNER,
         jurisdiction=jurisdiction,
         issue_category="housing",
-        description=(
-            "My landlord kept my security deposit after I moved out."
-        ),
+        description=("My landlord kept my security deposit after I moved out."),
         facts_status="confirmed",
         facts_revision=1,
         confirmed_facts=[
@@ -92,10 +88,7 @@ def add_query(db, jurisdiction="US-IN"):
 def add_snapshot(db):
     query = add_query(db)
 
-    fixture_path = (
-        Path(__file__).parent
-        / "fixtures/retrieval_security_deposit.json"
-    )
+    fixture_path = Path(__file__).parent / "fixtures/retrieval_security_deposit.json"
     fixture = json.loads(fixture_path.read_text())
 
     hits = [
@@ -167,18 +160,19 @@ def test_empty_retrieval_has_explicit_scope_appropriate_outcome(
 
     assert body["cannot_answer"] == {
         "code": "no_relevant_sources",
-        "reason": (
-            "No source in the selected scope passed the relevance gate."
-        ),
+        "reason": ("No source in the selected scope passed the relevance gate."),
         "message": message,
         "actions": actions,
         "suggested_jurisdiction": suggestion,
     }
 
-    assert db.get(
-        Retrieval,
-        body["retrieval_id"],
-    ).hits == []
+    assert (
+        db.get(
+            Retrieval,
+            body["retrieval_id"],
+        ).hits
+        == []
+    )
 
     # A suggestion must not change the original request.
     assert query.jurisdiction == jurisdiction
@@ -229,22 +223,14 @@ def test_rejected_answer_lists_saved_sources_and_reopens_unchanged(
         "sentences": [
             {
                 "sentence": "Deposits are regulated.",
-                "source_ids": (
-                    [original_hits[0]["source_id"]]
-                    if with_citation
-                    else []
-                ),
+                "source_ids": ([original_hits[0]["source_id"]] if with_citation else []),
             }
         ]
     }
 
     fake = FakeAiClient(
         [json.dumps(draft)],
-        verdicts=(
-            [NOT_SUPPORTED]
-            if with_citation
-            else []
-        ),
+        verdicts=([NOT_SUPPORTED] if with_citation else []),
     )
 
     monkeypatch.setattr(
@@ -268,9 +254,7 @@ def test_rejected_answer_lists_saved_sources_and_reopens_unchanged(
 
     assert body["cannot_answer"] == {
         "code": "no_supported_answer",
-        "reason": (
-            "Sources were found, but no sentence passed the answer checks."
-        ),
+        "reason": ("Sources were found, but no sentence passed the answer checks."),
         "message": NO_SUPPORT_MESSAGE,
         "actions": ["edit_details"],
         "suggested_jurisdiction": None,
@@ -289,10 +273,13 @@ def test_rejected_answer_lists_saved_sources_and_reopens_unchanged(
     assert len(fake.prompts) == 1
     assert bool(fake.judged) is with_citation
 
-    assert db.get(
-        Answer,
-        body["answer_id"],
-    ).available_sources == original_hits
+    assert (
+        db.get(
+            Answer,
+            body["answer_id"],
+        ).available_sources
+        == original_hits
+    )
 
     # Reopening must use the answer's saved evidence.
     snapshot.hits = []
@@ -303,12 +290,13 @@ def test_rejected_answer_lists_saved_sources_and_reopens_unchanged(
     )
     assert reopened.json() == body
 
-    app.dependency_overrides[require_research_user] = (
-        lambda: "another-owner"
+    app.dependency_overrides[require_research_user] = lambda: "another-owner"
+    assert (
+        client.get(
+            f"/answers/{body['answer_id']}",
+        ).status_code
+        == 404
     )
-    assert client.get(
-        f"/answers/{body['answer_id']}",
-    ).status_code == 404
 
 
 def test_answered_response_has_no_cannot_answer(
@@ -382,8 +370,4 @@ def test_provider_errors_are_not_legal_insufficiency(
     assert response.json()["error"]["code"] == code
     assert "cannot_answer" not in response.json()
 
-    assert db.scalar(
-        select(func.count())
-        .select_from(Answer)
-        .where(Answer.user_id == OWNER)
-    ) == 0
+    assert db.scalar(select(func.count()).select_from(Answer).where(Answer.user_id == OWNER)) == 0

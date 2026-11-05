@@ -41,8 +41,7 @@ def error_response(
 
 ERROR_MESSAGES = {
     "cannot_broaden_request": (
-        "Run a federal-only search with confirmed facts and no relevant results "
-        "before broadening."
+        "Run a federal-only search with confirmed facts and no relevant results before broadening."
     ),
     "stale_retrieval": (
         "Your reviewed facts changed. Run the search again before generating an answer."
@@ -62,9 +61,7 @@ ERROR_MESSAGES = {
     "retrieval_not_found": "Retrieval not found.",
     "query_not_found": "Research request not found.",
     "facts_not_confirmed": "Confirm the facts of this request before searching.",
-    "no_retrieval_results": (
-        "No relevant sources were found, so there is nothing to answer from."
-    ),
+    "no_retrieval_results": ("No relevant sources were found, so there is nothing to answer from."),
     "generation_invalid_output": "Answer generation returned an invalid response. Try again.",
     "generation_timeout": "Answer generation timed out. Try again.",
     "validation_unavailable": "Citation checking is temporarily unavailable. Try again.",
@@ -164,8 +161,7 @@ async def validation_error_handler(
     ]
 
     unsupported = any(
-        error["loc"] == ("body", "jurisdiction")
-        and error["type"] == "enum"
+        error["loc"] == ("body", "jurisdiction") and error["type"] == "enum"
         for error in exc.errors()
     )
 

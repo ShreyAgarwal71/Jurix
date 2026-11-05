@@ -54,12 +54,8 @@ def make_query(db, **changes):
         "description": "I received an eviction notice and my landlord kept my deposit.",
         "facts_status": "confirmed",
         "facts_revision": 3,
-        "extracted_facts": [
-            {"fact_id": "original-fact", "text": "The landlord kept $900."}
-        ],
-        "confirmed_facts": [
-            {"fact_id": "original-fact", "text": "The landlord kept $800."}
-        ],
+        "extracted_facts": [{"fact_id": "original-fact", "text": "The landlord kept $900."}],
+        "confirmed_facts": [{"fact_id": "original-fact", "text": "The landlord kept $800."}],
         "urgency_flags": [
             {
                 "kind": "eviction_notice",
@@ -118,9 +114,7 @@ def test_broaden_copies_confirmed_facts_resets_urgency_and_preserves_original(cl
     assert body["facts_status"] == "confirmed"
     assert body["facts_revision"] == 1
 
-    assert [fact["text"] for fact in body["facts"]] == [
-        fact["text"] for fact in original_facts
-    ]
+    assert [fact["text"] for fact in body["facts"]] == [fact["text"] for fact in original_facts]
     assert {fact["fact_id"] for fact in body["facts"]}.isdisjoint(
         fact["fact_id"] for fact in original_facts
     )
@@ -137,11 +131,7 @@ def test_broaden_copies_confirmed_facts_resets_urgency_and_preserves_original(cl
     assert original.urgency_dismissed is True
 
     assert (
-        db.scalar(
-            select(func.count())
-            .select_from(Retrieval)
-            .where(Retrieval.user_id == OWNER)
-        )
+        db.scalar(select(func.count()).select_from(Retrieval).where(Retrieval.user_id == OWNER))
         == 1
     )
 
@@ -184,9 +174,7 @@ def test_broaden_requires_current_empty_federal_search(client, db, invalid):
 
     assert (
         db.scalar(
-            select(func.count())
-            .select_from(ResearchQuery)
-            .where(ResearchQuery.user_id == OWNER)
+            select(func.count()).select_from(ResearchQuery).where(ResearchQuery.user_id == OWNER)
         )
         == 1
     )
@@ -239,11 +227,7 @@ def test_query_picker_reports_latest_outcome_honestly(client, db, outcome):
         snapshot = make_retrieval(
             db,
             query,
-            status=(
-                "no_relevant_results"
-                if outcome == "no_sources"
-                else "results_found"
-            ),
+            status=("no_relevant_results" if outcome == "no_sources" else "results_found"),
         )
 
     if outcome in {"no_support", "answered"}:
@@ -253,11 +237,7 @@ def test_query_picker_reports_latest_outcome_honestly(client, db, outcome):
                 query_id=query.id,
                 retrieval_id=snapshot.id,
                 facts_revision=3,
-                status=(
-                    "insufficient_support"
-                    if outcome == "no_support"
-                    else "answered"
-                ),
+                status=("insufficient_support" if outcome == "no_support" else "answered"),
                 sentences=[],
                 word_count=0,
                 created_at=T0 + timedelta(seconds=1),
@@ -294,9 +274,7 @@ def test_query_picker_reports_latest_outcome_honestly(client, db, outcome):
 
     if outcome in {"no_sources", "no_support"}:
         assert body["cannot_answer"]["code"] == (
-            "no_relevant_sources"
-            if outcome == "no_sources"
-            else "no_supported_answer"
+            "no_relevant_sources" if outcome == "no_sources" else "no_supported_answer"
         )
     else:
         assert body["cannot_answer"] is None
@@ -312,11 +290,7 @@ def test_stored_retrieval_read_is_owned_and_creates_no_new_search(client, db):
     assert response.json()["cannot_answer"]["suggested_jurisdiction"] == "US-IN"
 
     assert (
-        db.scalar(
-            select(func.count())
-            .select_from(Retrieval)
-            .where(Retrieval.user_id == OWNER)
-        )
+        db.scalar(select(func.count()).select_from(Retrieval).where(Retrieval.user_id == OWNER))
         == 1
     )
 
