@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 
 import { LegalAidContacts } from "./legal-aid-contacts";
 
+import { ApiError } from "@/lib/api";
 import {
   updateUrgencyDismissal,
   type Urgency,
@@ -109,6 +110,7 @@ export function UrgencyBanner({
 export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
   const { getToken } = useAuth();
   const [request, setRequest] = useState<IntakeUrgency | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
@@ -132,11 +134,17 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
         }
       } catch (error) {
         if (active) {
-          setError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load the urgency notice.",
-          );
+          // The caller has no such request (the shared demo answer's, for one),
+          // so there is no notice to show.
+          if (error instanceof ApiError && error.code === "query_not_found") {
+            setNotFound(true);
+          } else {
+            setError(
+              error instanceof Error
+                ? error.message
+                : "Unable to load the urgency notice.",
+            );
+          }
         }
       }
     }
@@ -147,6 +155,10 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
       active = false;
     };
   }, [getToken, queryId, retry]);
+
+  if (notFound) {
+    return null;
+  }
 
   if (error) {
     return (
@@ -168,6 +180,12 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
 
   if (!current) {
     return <p role="status">Loading urgency notice…</p>;
+  }
+
+  // A saved request without urgency data shows no notice, so a missing field
+  // cannot crash the answer page around it.
+  if (!current.urgency) {
+    return null;
   }
 
   return (

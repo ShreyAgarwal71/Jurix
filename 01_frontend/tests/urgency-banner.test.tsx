@@ -6,6 +6,7 @@ import { UrgencyBanner, SavedUrgencyBanner } from "../src/app/components/urgency
 import { LegalAidContacts } from "../src/app/components/legal-aid-contacts";
 import ResearchPage from "../src/app/research/page";
 import AnswerPage from "../src/app/research/answer/page";
+import { ApiError } from "../src/lib/api";
 import type { IntakeUrgency, Urgency } from "../src/lib/urgency";
 
 const mocks = vi.hoisted(() => ({
@@ -156,6 +157,23 @@ it("retries a failed saved-request lookup", async () => {
   await screen.findByRole("complementary", { name: "Urgency notice" });
 });
 
+it("shows no notice and keeps the page when the saved request has no urgency", async () => {
+  mocks.apiRequest.mockResolvedValueOnce({ query_id: "query-1", jurisdiction: "US-IN" });
+  const view = render(<main><h1>Answer</h1><SavedUrgencyBanner queryId="query-1" /></main>);
+  // Once loaded, only the heading is left. A crash would have unmounted the heading too.
+  await waitFor(() => expect(view.container.textContent).toBe("Answer"));
+  expect(screen.queryByRole("complementary", { name: "Urgency notice" })).toBeNull();
+  expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-1", "token");
+});
+
+it("renders nothing when the saved request is not found", async () => {
+  mocks.apiRequest.mockRejectedValueOnce(new ApiError("Research request not found.", 404, "query_not_found"));
+  const view = render(<SavedUrgencyBanner queryId="query-1" />);
+  await waitFor(() => expect(view.container.innerHTML).toBe(""));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry loading urgency notice" })).toBeNull();
+});
+
 it("ignores an older directory response after jurisdiction changes", async () => {
   let resolveOld!: (value: ReturnType<typeof directory>) => void;
   mocks.apiRequest.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
@@ -177,14 +195,14 @@ it("shows extraction urgency on the facts page and honors dismissal on the answe
   await waitFor(() => expect(saved.urgency.dismissed).toBe(true));
   facts.unmount();
   render(<AnswerPage />);
-  await screen.findByText("No supported answer.");
+  await screen.findByRole("heading", { name: "Jurix cannot answer this yet" });
   await waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-1", "token"));
   expect(screen.queryByRole("complementary", { name: "Urgency notice" })).toBeNull();
 });
 
 it("shows urgency alongside an insufficient-support answer", async () => {
   render(<AnswerPage />);
-  await screen.findByText("No supported answer.");
+  await screen.findByRole("heading", { name: "Jurix cannot answer this yet" });
   await screen.findByRole("complementary", { name: "Urgency notice" });
   await screen.findByRole("link", { name: /Indiana fixture/ });
 });

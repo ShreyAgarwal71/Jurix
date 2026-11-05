@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ResultsPage from "../src/app/research/results/page";
 import AnswerPage from "../src/app/research/answer/page";
 import ReviewPage from "../src/app/research/review/[queryId]/page";
+import type { IntakeUrgency } from "../src/lib/urgency";
 
 const mocks = vi.hoisted(() => ({
   getToken: vi.fn(),
@@ -124,6 +125,13 @@ const unsupported = {
       citation: "Test Code 1",
     },
   ],
+};
+
+// The saved request the answer page loads for its urgency notice; nothing urgent.
+const savedRequest: IntakeUrgency = {
+  query_id: "q1",
+  jurisdiction: "US-FED",
+  urgency: { flags: [], dismissed: false },
 };
 
 beforeEach(() => {
@@ -380,7 +388,11 @@ it("prevents duplicate broaden clicks while a request is pending", async () => {
 
 it("renders the exact unsupported-answer message and reason without a partial answer", async () => {
   mocks.search = "retrieval_id=ret1";
-  mocks.api.mockResolvedValue(unsupported);
+  mocks.api.mockImplementation(async (path) => {
+    if (path === "/research/generate") return unsupported;
+    if (path === "/intake/q1") return savedRequest;
+    throw new Error(`Unexpected request: ${path}`);
+  });
 
   render(<AnswerPage />);
 
