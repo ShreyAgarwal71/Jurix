@@ -44,6 +44,31 @@ const CATEGORIES: Partial<Record<string, string>> = {
   contracts: "Contracts",
   other: "Other",
 };
+// The example situations on the empty form (US-02-B, T-80). A click fills the form, and every
+// field stays editable.
+const EXAMPLES: { label: string; jurisdiction: Jurisdiction; category: string; description: string }[] = [
+  {
+    label: "My landlord kept my security deposit",
+    jurisdiction: "US-IN",
+    category: "housing",
+    description:
+      "I moved out of my apartment in Indianapolis six weeks ago and left it clean. My landlord has not returned my $900 security deposit or sent me a list of damages.",
+  },
+  {
+    label: "My employer didn't pay my overtime",
+    jurisdiction: "US-FED",
+    category: "employment",
+    description:
+      "I work hourly at a warehouse and worked about 50 hours a week for the last two months. My paychecks only pay my regular rate for every hour, with no overtime.",
+  },
+  {
+    label: "A gym won't let me cancel my contract",
+    jurisdiction: "US-IN",
+    category: "contracts",
+    description:
+      "I signed a one-year gym membership in Fort Wayne. I moved to another city and asked to cancel, but the gym says I must keep paying until the year ends.",
+  },
+];
 
 export default function ResearchPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
@@ -218,6 +243,28 @@ export default function ResearchPage() {
       )}
       {ready && !saved && (
         <form onSubmit={submit} className="space-y-5">
+          {!category && !description.trim() && (
+            <section aria-labelledby="examples" className="space-y-2">
+              <h2 id="examples" className="font-semibold">Not sure where to start? Try an example</h2>
+              <ul className="flex flex-col gap-2">
+                {EXAMPLES.map((example) => (
+                  <li key={example.label}>
+                    <button
+                      type="button"
+                      className="w-full rounded-lg border px-4 py-3 text-left"
+                      onClick={() => {
+                        setJurisdiction(example.jurisdiction);
+                        setCategory(example.category);
+                        setDescription(example.description);
+                      }}
+                    >
+                      {example.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div>
             <label htmlFor="jurisdiction" className="block font-semibold">
               Jurisdiction

@@ -108,14 +108,15 @@ describe("matters board", () => {
     expect(screen.queryByText("Federal law only")).toBeNull();
   });
 
-  it("points to research when there are no matters", async () => {
+  it("says what a matter is and starts one when there are no matters", async () => {
     mocks.getMatters.mockResolvedValue([]);
     render(<MattersPage />);
 
-    await screen.findByText(/You haven't saved any matters yet/);
-    expect(screen.getByRole("link", { name: "Start your research" }).getAttribute("href")).toBe(
-      "/research",
-    );
+    expect(await screen.findByText(/A matter keeps the research answers/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new matter" }));
+
+    expect(screen.getByRole("heading", { name: "New matter" })).toBeTruthy();
+    expect(screen.getByLabelText("Name")).toBeTruthy();
   });
 
   it("links to the terms when they are not accepted", async () => {
@@ -153,9 +154,13 @@ describe("new matter form", () => {
     expect(screen.queryByRole("button", { name: "New matter" })).toBeNull();
   });
 
-  it("is available on an empty board", async () => {
+  it("is available on an empty board through Start a new matter", async () => {
     mocks.getMatters.mockResolvedValue([]);
-    await openForm();
+    render(<MattersPage />);
+
+    expect(await screen.findByRole("button", { name: "Start a new matter" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New matter" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new matter" }));
 
     expect(screen.getByLabelText("Name")).toBeTruthy();
   });
