@@ -25,5 +25,9 @@ class Settings(BaseSettings):
     genai_structured_backend: Literal["vllm", "ollama"] = "vllm"
     genai_base_url: str = "https://genai.rcac.purdue.edu/api"
 
+    # Local testing only (US-02-B, T-79): accounts with these emails, separated by commas, are
+    # shown the first-login walkthrough on every visit. Leave it empty anywhere but a laptop.
+    walkthrough_test_emails: str = ""
+
 
 settings = Settings()

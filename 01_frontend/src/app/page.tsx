@@ -3,13 +3,15 @@
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getSettings } from "@/lib/settings";
+import { getSettings, updateSettings } from "@/lib/settings";
 import { AdminLinks } from "./components/admin-links";
 import { DisclaimerBanner } from "./components/disclaimer-banner";
+import { Walkthrough } from "./components/walkthrough";
 
 export default function Home() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [touring, setTouring] = useState(false);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -17,7 +19,9 @@ export default function Home() {
     async function load() {
       try {
         const settings = await getSettings(await getToken());
-        if (active) setDisplayName(settings.display_name);
+        if (!active) return;
+        setDisplayName(settings.display_name);
+        setTouring(settings.walkthrough_seen === false);
       } catch {
         if (active) setDisplayName(null);
       }
@@ -27,6 +31,14 @@ export default function Home() {
       active = false;
     };
   }, [getToken, isLoaded, isSignedIn]);
+
+  // Closes the walkthrough and saves that it was seen, so it is not shown on later visits.
+  async function closeTour() {
+    setTouring(false);
+    try {
+      await updateSettings(await getToken(), { walkthrough_seen: true });
+    } catch {}
+  }
 
   return (
     <main className="mx-auto w-full max-w-4xl space-y-8 px-6 py-10">
@@ -42,8 +54,8 @@ export default function Home() {
         <nav className="flex min-h-12 flex-wrap gap-4" aria-label="Get started">
           {isSignedIn ? (
             <>
-              <Link className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white" href="/research">Start research</Link>
-              <Link className="rounded-lg border px-5 py-3 font-semibold" href="/research/results">Your research results</Link>
+              <Link data-tour="start-research" className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white" href="/research">Start research</Link>
+              <Link data-tour="research-results" className="rounded-lg border px-5 py-3 font-semibold" href="/research/results">Your research results</Link>
             </>
           ) : (
             <Link className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white" href="/authentication/sign-up">Create account</Link>
@@ -57,6 +69,7 @@ export default function Home() {
         <div><h2 className="font-bold">3. Check the evidence</h2><p>Every sentence of the answer cites a source, and each citation opens the exact source text.</p></div>
       </section>
       <footer><Link className="underline" href="/terms">Read the research terms</Link></footer>
+      {isSignedIn && touring && <Walkthrough onClose={closeTour} />}
     </main>
   );
 }
