@@ -35,6 +35,15 @@ export type MatterCreate = {
   research_query_id?: string;
 };
 
+// Only the fields given change. Description and jurisdiction are cleared with null.
+export type MatterUpdate = {
+  name?: string;
+  description?: string | null;
+  jurisdiction?: Jurisdiction | null;
+  status?: MatterStatus;
+  tags?: string[];
+};
+
 export type MatterItem = {
   id: string;
   matter_id: string;
@@ -59,6 +68,18 @@ export function getMatter(token: string | null, matterId: string): Promise<Matte
 // Creates a matter and returns it as stored.
 export function createMatter(token: string | null, matter: MatterCreate): Promise<Matter> {
   return apiRequest("/matters", token, { method: "POST", body: JSON.stringify(matter) });
+}
+
+// Saves changes to one of the user's matters and returns it as stored.
+export function updateMatter(
+  token: string | null,
+  matterId: string,
+  changes: MatterUpdate,
+): Promise<Matter> {
+  return apiRequest(`/matters/${encodeURIComponent(matterId)}`, token, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
 }
 
 // Loads the items saved in a matter, newest first.
