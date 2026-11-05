@@ -1,15 +1,18 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MatterPage from "../src/app/matters/[matterId]/page";
 import { ApiError } from "../src/lib/api";
 
-// Tests for /matters/{id} (US-01-F). Clerk, next/link, next/navigation and the matter requests
+// Tests for /matters/{id} (US-01-F, T-57). Clerk, next/link, next/navigation and the matter requests
 // are mocked, so no server or account is needed.
 
 const mocks = vi.hoisted(() => ({
   getToken: vi.fn(async () => "test-token"),
   getMatter: vi.fn(),
   getMatterItems: vi.fn(),
+  updateMatter: vi.fn(),
+  getNotes: vi.fn(),
+  apiRequest: vi.fn(),
   matterId: "matter-1",
 }));
 
@@ -26,6 +29,15 @@ vi.mock("../src/lib/matters", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/matters")>()),
   getMatter: mocks.getMatter,
   getMatterItems: mocks.getMatterItems,
+  updateMatter: mocks.updateMatter,
+}));
+vi.mock("../src/lib/notes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/notes")>()),
+  getNotes: mocks.getNotes,
+}));
+vi.mock("../src/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/api")>()),
+  apiRequest: mocks.apiRequest,
 }));
 
 const MATTER = {
@@ -46,17 +58,42 @@ beforeEach(() => {
   mocks.matterId = "matter-1";
   mocks.getMatter.mockResolvedValue(MATTER);
   mocks.getMatterItems.mockResolvedValue([]);
+  mocks.getNotes.mockResolvedValue([]);
+  mocks.updateMatter.mockImplementation(async (_token: string, id: string, changes: object) => ({
+    ...MATTER,
+    ...changes,
+    id,
+    updated_at: "2026-11-05T14:00:00Z",
+  }));
+  mocks.apiRequest.mockResolvedValue({
+    query_id: "query-1",
+    jurisdiction: "US-FED",
+    issue_category: "employment",
+    description: "My employer did not pay my overtime.",
+  });
 });
+
+function details() {
+  return within(screen.getByRole("heading", { level: 1 }).closest("section")!);
+}
+
+function type(label: string | RegExp, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+function saveChanges() {
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+}
 
 describe("matter page", () => {
   it("shows the matter's details", async () => {
     render(<MatterPage />);
 
     expect(await screen.findByRole("heading", { name: "Deposit dispute" })).toBeTruthy();
-    expect(screen.getByText("Open")).toBeTruthy();
-    expect(screen.getByText("Indiana + federal law")).toBeTruthy();
-    expect(screen.getByText("housing")).toBeTruthy();
-    expect(screen.getByText("Letters to the landlord")).toBeTruthy();
+    expect(details().getByText("Open")).toBeTruthy();
+    expect(details().getByText("Indiana + federal law")).toBeTruthy();
+    expect(details().getByText("housing")).toBeTruthy();
+    expect(details().getByText("Letters to the landlord")).toBeTruthy();
     expect(screen.getByText(new Date(MATTER.updated_at).toLocaleDateString())).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to matters" }).getAttribute("href")).toBe(
       "/matters",
@@ -69,8 +106,8 @@ describe("matter page", () => {
     render(<MatterPage />);
 
     await screen.findByRole("heading", { name: "Deposit dispute" });
-    expect(screen.queryByText("Letters to the landlord")).toBeNull();
-    expect(screen.queryByText("Indiana + federal law")).toBeNull();
+    expect(details().queryByText("Letters to the landlord")).toBeNull();
+    expect(details().queryByText("Indiana + federal law")).toBeNull();
   });
 
   it("shows Matter not found and nothing about it on a 404", async () => {
@@ -117,5 +154,109 @@ describe("matter page", () => {
 
     finish({ ...MATTER, id: "matter-2", name: "Old lease" });
     expect(await screen.findByRole("heading", { name: "Old lease" })).toBeTruthy();
+  });
+});
+
+describe("matter edit form", () => {
+  it("fills the form with the matter's values", async () => {
+    render(<MatterPage />);
+    await screen.findByRole("heading", { name: "Deposit dispute" });
+
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Deposit dispute");
+    expect((screen.getByLabelText(/^Description/) as HTMLTextAreaElement).value).toBe(
+      "Letters to the landlord",
+    );
+    expect((screen.getByLabelText(/^Jurisdiction/) as HTMLSelectElement).value).toBe("US-IN");
+    expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe("open");
+    expect((screen.getByLabelText(/^Tags/) as HTMLInputElement).value).toBe("housing");
+  });
+
+  it("saves every field, shows Saved and the new values", async () => {
+    render(<MatterPage />);
+    await screen.findByRole("heading", { name: "Deposit dispute" });
+
+    type("Name", "  Deposit and repairs  ");
+    type(/^Description/, "   ");
+    type(/^Jurisdiction/, "");
+    type(/^Tags/, " housing, repairs ,");
+    saveChanges();
+
+    expect((await screen.findByRole("status")).textContent).toBe("Saved");
+    expect(mocks.updateMatter).toHaveBeenCalledWith("test-token", "matter-1", {
+      name: "Deposit and repairs",
+      description: null,
+      jurisdiction: null,
+      status: "open",
+      tags: ["housing", "repairs"],
+    });
+    expect(screen.getByRole("heading", { name: "Deposit and repairs" })).toBeTruthy();
+    expect(details().getByText("repairs")).toBeTruthy();
+  });
+
+  it("archives a matter", async () => {
+    render(<MatterPage />);
+    await screen.findByRole("heading", { name: "Deposit dispute" });
+
+    type("Status", "archived");
+    saveChanges();
+
+    await screen.findByRole("status");
+    expect(mocks.updateMatter.mock.calls[0][2].status).toBe("archived");
+    expect(details().getByText("Archived")).toBeTruthy();
+  });
+
+  it("refuses an empty name and saves nothing", async () => {
+    render(<MatterPage />);
+    await screen.findByRole("heading", { name: "Deposit dispute" });
+
+    type("Name", "   ");
+    saveChanges();
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter a name for the matter.");
+    expect(mocks.updateMatter).not.toHaveBeenCalled();
+  });
+
+  it("hides Saved after another change", async () => {
+    render(<MatterPage />);
+    await screen.findByRole("heading", { name: "Deposit dispute" });
+    saveChanges();
+    await screen.findByRole("status");
+
+    type("Name", "Deposit dispute 2");
+
+    expect(screen.queryByText("Saved")).toBeNull();
+  });
+
+  it("shows the server's message when saving fails", async () => {
+    mocks.updateMatter.mockRejectedValue(new Error("The server is down."));
+    render(<MatterPage />);
+    await screen.findByRole("heading", { name: "Deposit dispute" });
+
+    saveChanges();
+
+    expect((await screen.findByRole("alert")).textContent).toBe("The server is down.");
+    expect(screen.queryByText("Saved")).toBeNull();
+  });
+});
+
+describe("saved research request", () => {
+  it("shows the request's scope and description and links to its results and answer", async () => {
+    mocks.getMatter.mockResolvedValue({ ...MATTER, research_query_id: "query-1" });
+    render(<MatterPage />);
+
+    expect(await screen.findByText("My employer did not pay my overtime.")).toBeTruthy();
+    expect(screen.getByText("Federal law only · Employment")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Open this request's results and answer" }).getAttribute("href"),
+    ).toBe("/research/results?query_id=query-1");
+    expect(mocks.apiRequest).toHaveBeenCalledWith("/intake/query-1", "test-token");
+  });
+
+  it("is left out for a matter not saved from a request", async () => {
+    render(<MatterPage />);
+    await screen.findByRole("heading", { name: "Deposit dispute" });
+
+    expect(screen.queryByRole("heading", { name: "Saved research request" })).toBeNull();
+    expect(mocks.apiRequest).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import {
@@ -28,6 +29,9 @@ export default function SettingsPage() {
   const [needsTerms, setNeedsTerms] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const [tourError, setTourError] = useState("");
+  const router = useRouter();
 
   useEffect(() => {
     let active = true;
@@ -81,6 +85,20 @@ export default function SettingsPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to save your settings.");
     } finally { setSaving(false); }
+  }
+
+  // Marks the walkthrough as not seen and opens the home page, where it runs over the page's buttons.
+  async function showTour() {
+    if (restarting) return;
+    setRestarting(true);
+    setTourError("");
+    try {
+      await updateSettings(await getToken(), { walkthrough_seen: false });
+      router.push("/");
+    } catch (e) {
+      setTourError(e instanceof Error ? e.message : "Unable to restart the tour.");
+      setRestarting(false);
+    }
   }
 
   return (
@@ -154,6 +172,21 @@ export default function SettingsPage() {
           </button>
           {saved && <p role="status">Saved</p>}
         </form>
+      )}
+      {settings && (
+        <section aria-labelledby="walkthrough-heading" className="space-y-2">
+          <h2 id="walkthrough-heading" className="text-xl font-semibold">Walkthrough</h2>
+          <p>Go back to the home page and see what each of its buttons does.</p>
+          <button
+            type="button"
+            disabled={restarting}
+            className="rounded-lg border px-5 py-3 font-semibold disabled:opacity-50"
+            onClick={showTour}
+          >
+            Show the tour again
+          </button>
+          {tourError && <p role="alert" className="text-red-700 dark:text-red-300">{tourError}</p>}
+        </section>
       )}
     </main>
   );

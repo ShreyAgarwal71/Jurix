@@ -22,16 +22,16 @@ type Props = {
   onCancel: () => void;
 };
 
-function characters(text: string): number {
+export function characters(text: string): number {
   return Array.from(text).length;
 }
 
-function parseTags(text: string): string[] {
+export function parseTags(text: string): string[] {
   return text.split(",").map((tag) => tag.trim()).filter(Boolean);
 }
 
 // The first thing wrong with the form, in words the reader can act on.
-function problem(name: string, description: string, tags: string[]): string {
+export function problem(name: string, description: string, tags: string[]): string {
   if (!name) return "Enter a name for the matter.";
   if (characters(name) > MATTER_NAME_CHARACTERS) {
     return `The name must contain at most ${MATTER_NAME_CHARACTERS} characters.`;
