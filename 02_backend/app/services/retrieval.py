@@ -37,11 +37,7 @@ def search(db: Session, text: str, jurisdiction: str) -> list[FusedHit]:
 
 
 def relevant(candidates: Sequence[Candidate]) -> list[Candidate]:
-    return [
-        candidate
-        for candidate in candidates
-        if candidate.similarity >= GATE_MIN_SIMILARITY
-    ]
+    return [candidate for candidate in candidates if candidate.similarity >= GATE_MIN_SIMILARITY]
 
 
 def retrieve(db: Session, user_id: str, request: RetrieveRequest) -> RetrieveResponse:
@@ -62,10 +58,7 @@ def retrieve(db: Session, user_id: str, request: RetrieveRequest) -> RetrieveRes
     found = search(db, text, query.jurisdiction)
     refreshed: dict[int, datetime | None] = {}
 
-    hits = [
-        hit_for(db, fused, rank, refreshed)
-        for rank, fused in enumerate(found, start=1)
-    ]
+    hits = [hit_for(db, fused, rank, refreshed) for rank, fused in enumerate(found, start=1)]
     status = RESULTS_FOUND if hits else NO_RELEVANT_RESULTS
 
     snapshot = Retrieval(
@@ -100,11 +93,7 @@ def retrieve(db: Session, user_id: str, request: RetrieveRequest) -> RetrieveRes
 
 
 def search_text(query: ResearchQuery) -> str:
-    facts = [
-        fact["text"].strip()
-        for fact in query.confirmed_facts or []
-        if fact.get("text")
-    ]
+    facts = [fact["text"].strip() for fact in query.confirmed_facts or [] if fact.get("text")]
     return "\n".join([query.description.strip(), *facts])
 
 

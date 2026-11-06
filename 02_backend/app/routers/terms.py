@@ -8,7 +8,7 @@ from app.core.db import DbSession
 from app.models.terms import TermsAcceptance
 from app.models.user import User
 from app.schemas.terms import AcceptTermsRequest
-from app.services.terms import current_terms, has_current_acceptance
+from app.services.terms import accepted_current_terms, current_terms
 
 router = APIRouter(prefix="/terms", tags=["terms"])
 Identity = Annotated[dict, Depends(get_verified_identity)]
@@ -27,11 +27,9 @@ def get_terms(db: DbSession):
 @router.get("/status")
 def get_status(identity: Identity, db: DbSession):
     terms = current_terms(db)
-    user = db.scalar(select(User).where(User.clerk_user_id == identity["sub"]))
-    accepted = user is not None and has_current_acceptance(db, user.id, terms.version)
     return {
         "version": terms.version,
-        "accepted": accepted,
+        "accepted": accepted_current_terms(db, identity["sub"], terms),
         "disclaimer": "Research, not legal advice.",
     }
 
