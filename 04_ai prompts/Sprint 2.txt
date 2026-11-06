@@ -1,0 +1,180 @@
+SPRINT 2 PROMPTS
+
+***********************************************************************
+
+Total Count: 156 (Rachel 156, Noah 0, Shrey 0, Khue 0)
+
+***********************************************************************
+
+RACHEL:
+1) read the sprint 2 planning doc, the sprint 2 gantt chart and main then list my week 1 tasks (t-75 to t-79) and what each one builds on in the code. rules for this whole session: make feature/US-04-A-settings from main before you write code, match my committed style (a file header naming the story and task, a one line // or # header above each function, no other comments), dont edit my teammates files unless my task needs it, never commit without my permission, and after each task run ruff/pytest or vitest/tsc/eslint and break the code once to prove the new tests catch the bug
+2) do t-75. a migration on the current alembic head that adds display_name, default_jurisdiction (US-IN/US-FED, nullable), theme (light/dark/system, default system) and walkthrough_seen (default false) to app.users with check constraints, the model changes, pydantic schemas that reuse Jurisdiction from intake where patch only sends the fields given, refuses email, refuses null for name/theme/flag and allows null to clear the jurisdiction, GET/PATCH /users/me on get_current_user, and tests/test_users_me.py copying the test_terms.py fixtures. test the upgrade and downgrade on my local database then show me the results
+3) do the first part of t-76. lib/settings.ts (types plus getSettings/updateSettings over apiRequest), /settings styled like the terms page with name, read only email, default jurisdiction, theme, a save button that shows saved, display name is required only when clearing a name that was already there, and a terms link on a 403, a settings link in the header, and /settings added to PROTECTED_PREFIXES. check the signed out redirect in the browser
+4) finish t-76. the home page greets the user by their display name and loads it the same way AdminLinks loads the role, the research form pre selects the saved default jurisdiction after the terms check passes and before the form shows, restart goes back to it, and a failed settings request doesnt change anything. run the existing landing and onboarding tests
+5) do t-77. lib/theme.ts with applyTheme that sets data-theme to light or dark, resolves system through matchMedia and saves to localStorage, a ThemeSync component in the layout that uses the saved theme when signed in and system when signed out, follows the device while system is picked and listens for a theme changed event, globals.css with @custom-variant dark on [data-theme=dark], the shared color variables and color-scheme, a no flash inline script in <head> with suppressHydrationWarning, and the settings page sends the saved theme after save. check light, dark and system in the browser with the color scheme emulated
+6) do t-78s frontend tests in my test style. settings.test.tsx, greeting tests added to landing.test.tsx, research-default.test.tsx, theme-sync.test.tsx, and proxy.test.tsx which mocks clerkMiddleware to hand back the callback so proxy.ts stays the same. use mocks that return the same object every render for getToken and useRouter. for each file break the code once and show me a test failing
+7) run the full check. alembic heads, ruff, the whole pytest suite, vitest, tsc, eslint and next build (stop the dev server first). then list every file that changed and whose it is. dont commit
+8) do t-79 on a new branch feature/US-02-B-walkthrough. an accessible 3 step dialog (describe your situation, review the law, save it in a matter) with next and skip that you can read at phone width. it shows on the home page while walkthrough_seen is false, skip or finish sends patch walkthrough_seen true, and show the tour again in settings sends patch false and goes back to the home page. reuse the home pages settings request instead of making a second one
+9) write tests for t-79. shown once then not again, skip saves the flag, finish saves the flag, the settings link brings it back, and nothing shows when the flag request fails. then check phone width in the browser with the mobile preset
+10) run the full check on both branches. then commit each user story separately in my commit message style, and only push and open prs after i say yes
+11) im rachel the scrum master on jurix (fastapi + next.js, cs 307). use the sprint 2 planning doc, the sprint 2 gantt pdf and main. rules for this whole session: branch from main before any code, match my committed style with no extra comments, dont edit my teammates files unless my task needs it, and never commit without asking. list my tasks by week with due dates and what i depend on my teammates for
+12) for each of my week 1 tasks give me a table with the task id, the files to make or change, the existing code it reuses (with paths), what its waiting on, and the risk. then give me one order you recommend. no code yet
+13) design only t-75s migration. show me the code, explain how it fits with the existing migrations and the api contract, and list any decisions i need to make (like defaults for existing rows). stop after the decisions and dont write any files
+14) build t-76s settings page. its done when all of these are true: ac1 name, email (read only), default jurisdiction and theme show and can be edited, ac2 save shows saved and a reload keeps the values, ac5 clearing the name shows display name is required and sends nothing, ac7 signed out /settings redirects to sign in. at the end tell me if each ac is met or not with the evidence
+15) write the router in the same shape as 02_backend/app/routers/retrieval.py with its file header and the # Input / # Output / # Used in comments above each route. write the tests in the shape of tests/test_terms.py
+16) only change the signed in part of site-header.tsx. dont touch onboarding.test.tsx, errors.py or auth.py. if my task looks like it needs a change in a teammates file ask me first
+17) after you write the tests break the feature on purpose (like make restart clear the jurisdiction), show me a test failing, then put the code back and show it passing
+18) a test is failing. before you change anything tell me if the bug is in the page or the test with the line that proves it. then tell me the smallest fix
+19) review your own diff against us-04-as acceptance criteria and our coding rules. list the gaps, risks for my teammates (migrations, shared files), and anything you didnt verify. dont fix anything yet
+20) run the full checks (ruff, pytest, vitest, tsc, eslint, next build) and list the changed files with who owns them. then stop. ill review it and tell you if you should commit and with what message
+21) before i write code check what my week 1 tasks depend on. is the api contract v0.3 (t-99) on main? are khues t-54 or shreys t-65 migrations merged or open in a pr? which alembic head should my migration build on? give me a short standup note on whats blocked and who i need to ask
+22) i need to store 4 user settings. compare new columns on app.users with a separate app.user_settings table. cover migrations, how khues account linking (t-83) would be affected, and the queries each one needs. recommend one in 3 sentences and wait for me to choose
+23) before you write PATCH /users/me list every request body that should be refused and every one that should be accepted, including null, blank, extra fields and unknown values. turn that into test cases then write the endpoint so they pass
+24) apply my new migration to my local database, check the columns and constraints, try inserting one bad value for each constraint, then downgrade and upgrade again. run everything that changes data inside a transaction that gets rolled back
+25) heres the real /users/me response: <paste JSON>. build lib/settings.ts types that match it exactly. give typescript a type for the patch body that leaves out email so a page cant try to send it
+26) list every state the settings page can be in. loading, loaded, saving, saved, name error, server error, terms not accepted, signed out. for each one tell me the message the user sees and its accessibility role. then build the page from that list
+27) i need to pre select the default jurisdiction on research/page.tsx which isnt my file. show me the smallest change as a diff and explain how it affects shreys intake flow, edit details and restart. then run onboarding.test.tsx before and after the change
+28) how does tailwind v4 make dark: follow a data-theme attribute instead of prefers-color-scheme? and how do i stop a dark theme user from seeing a white flash on load in next.js 16 app router without a library? give me the exact snippets and their known drawbacks
+29) in the browser pane emulate a dark device, load the home page and tell me data-theme, the body background and the banner background. then force data-theme="light" and tell me them again to prove the css follows the attribute and not the device
+30) go through us-04-as acceptance criteria 40-44 one at a time and for each one name the test that covers it (file and test name). if one doesnt have a test write it. if one cant be tested automatically tell me how to check it by hand
+31) check my test mocks for anything that returns a new object or function every render (getToken, useRouter, useAuth) and would make effects run again. fix the ones in my files and list the ones in my teammates files without changing them
+32) design the first login walkthrough before you build it. the 3 steps, the wording for each one (plain language, one sentence), keyboard behavior (esc, tab order, focus when it opens and closes), how it looks at phone width, and when the seen flag gets saved. show it as a short spec so i can approve it
+33) build the walkthrough using the settings the home page already loads. dont add a second /users/me request. explain what you changed in page.tsx to share it
+34) write my saturday standup update. what i finished (task ids), whats next, whats blocked and on who, and hours used out of the 10.5 planned. keep it to 5 bullet points
+35) before i open a pr fetch origin/main, simulate merging my branch into it without touching my files, and list every file that conflicts with both sides of each conflict. also check for problems git wont flag like a second alembic head or a shared file that acts differently now
+36) compare section 12 of the api contract with my /users/me code and the us-04-a acceptance criteria. give me a table of every difference (field names, allowed values, defaults, null handling, errors) and say which source each side follows. dont change anything ill decide which one wins
+37) my migration and a teammates both build on the same alembic head. show me the migration history on origin/main, tell me which revision mine should build on now, and what i need to do to my local database first so alembic doesnt skip their tables
+38) group my uncommitted files into one commit per task (t-75, t-76, t-77, t-78) in my t-xx: short lowercase description style. put them in an order where every commit still builds on its own and flag any file that mixes two tasks
+39) write a pr description for feature/US-04-A-settings. what each task adds, the acceptance criteria it covers, what i checked and how, what i couldnt check (signed in screens), and anything my teammates need to know (migration order, shared files touched, contract changes). keep it under 300 words
+40) draft a short message to shrey explaining where the api contracts settings section was different from the sprint 2 acceptance criteria, what i changed it to and why. keep it friendly and under 120 words and dont send it
+41) list everything in us-04-a that only a signed in user can check. for each one give me the exact clicks in the browser and what i should see so i can check it myself in 10 minutes
+42) before the demo give me a 1 minute walkthrough script for the settings feature. what to click, what to say, and what could go wrong live (an expired sign in, the dark theme on the projector, slow /users/me) with a backup for each
+43) why is vscode giving me the option to publish branch?
+44) publish the branch
+45) dont open a pr yet
+46) take a look at the current main and tell me why i have a merge conflict when i say pull request it says cant automatically merge
+47) was this week's content for shrey's api contract including my settings
+48) so did he do that task already?
+49) then thats fine you can fix the api contract as well as fixes 1 and 2
+50) Commit the merge and the contract update with the messages you suggested. Don't push.
+51) Merge the latest origin/main into my branch, keep users in the import list, run the checks, and commit the merge. Don't push.
+52) does push go to my local branch
+53) ok push ill do the pr myself
+54) im rachel working on jurix for cs 307. read the sprint 2 planning doc, the sprint 2 gantt chart, sections 8 and 9 of the api contract and main then list my week 2 tasks (t-55, t-56, t-60) with their hours, acceptance criteria and what each one depends on. rules for this whole session: make feature/US-01-F-US-04-F-matter-pages from main before any code, match my committed style (file header naming the story and task, one line // header above each function, no other comments), dont edit my teammates files unless my task needs it and ask me first, and never commit without my yes
+55) check if khues t-54 and t-59 are on main or in an open pr. for each endpoint i need (post/get/patch /matters, get /matters/{id}, post/get/delete items) tell me if it exists and where. then write me a 3 line standup note on whats blocked and who i need to ask
+56) compare the matter object in contract section 8 with khues schemas and router on main. give me every difference (field names, nullability, query_id vs research_request, ordering, errors) and say which side each one follows. dont change anything
+57) design lib/matters.ts for me. typescript types that match contract section 8 exactly plus createMatter, listMatters, getMatter and updateMatter over apiRequest, same shape as lib/settings.ts. show me the code and wait before you write the file
+58) ok write lib/matters.ts like that. give the patch body a type that leaves out matter_id, created_at, updated_at and research_request so a page cant send them. then run tsc and eslint
+59) ac1 says the matter gets named from the requests scope and first fact. compare building the name in the browser vs letting the server name it from query_id. which first fact counts (confirmed or extracted), length limits, and what happens with no facts? recommend one in 3 sentences and wait for me to pick
+60) before you build SaveAsMatterButton list every state it can be in (idle, saving, error, terms not accepted, request not found). for each one give me the label, the message and its accessibility role, and tell me how a double click only sends one request. show it as a short spec so i can approve it
+61) build components/save-as-matter-button.tsx like the spec. it only posts query_id, disables itself while saving, opens /matters/{matter_id} when it works, and shows the error with a terms link on a 403. dont touch any page yet
+62) i need the button on research/results/page.tsx (mine) and research/answer/page.tsx (noahs). show me the smallest diff for each one, explain how it affects the cannot answer panel and the validation report, and wait for my ok on the answer page
+63) in the browser pane signed out open /matters and /matters/abc and tell me the status codes and where they redirect
+64) add tests in my test style to research-results.test.tsx and answer.test.tsx. the click only posts query_id, it goes to the new matter, a double click sends one request, and an error shows its message. use mocks that return the same object every render. then break the button once and show me a test failing
+65) what should save as a matter do for a request with no confirmed facts, a cannot answer request, a 403 from the terms gate, and a 404 for a deleted query? check the contract then tell me if my button handles each one. dont change code
+66) map ac1 to the test that covers it (file and test name). then list anything only a signed in user can check with the exact clicks and what i should see
+67) review your t-55 diff against ac1 and my coding rules. list the gaps, every teammate file you touched, and anything you didnt verify. dont fix anything yet
+68) design the /matters board before you build it. card fields (name, status, jurisdiction, tags, last updated), the order, the archived section, loading, error and the empty state. short spec
+69) contract section 8 says get /matters returns open before archived and each by updated_at descending. should the board trust that order or sort again in the browser? tell me what could go wrong both ways and recommend one
+70) build matters/page.tsx like the spec. one card per matter as a list, a status badge with the shared badge.tsx, tags as chips, jurisdiction as indiana / federal / no jurisdiction, and an archived heading only when there are archived matters. each card links to /matters/{id}
+71) how should last updated show so its the same on the board and the matter page and doesnt cause a hydration mismatch in next.js 16? compare a relative date with an absolute one through Intl.DateTimeFormat and give me one helper
+72) build matters/new-matter-form.tsx. name is required and description, jurisdiction (US-IN, US-FED, none), status and tags are optional. when i save the new card shows at the top without a reload, and a blank name shows name is required and sends nothing
+73) before you write the tags input list every input that should be refused or cleaned up. blanks, duplicates, different casing, extra spaces, too many tags, long tags (check the contracts limits). turn that into test cases then write the parser so they pass
+74) should the new matter form pre select my saved default jurisdiction? check what contract section 12 says about settings not changing matter metadata, tell me what it allows, and wait for me to choose
+75) add /matters to PROTECTED_PREFIXES in proxy.ts and add a matters link to only the signed in part of site-header.tsx. show me both diffs and run proxy.test.tsx before and after
+76) give the board the same error handling as the settings page. a terms link on a 403 and a retry message on a network failure that doesnt wipe the cards already showing. show me the states in the code
+77) in the browser pane check the board and the new matter form with the mobile preset and the dark theme. tell me anything that overflows, gets cut off or has weak contrast then reset the viewport
+78) write tests/matters.test.tsx in my style. cards show every field, archived cards are under open ones, new matter posts and shows the card, a blank name sends nothing, the empty state shows, and an error shows its message. keep the mocks stable
+79) break the board on purpose by putting archived matters first. show me which test fails then put the code back and show it passing
+80) do an accessibility pass on my board and form. heading order, list semantics, a label for every field, where focus goes after save, and if an error gets announced. only fix things in my files
+81) map ac2, ac3 and ac5 to their tests. if one doesnt have a test write it. if one cant be automated give me the manual steps
+82) use the test login and make 3 matters through the new matter form in the browser pane (one archived, one with tags, one with no jurisdiction). screenshot the board and make sure the order matches the contract. only use the form dont write to the database directly
+83) review the t-56 diff against ac2, ac3, ac5 and my rules. list every file you changed and who owns it
+84) write my wednesday standup. what i finished (task ids), whats next, whats blocked and on who, and hours used out of the 10 planned. 5 bullet points
+85) read contract section 9 and give me every place an add to matter button goes (results hit, answer, each source, source page, document page) with its item_type and which id is the resource_id
+86) check khues t-59 on main. post/get/delete items, the repeat add 200, tombstones and open_target. list any difference from contract section 9 and dont change it
+87) add addItem, listItems and removeItem with their types to lib/matters.ts. put the tombstone (available false, open_target null) in the type so a page has to handle it
+88) design AddToMatterButton. the picker (menu or listbox), new matter with an inline name, added to <matter>, errors and a repeat add. keyboard too (esc, arrows, focus when it closes). the results page has 10+ hits so tell me if i should load my matters once per page or when a picker opens and recommend one. short spec and wait for me to approve
+89) build components/add-to-matter-button.tsx like the spec. it takes itemType and resourceId and doesnt have any page specific code in it
+90) contract section 9 says new matter is post /matters then post items, and if the attach fails keep the matter and retry the attach with its id instead of making a second one. do exactly that and show me the code path for the retry
+91) put the button on results hits (mine), on the answer and each source (noahs answer page), on the source page (khues) and on the document page (shreys). show me each diff, flag the teammate files, and wait for my ok before you change them
+92) build matters/[matterId]/matter-items.tsx. items grouped under answers, cases, statutes and documents, each with its title or citation, the date added, a link that opens the original from open_target, and remove. a tombstone shows unavailable item with no link. give me how each open_target maps to its frontend route
+93) should remove wait for the server or take the item away first and put it back on an error? ac12 doesnt have a confirmation. pick one, explain in 2 sentences and do it
+94) write tests/matter-items.test.tsx. the picker lists my matters, picking one shows added to x, the new matter path, an attach failure retries without a second matter, a repeat add, items grouped by type, a tombstone, and remove making the item go away
+95) break the retry so it makes a second matter and show me the test failing. then put it back
+96) in the browser with the test login add a results hit to a matter, open the matter, remove the item, then open the original source from its own page (ac12). show me the network requests for each step
+97) map ac8-13 to their tests and give me manual steps for any that need a signed in browser
+98) run the full check (ruff, pytest, vitest, tsc, eslint, next build with the dev server stopped) then list every changed file and whose it is. dont commit
+99) fetch origin/main and simulate merging my branch without touching my files. list the files that conflict with both sides and anything git wont flag (a shared component acting differently, a duplicate helper)
+100) group my changes into one commit per task (t-55, t-56, t-60, and the t-57 page shell if its here) in my t-xx: short lowercase description style, in an order where each commit builds on its own. show me the plan and wait
+101) write the pr description for this branch. what each task adds, which acs it covers, what i checked and how, what i couldnt check, and which teammates files i touched. under 300 words. dont push or open it until i say yes
+102) week 3 kickoff. story work ends wednesday 11/04, thursday is integration and rehearsal, and the demo is friday 11/06. make feature/US-02-B-US-01-F-US-03-F from main after pr 49 and list my week 3 tasks (t-57, t-63, t-80, t-81) with hours and acs. same rules as last week
+103) are khues t-62 notes endpoints and the t-58/t-61 tests on main? list what im waiting on and write a 3 line standup note
+104) design the matter edit form. fields prefilled from get, save only sends the fields that changed, saved after, a blank name refused, archived as a status, and what happens on a save with no changes (contract section 8 says the timestamp doesnt move). short spec
+105) build matters/[matterId]/edit-matter-form.tsx like the spec and reuse the tags parser from t-56. after save show what the server sent back not the forms values
+106) write a helper that builds the patch body from only the fields that changed. tags in a different order shouldnt count as a change and clearing the jurisdiction sends null. test it before you use it
+107) build saved-request.tsx. the requests scope and description and a link to its answer, and when answer_id is null link to its results instead. dont show it at all for a matter that didnt come from research
+108) make sure another accounts matter id and a made up id both show the same matter not found and nothing else (ac7). point me to the line that makes sure of it
+109) write tests/matter-page.test.tsx. prefilled fields, saved after a change, blank name refused, archived saved, the saved request with its answer link, the link to results when answer_id is null, and matter not found
+110) break the form by having it send every field on every save and show me the test failing. then put it back
+111) in the browser change a matters name and set it to archived, go back to the board and make sure the card moved under the open matters with the new name (ac4, ac5). screenshot it
+112) map ac4-7 to their tests
+113) from contract section 9 notes give me the fields, the body limit (1-20,000 code points and not just whitespace), the title rule, the order (created_at descending and editing doesnt move a note) and the edited time rule
+114) check khues t-62 on main against that. only list the differences
+115) write lib/notes.ts with the types plus listNotes, createNote, updateNote and deleteNote, same shape as lib/matters.ts
+116) i need bold, italic, lists and links and html has to show as text and never run. compare react-markdown (without raw html) with a small renderer of our own. security, bundle size, what each one lets through, and testing. recommend one and wait
+117) ok build lib/markdown.tsx. it only returns react elements, never dangerouslySetInnerHTML, and it does paragraphs, bold, italic, bulleted and numbered lists, and links. everything else shows as plain text
+118) list every link that shouldnt become clickable. javascript:, JaVaScRiPt:, data:, vbscript:, protocol relative, entity encoded and whitespace padded. only allow http, https and mailto, add rel="noopener noreferrer", and write the tests first
+119) build note-editor.tsx with write and preview tabs (accessible tab roles), a character count against 20,000, and save disabled while the body is blank or just whitespace
+120) build matter-notes.tsx. new note at the top, notes newest first, each titled by its first line, with saved <time> and edited <time> when it was updated after it was made
+121) add edit in place. only one note can be edited at a time, cancel puts the old text back, and if save fails the text stays in the editor with the error showing
+122) delete with a confirmation. compare window.confirm with an accessible dialog for focus and screen readers, do the one you recommend, and cancel has to leave the note alone
+123) make the note times use the same date helper as the board so a note saved and edited in the same minute still reads right
+124) write xss tests. <script>alert(1)</script>, <img src=x onerror=alert(1)>, [x](javascript:alert(1)), html inside bold, and an html comment. each one has to show as text and the dom cant have any script or img element
+125) write the notes tests. a new note shows at the top with its time, the preview shows formatting before save, notes are newest first with first line titles, an edit replaces the text and shows the edited time, delete confirm and cancel, and html showing as text
+126) break the renderer so it uses innerHTML and show me which xss tests fail. then put it back
+127) in the browser write a note with bold, italic, a list, a link and a <script> tag and save it. then use javascript to count the script elements in the notes list and tell me what you get
+128) check the editor and notes at phone width and in the dark theme. tell me if long links or code looking text overflow then reset the viewport
+129) does my blank check count code points and whitespace the same way the server does? show me one input where they wouldnt match if theres one
+130) review the t-63 diff against ac14-19 and my rules. list the gaps and what you didnt verify
+131) map ac14-19 to their tests
+132) design 3 example situations for the empty research form. plain language, one sentence each, a mix of indiana and federal, and real issue categories from shreys intake values. show me the jurisdiction, category and description for each and wait
+133) read research/page.tsx (shreys) and tell me how the form state is held. show me the smallest diff that lets an example fill scope, category and description without submitting. ask me before you change it
+134) build the example buttons. they only show while the form is empty, a click fills the fields, everything stays editable, and nothing gets submitted
+135) my t-76 pre selects the saved default jurisdiction. when an example has a different jurisdiction which one wins and what does restart go back to? recommend one and wait
+136) make the examples work with a keyboard and screen reader. real buttons, a group label, and focus going to the description after a click
+137) replace the /matters empty state with one sentence and a starting action (start a research request or new matter). give me both wordings to pick from
+138) /documents is shreys page. show me the smallest diff for a one sentence empty state with an upload action and wait for my ok
+139) review the copy on all 3 empty screens. plain language, one sentence, nothing that sounds like legal advice. only suggest edits
+140) write tests. an example click fills the form, examples hide once the form has text, the fields stay editable, and both empty states show their action links
+141) break the examples so they submit when clicked and show me the test failing. then put it back
+142) check the research form with its examples at phone width in the browser pane and screenshot it
+143) us-02-bs acs have marking a results picker request no answer. is that mine (t-80) or khues (t-96/t-97)? check the plan and the code and tell me before you build anything
+144) map ac45-50 to the tests for t-79 and t-80 and list the gaps
+145) review the t-80 diff against my rules and list the teammate files you touched
+146) list what t-81 needs (shown once then not, skip stores the flag, the settings link shows it again, an example fills the form, phone width) and which of those my week 1 walkthrough tests already cover
+147) write the t-81 tests that are missing in my style with stable mocks
+148) jsdom cant measure layout. how should i test the phone width layout, class assertions, a matchMedia mock or a browser check? recommend one and do it
+149) run my test files 5 times with the order shuffled and tell me if any test is flaky and why
+150) run coverage for only my week 2 and week 3 files and list the branches that arent tested
+151) run the full check (ruff, pytest, vitest, tsc, eslint, next build) and list the changed files with who owns them. dont commit
+152) fetch origin/main, simulate the merge and list the conflicts with both sides of each one
+153) group my changes into one commit per task in my style and wait for my yes
+154) write the pr description for this branch under 300 words covering us-01-f, us-03-f and us-02-b
+155) write a 2 minute demo script. walkthrough, then an example query, then save as a matter, then add to matter, then a note. give me the clicks, what to say, and a backup for anything that could go wrong live (expired sign in, slow model call, the dark theme on the projector)
+156) write my notes for the sprint 2 retro on my stories. what went well, what slowed me down (waiting on endpoints, shared files), and one change for sprint 3. 5 bullet points
+
+***********************************************************************
+
+KHUE:
+
+
+***********************************************************************
+
+NOAH:
+
+
+***********************************************************************
+
+SHREY:
+
