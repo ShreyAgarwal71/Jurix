@@ -2,7 +2,7 @@ SPRINT 2 PROMPTS
 
 ***********************************************************************
 
-Total Count: 261 (Rachel 156, Noah 105, Shrey 0, Khue 0)
+Total Count: 319 (Rachel 156, Noah 105, Shrey 0, Khue 58)
 
 ***********************************************************************
 
@@ -167,7 +167,64 @@ RACHEL:
 ***********************************************************************
 
 KHUE:
-
+1) How do I use Cloud Environment Onboarding: Setup to set up this cloud environment for ShreyAgarwal71/Jurix, branch main?
+2) How do I get started on task T-54? [Attached Sprint 2 planning PDF.]
+3) What would be the model for the matters along with their properties?
+4) Why isn't user id configured the same way as the research_id, what happens when users get deleted?
+5) Why is tag JSONB?
+6) I think JSONB is fine then.
+7) What format would the schemas follow?
+8) What functions do I need for the services?
+9) How do I finish the functions?
+10) Can you go through what the function update_matter is actually doing?
+11) How do I add the router?
+12) Is this the end of T-54?
+13) OK now what do i need to do to get started on T-58.
+14) Reported NameError: name 'pytest' is not defined in tests/test_matters.py.
+15) [Uploaded pytest output showing 16 collected tests with errors.]
+16) [Reported a FastAPI collection error involving app.models.user.User being treated as an invalid Pydantic field.]
+17) [Pasted the matters router using CurrentUser = Annotated[User, Depends(get_current_user)].]
+18) [Uploaded a failure beginning with test_saved_research_request_is_linked.]
+19) [Pasted the Matter model, matters router, schemas, and service functions.] help me proof read these
+20) How do I do the same for T-59?
+21) Proof read the services and routes for me.
+22) What is needed for T-61, T-62, and the entire US-02-A?
+23) What files and structure do I need here?
+24) What should each of them contain?
+25) This is how I am doing my LinkedIn auth, how do I write test cases for it? [Attached sign-in code.]
+26) Tests: callback success and failure paths, the backend sync, the linked account keeps its data, a failed attempt leaves the user signed out. Did you test/include these?
+27) I did not change anything but my sign-in page, how do I write the T-84 tests?
+28) [Uploaded frontend test output showing an expected / versus actual /research navigation difference.]
+29) [Uploaded updated authentication page code using Clerk hooks.]
+30) [Uploaded backend OAuth test output.]
+31) What about changing the test instead of the existing code?
+32) Uploaded another /auth/sync test excerpt.
+33) OK now tell me what to with the T-61 files.
+34) What files do I need for T-62?
+35) Based on the newly added features, how do I do the frontend test of T-61 again?
+36) What should all the frontend tests cover?
+37) There is no import { MatterItemList } from "../src/app/components/matter-item-list";
+38) Listed the actual newly added matters files and asked: These are the only new files that were added, I didn't add any file, how do I fix the code?
+39) How do I refresh my environment to update the most current main branch so this is the version we now use to continue our work?
+40) Don't preserve local work.
+41) How do I get started on T-96?
+42) How do I complete T-96 without making any changes in main, and what changes would I need?
+43) Reported PowerShell pytest output containing an OpenCV/NumPy message and collection warnings from unrelated installed packages.
+44) Thank you, now how do I do the exact same with T-97?
+45) Can you explain everything HERE and make ZERO changes to the main repo?
+46) Can you explain everything HERE and make ZERO changes to the main repo. Explain what each full file should contain.
+47) Are the tests for T-98? So I don't have to do 98 anymore?
+48) Well then explain how I should make those changes HERE.
+49) So now how do I actually use this feature, what does it do actually?
+50) How do I set a prompt so that I can see Jurix display cannot answer?
+51) Help me resolve merge conflicts.
+52) Help me resolve merge conflicts with branch feature/US-06-H-cannot-answer.
+53) How should I resolve each of the files that need resolving?
+54) There is a merge conflict from Alembic heads. [Attached traceback.]
+55) How do I complete T-64, and what should the file contain?
+56) What frontend tests do I need?
+57) [Uploaded test output ending with ValueError: the environment variable is longer than 32767 characters.]
+58) Can you give me all the prompts and answers of the prompts so far in this chat?
 
 ***********************************************************************
 
