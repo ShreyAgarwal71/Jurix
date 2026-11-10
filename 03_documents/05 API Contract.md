@@ -1,7 +1,9 @@
-# 05 API Contract v0.3 • Jurix
+# 05 API Contract v0.4 • Jurix
 
-Version: 0.3 — October 24, 2026. Supersedes v0.2 (October 4); v0.1 was the proposed baseline of October 3.
-Owner: Shrey Agarwal (T-41). Changes are welcome; update this document and its examples together before changing a shared response shape.
+Version: 0.4 — November 10, 2026. Draft for team review (T-162); supersedes v0.3 (October 24). Earlier version notes remain below for context.
+Owner: Shrey Agarwal (T-162; original contract T-41). Changes are welcome; update this document and its examples together before changing a shared response shape.
+
+Changed in 0.4: sections 20–30 define Sprint 3 document classification and law lookup, stages and document management, clause questions, corpus currency, citation passages, glossary, answer style, deletion and history controls, feedback, reports, and export. Those sections override conflicting Sprint 1/2 wording below. Existing fields and routes otherwise retain their meanings. All additions are specifications to implement, not claims that this checkout supports them. Examples labelled “extension” show added fields only.
 
 Changed in 0.3: adds matters and five saved-item types (including clauses), notes, uploads and clause explanations, settings and onboarding, Google/LinkedIn identity behavior, urgency and legal aid, explicit cannot-answer outcomes, independent citation checks and reports, shared model-job progress, and stored evaluation results. Existing retrieval benchmark routes remain available. Sections 7–19 define the additions; sections 1–6 remain the research baseline with the explicit changes below. Their original compact JSON examples illustrate baseline fields; complete v0.3 responses also include the additional fields required by sections 13, 15, and 16.
 
@@ -22,7 +24,7 @@ Sprint 1 flow:
 5. Generate and validate an answer using that retrieval result.
 6. Open a citation's exact passage.
 
-Sprint 2 extends this flow with contract uploads and explanations, matters and notes, settings, onboarding, LinkedIn sign-in alongside existing Google sign-in, urgency notices, and quality reports. Follow-ups, scheduled corpus refresh, document rename/delete, and matter exports remain outside this version.
+Sprint 2 extends this flow with contract uploads and explanations, matters and notes, settings, onboarding, LinkedIn sign-in alongside existing Google sign-in, urgency notices, and quality reports. Sprint 3 adds scheduled corpus refresh, document rename/delete and matter exports in sections 20–30. Research follow-up conversations and expiring share links remain outside v0.4.
 
 ## Shared conventions
 
@@ -886,3 +888,284 @@ Example oversized upload:
 New PDF uploads construct canonical extracted text and per-line source geometry together. Text offsets remain Unicode code points; stored clause slices must cover that canonical string exactly. Geometry is internal extraction metadata and is not included in document summaries. Existing documents retain their original text, IDs, offsets and parsing results; no GET request reparses them. OCR remains unsupported.
 
 Clause objects additionally expose `heading_path` (array of parent headings followed by the current heading), `section_position` (nullable one-based section identifier within this document), and `is_continuation` (boolean). A long section may produce multiple numbered reading blocks sharing the same section position and heading path; subsequent blocks have continuation true. This avoids presenting a size-based split as a new original legal clause. Legacy/unstructured results default to an empty heading path, null section position and continuation false. A parent heading with no separate body is included with its first child's text, while remaining in that child's heading path. These fields describe detected structure, not legal certainty.
+
+
+## 20. v0.4 rules, ownership and endpoint inventory — T-162
+
+Sections 20–30 are the Sprint 3 implementation agreement proposed for review. Route choices, field names, pagination limits, retry bookkeeping, scope-change behavior and failure recovery specified beyond the sprint plan are proposed design decisions. They require coordinated schemas, fixtures and client changes. The older dated implementation-status note describes v0.3, not current readiness.
+
+Preserve authentication, current-terms checks, owner-only resource access (404 for missing or another user's resource), the common error envelope, UTC timestamps, Unicode code-point string limits, and shared model pacing. Admin routes additionally require admin; ordinary users get 403 `admin_required`. Successful JSON envelopes retain the disclaimer and applicable case-treatment notice. DELETE routes specified as 204 have no body. Frontend paths are not API routes.
+
+| Owner | API additions or changes | Tasks |
+| --- | --- | --- |
+| Shrey | POST /documents/{id}/classify; document reads with progress and saved risks/law; PATCH and DELETE /documents/{id}; error catalogue | T-115–126, T-159–161 |
+| Noah | POST and GET /documents/{id}/clauses/{clause_id}/questions; currency and passage fields; GET /glossary; answer style and evaluation extensions | T-127–142 |
+| Khue | Settings, account deletion, research history, POST /feedback, problem reports and their admin routes | T-143–158 |
+| Rachel | Shared shell and accessible controls; frontend /matters/{id}/export; citation copy | T-103–114 |
+
+All model features use section 17's scheduler, including classification, clause answers, Simple generation and their checks. Retrieval alone makes no extra generation call. An accepted queued request returns 202 with the existing job envelope, Location and Retry-After headers. Extend operation names with `classify_document` and `answer_clause_question`; completed results are respectively `{ "kind": "document", "document_id": "doc_demo_01" }` and `{ "kind": "clause_question", "document_id": "doc_demo_01", "clause_id": "cl_demo_01", "question_id": "cq_demo_01" }`. Question jobs use question ID as resource ID; classification jobs use document ID.
+
+New paginated lists use `limit` (default 20, range 1–100) and opaque `cursor`, returning their named array and `next_cursor` (null at end). Invalid/cross-owner cursors return 422 `invalid_cursor`. Sort newest timestamp first, then ID ascending unless explicitly stated otherwise; clients treat cursors as opaque. This changes the previously unpaginated /research/queries route and requires updating its picker and history clients together. Admin feedback is explicitly the latest 50 rather than this general pagination rule.
+
+## 21. Risk classification and related law — T-115–121
+
+### Start or resume classification
+
+`POST /documents/{document_id}/classify` accepts exactly:
+
+```json
+{ "jurisdiction": "US-IN" }
+```
+
+Jurisdiction is required (`US-IN` includes Indiana and federal; `US-FED` includes federal only). The UI preselects the saved Settings default, if any. Classify at most ten clauses per call, keyed by stable clause position. Allowed categories are `mandatory_arbitration`, `auto_renewal`, `unilateral_amendment`, `liability_waiver`, `non_compete`; model output may also be `none`. Proposed single-category rule: choose the strongest matching category when several apply; this sprint does not return multiple risk rows for one clause. Prove this choice and prompt against hand-labelled lease and terms-of-service fixtures, reporting misses and false labels.
+
+Each flagged result has a reason of 1–25 whitespace-separated words that contains an exact quoted substring from the clause. Validate clause keys, category, length and quote membership; permit one corrective retry, then fail the batch with `classification_invalid_output`. Never publish raw model HTML or treat a label as an enforceability judgment.
+
+Return 202 for a new/active job; repeat starts in the same scope return that active job. At most one explanation or classification job may mutate a document at once: the other start returns 409 `document_busy`. An active classification with a different scope returns 409 `classification_scope_conflict`. When everything is complete in the requested scope, return 200 with document detail and no new calls.
+
+Persist each valid batch atomically, including a completion marker for `none`. Store risk rows only for flagged clauses, but never use risk-row existence alone to determine completion. Finished work survives a later failure; retry resumes missing classifications and missing law lookups. Counts called `labelled` mean successfully classified, including `none`; `flagged` counts only stored risk rows. Restarting cannot turn an unprocessed clause into `none`.
+
+For each flagged clause, retrieve in the selected scope using the category's curated search text plus the clause text. Use the existing relevance gate and deterministic ranking; keep at most three passing sources with ranks 1–3 and exact matched excerpts. A successful lookup with zero sources is `no_relevant_results`, not a failure. Unflagged clauses get no law lookup. A retrieval failure must remain retryable work rather than becoming a no-law result. Do not make an extra model call just to retrieve law.
+
+Reopening uses stored labels and evidence. Changing jurisdiction after completion keeps scope-independent classifications, explicitly starts a new scope's law lookup, and never presents old-scope sources as new-scope results. Keep results keyed by scope and identify the selected scope in the response. If a lookup is unfinished in the selected scope, show its actual status.
+
+### Document-detail extensions (synthetic fixture)
+
+Each existing clause gains `risk` (null or object) and `law_lookup` (null for an unflagged or unclassified clause). Extend document detail with `classification_progress`:
+
+```json
+{
+  "classification_progress": {
+    "status": "completed",
+    "job_id": "job_demo_02",
+    "jurisdiction": "US-IN",
+    "labelled": 2,
+    "flagged": 1,
+    "total": 2,
+    "law_completed": 1,
+    "law_total": 1
+  },
+  "risk": {
+    "category": "auto_renewal",
+    "reason": "The clause says \"renews automatically\" unless notice is given.",
+    "created_at": "2026-11-10T18:00:00Z"
+  },
+  "law_lookup": {
+    "jurisdiction": "US-IN",
+    "status": "no_relevant_results",
+    "retrieval_id": "ret_clause_demo_01",
+    "sources": [],
+    "error": null
+  }
+}
+```
+
+The example's `risk` and `law_lookup` belong to a clause, not to the document root. Progress status uses `not_started`, `queued`, `running`, `completed`, `failed`; initial job ID and jurisdiction are null, counts zero except total. Lookup status uses `pending`, `running`, `results_found`, `no_relevant_results`, `failed`; before retrieval its ID is null. Failed lookup `error` uses the safe common error object. A nonempty `sources` array contains section 4 hit objects plus section 24 currency/citation metadata and the lookup's retrieval ID for evidence links. Store snapshots even though these retrievals have no research query; ownership derives from the parent document.
+
+Job progress counts classified clauses; `classification_progress.law_completed/law_total` separately exposes lookup completion. A job can have all clauses labelled while it is still running law lookups. Complete the job only when both phases succeed. UI: “Labelled n of N clauses,” “n of N clauses flagged,” category badges and “Risk label (AI-written),” five-category legend, local “Flagged clauses only” filter and “Label the rest” after failure.
+
+## 22. Document stages, rename and deletion — T-122–126
+
+Preserve synchronous extraction/splitting on upload and paste, their response codes and `status: "ready"`. Add a separate structured `stage` to document list entries and detail; do not overload the legacy status:
+
+```json
+{
+  "stage": {
+    "name": "labelling",
+    "job_id": "job_demo_02",
+    "completed": 3,
+    "total": 8,
+    "clause_count": 8,
+    "explained_count": 2,
+    "labelled_count": 3,
+    "flagged_count": 1,
+    "error": null,
+    "retry_action": null
+  }
+}
+```
+
+`name` is `ready`, `explaining`, `labelling`, `failed`. Queued jobs use their operation's stage and expose waiting in the job response. Use the active document job, otherwise the latest explanation/classification job ordered by created_at descending then ID ascending. A latest failed job gives `failed`, its safe error, and retry_action `explain` or `classify`; other states have null error/retry_action. Counts always come from persisted accepted work. On ready, completed/total are null; job ID may be null for a new upload. During law lookup the stage remains labelling with classification counts, while detail exposes lookup progress. Poll every two seconds only while active. During upload the UI says “Extracting text…”; no fictitious persistent extraction stage is added.
+
+`PATCH /documents/{id}` accepts only `{ "title": "Updated contract" }`; trim then require 1–120 code points. Return 200 complete document detail. Update list/detail and matter previews from the canonical document title; a no-op keeps updated_at unchanged. Empty/unknown fields return 422.
+
+`DELETE /documents/{id}` returns 204 after removing the document, clauses, explanations, risk rows/completion markers, law snapshots, questions/answers, associated jobs, ratings for removed explanations/answers, stored file, and matter document/clause items. Clear any matter document-origin reference without deleting the matter. Subsequent reads return 404 `document_not_found`. Another owner's document returns the same 404. Reject a deletion during an active document explanation/classification/question job with 409 `document_busy`; never allow an orphan worker to recreate deleted data. Files require staged cleanup/recovery as described in section 27; never leave accessible file contents after successful deletion.
+
+## 23. Questions about a clause — T-127–129
+
+`POST /documents/{document_id}/clauses/{clause_id}/questions`:
+
+```json
+{ "question": "What does this renewal clause mean?", "jurisdiction": "US-IN" }
+```
+
+Trim question, require 5–500 code points. Check clause belongs to this owned document before enqueueing. Retrieve clause text plus question within the requested scope; no prerequisite risk label or research intake is required. Store an owned question resource before queueing. Return 202 job envelope when queued/running, or 201 with the completed question if synchronous. Each deliberate submission is a new question; disable duplicate clicks while submitting. GET the same questions collection returns paginated `questions` newest first; GET /documents/{id}/clauses/{clause_id}/questions/{question_id} returns one stored question.
+
+Canonical question envelope has `question_id`, `document_id`, `clause_id`, `question`, `jurisdiction`, `clause_quote` (exact clause snapshot), `created_at`, `status` (`pending`, `answered`, `no_answer`, `failed`), `answer` (nullable), `cannot_answer` (nullable), `error` (nullable), `job_id`, and disclaimer. An answered record has a nonnull answer, null cannot_answer/error; a no_answer record has no partial answer, a section 15 cannot_answer object and null error. Technical failure has null answer/cannot_answer and a safe error. GET never reruns generation.
+
+The answer contains a stable `answer_id`, `retrieval_id`, structured `sentences`, `available_sources`, `word_count`, `longest_sentence_words`, `answer_style`, `validation_version`, `validation_report`, `advice_check` and case notice. Reuse both citation checks, advice guard and numbering; quoted clause is context, never a law citation. Detailed clause answers cap at 150 words. Simple applies section 26's stricter 120-word/18-word limits. The UI quotes the clause separately above the answer, includes citation popovers and Checked/removed-sentence details, and lists questions newest first. Answer IDs may be feedback targets just like research answers, with ownership resolved through their parent document.
+
+## 24. Source currency and exact evidence — T-130–136
+
+### Refresh and status
+
+`python -m app.ingestion.refresh` is an operator command, not a public mutation endpoint. Support the existing ingestion scope options, including --titles and --limit. Detect latest U.S. Code release, refresh Indiana Code, and ingest newer Indiana opinions within CourtListener limits. Retry each failing step at most three attempts total. Publish one corpus transaction/staged version only after successful validation; failed steps leave the previous searchable corpus intact. Remove obsolete chunks only within a successfully refreshed scope; a limited smoke run must never delete unrelated sections or claim full-corpus currency.
+
+Extend corpus-run/status objects with `corpus`, `scope`, `status`, `started_at`, nullable `completed_at`, `sections_added`, `sections_removed`, `current_through`, safe nullable `error`, and `next_scheduled_at`. Counts for a failed unpublished transaction are zero committed changes. Existing admin statute/case-law status routes remain; do not add a separate public refresh trigger. Schedule the command on the API host on the first day of each month, keep logs and document manual execution. `next_scheduled_at` is the next actual configured first-of-month occurrence, considering the last success; a failed run does not count as success or move the schedule to “one month from failure.”
+
+Add the following metadata to result hits, answer sources, law-lookup sources and source detail:
+
+```json
+{
+  "corpus_refreshed_at": "2026-11-01T07:00:00Z",
+  "current_through": {
+    "label": "Synthetic release — fixture only",
+    "date": "2026-10-31",
+    "run_id": "run_demo_01"
+  },
+  "bluebook_citation": null
+}
+```
+
+Current-through is null when unknown; show “Currency unavailable,” never infer it from refresh time. U.S. Code label identifies release point, Indiana label includes edition/download date, case-law label identifies newest successfully ingested opinion date. Limited scopes cannot advance global currency. Current source views use the matching corpus's latest successful applicable run. Historical snapshot sources preserve currency metadata from retrieval time, clearly distinguished from current metadata.
+
+### Passage transport and source links
+
+Keep existing `available_sources` and its exact `excerpt`; every cited source must occur there. Add `retrieval_id` to each source object so a citation popover needs no extra request. The source object carries full matched passage, title/citation, URL and section 4 metadata. Never replace a passage with an AI summary or shorten the stored string to its visual preview.
+
+Continue `GET /sources/{source_id}?retrieval_id={id}` for research, results, law lookups and clause answers. Extend ownership resolution to document-based retrieval snapshots; it must not require an invented query ID. Missing/unowned snapshot or absent source returns 404 `source_not_found`, even if the current source exists. The snapshot still resolves when a later refresh removes the live chunk.
+
+Source response retains `source_excerpt` and `full_text`; add `passage_location` null or `{ "start_char": 0, "end_char": 40 }`, code-point offsets into the returned full_text. Supply offsets only after verifying that exact slice equals source_excerpt. Prefer preserved full text corresponding to the snapshot; if only newer text is available and no exact match remains, return null location, keep the exact snapshot quote, label full text as current and explain that jumping is unavailable. Without retrieval context, source_excerpt/location are null and the normal current-source view remains supported. UI shows “Cited passage” first, separate full text, source URL and a jump/highlight only for a verified location. Render text safely; glossary matching skips all quotations.
+
+## 25. Glossary — T-137–139
+
+`GET /glossary` is public (proposed, so the signed-out footer link works). Return 200:
+
+```json
+{
+  "terms": [
+    { "term": "arbitration", "definition": "A process where a neutral person decides a dispute outside court.", "see_also": ["waiver"] }
+  ],
+  "disclaimer": "Research, not legal advice."
+}
+```
+
+Seed about 40 team-written terms; each definition is 1–40 whitespace-separated words, term unique ignoring case; see_also is an array of existing term names, empty when absent. Sort alphabetically ignoring case. Frontend /glossary filters locally as typed. Match whole words, case-insensitively, longest term first; mark the first occurrence of each term per page in generated answer/explanation prose only. Never match quoted clauses, quoted statute/case passages, citation text or removed-sentence diagnostics. Show accessible hover/tap/focus tooltip labelled “Glossary”; preserve original text and citation structure.
+
+## 26. Answer style and evaluations — T-140–142
+
+Extend GET/PATCH /users/me with `answer_style` (`detailed` default, or `simple`) and `history_paused` (false default; section 28). Both are nonnull, strict fields; partial PATCH preserves unspecified settings. Unknown enum values/null are 422. Existing users get defaults. Example PATCH:
+
+```json
+{ "answer_style": "simple", "history_paused": true }
+```
+
+Read style at job creation and persist it with the answer; changing Settings never rewrites saved answers. Extend generated and stored research answers with `answer_style` and `longest_sentence_words`, preserving word_count. Detailed research keeps the 200-word cap; Detailed clause answers use 150. Simple uses at most 120 words total and at most 18 per sentence, everyday vocabulary and the same citation/advice checks. Count sentence words using whitespace tokens in structured sentence text; exclude markers, quoted clause, notices and glossary tooltip text. Longest count is zero for empty answers. Invalid Simple drafts get one corrective retry within the existing attempt budget, then remove invalid whole sentences and record `sentence_length_exceeded` or `word_limit_exceeded`; no partial sentence truncation. If none survives, return the existing insufficient-support outcome. Extend allowed report reasons accordingly. Historic answers missing measured style/counts return null for those fields rather than invented Simple compliance.
+
+Evaluation runs all eight answer cases in both styles, keeping each style's answer/checks and Flesch-Kincaid grade, the two averages and comparable-case count. Failed/unscorable cases have null grade and remain visible, never treated as zero. Simple average must be lower on the paired successful cases; failures remain gate failures. Extend existing /admin/evaluation responses and reports, retaining old fields, commit identification, retrieval metrics and contract cases. Do not silently compare unmatched subsets.
+
+## 27. Account deletion — T-143–145
+
+`GET /users/me/deletion-preview` returns 200 with `counts` (matters, notes, documents, research_requests, answers), `account: true`, disclaimer. Counts reflect the authenticated user's current rows, including hidden paused history; answers includes research and clause answers. Preview is informative, not a lock; confirm uses current data.
+
+`DELETE /users/me` requires `{ "confirmation": "DELETE" }`; anything else returns 422 `deletion_confirmation_required`. Success returns 200 `{ "deleted": true, "message": "Your account and its data were deleted", "disclaimer": "Research, not legal advice." }`. The UI then clears local private state, signs out and goes to landing. Missing terms acceptance must not prevent an already authenticated user from previewing/deleting their account (explicit exception to section 14).
+
+Remove owned matters/items/notes, documents/clauses/explanations/labels/completion records/questions/law snapshots/files, queries/facts/retrievals/answers, jobs, ratings, reports, terms and local user, without affecting another user or public corpus. Stop/block new owned jobs before cleanup; workers cannot publish after deletion. A recreated provider identity starts with fresh local data and current terms required.
+
+Cross-system failure rule (proposed engineering decision): PostgreSQL, files and Clerk do not share one transaction. Stage private files in recoverable nonpublic quarantine, perform local relational cleanup in a transaction, then delete the provider identity as the final external step before committing. Pre-provider failure rolls back rows/restores files and returns 503 `account_deletion_failed` with “Deletion did not complete, nothing was removed. Try again.” Retain durable recovery bookkeeping outside cascading user rows until cleanup finishes. If provider deletion succeeds but final commit fails, or provider outcome is unknown, keep deletion pending and reconcile; return 503 `account_deletion_pending` with “Account deletion is still being completed. Check again shortly.” Never claim nothing was removed in that case. An authenticated retry must resume reconciliation rather than recreate the local account; provide operator recovery for sessions already revoked. File destruction after commit must be retried durably; a successful deletion must leave no user-accessible private files. This recovery work is a dependency for claiming deletion is complete, not a promise of distributed atomicity.
+
+## 28. Past searches and history controls — T-146–151
+
+`GET /research/queries` gains pagination (section 20), includes all recorded requests, even unconfirmed, and excludes history_paused requests. Preserve legacy query fields and latest IDs/status; add `description_first_line`, `outcome` (`answered`, `no_answer`, `not_finished`), `saved_in_matters` (array of matter_id/name) and `open_target` (kind `answer` or `results` or `intake`, resource_id). A query without retrieval opens intake; otherwise answer if available, results if not. Display technical failures/pending work as Not finished, not No answer. Sort created_at descending then query_id ascending. Empty queries is normal.
+
+Proposed explicit rerun route: `POST /research/queries/{id}/rerun` with no body creates a fresh retrieval from current confirmed facts and current corpus, preserving the original retrieval/answer. Return 200 with `original_retrieval`, `new_retrieval` (section 4 envelopes) and `comparison` containing `unchanged` and `changes`. Each change has source_id, kind (`moved`, `appeared`, `disappeared`), old_rank and new_rank (null where absent). Compare against the latest stored retrieval at rerun start; snapshot it before running. If no original exists, original_retrieval is null and all hits appeared. Requires confirmed facts (409 otherwise). No generation occurs automatically. This checkout has no explicit comparison route; this proposed route makes the plan's comparison behavior concrete. Two concurrent reruns use their own captured baselines. `unchanged` means equal ordered source IDs and exact passage text; same ID with revised passage is additionally reported with kind `changed`. UI marks changed text as well as rank movement.
+
+`DELETE /research/queries/{id}` returns 204; delete the request, facts, retrievals, answers, jobs, associated feedback and matter answer items/origin references pointing to it, keeping matters themselves. Protect active jobs with 409 `research_query_busy`. Individual deletion is allowed for a saved query after explicit confirmation; bulk clear below preserves saved queries. Missing/unowned returns 404 `research_query_not_found`.
+
+`DELETE /research/queries` returns 200 with `deleted_count`, `kept_saved_count`, disclaimer. Saved means a matter query origin or a saved answer item from the query. Preview the same count with `GET /research/queries/deletion-preview` returning those fields. Re-evaluate saving/ownership under transaction locks when clearing, so a newly saved query is not deleted. If any eligible query has active work, return 409 research_query_busy without partial deletion. Clearing ignores paging and covers all eligible history. Static deletion-preview path must be registered before /{id} routes.
+
+While history_paused is true, new intakes/broadened requests are marked unrecorded but remain usable at their owned URLs. At the next new request start, delete prior unrecorded requests and dependencies atomically with creation. Do not perform cleanup on list reads, reloads, retries or reruns of the same request. Do not delete an unrecorded request saved in a matter: saving explicitly promotes it to recorded and adds it to history. If an unsaved unrecorded predecessor has active work, refuse new creation with 409 research_query_busy rather than racing its worker. Resuming recording affects future requests only; existing hidden temporary work remains until next-request cleanup unless saved. Settings and the research-form banner expose the saved pause state.
+
+## 29. Ratings and technical problem reports — T-152–158
+
+### Feedback
+
+`POST /feedback` performs an upsert (200 for create or replacement):
+
+```json
+{
+  "target_type": "answer",
+  "target_id": "ans_demo_01",
+  "rating": "down",
+  "reason": "hard_to_understand",
+  "comment": "Please explain the terminology."
+}
+```
+
+Target type `answer` includes research/clause answers; `explanation` uses a stable explanation ID added to stored explanation objects (never clause position as ID). Verify ownership and an actual published target. Missing/unowned is 404 `feedback_target_not_found`. Rating is up/down. Down requires a reason: `wrong_or_outdated_law`, `hard_to_understand`, `missing_something_important`, `not_about_my_situation`, `other`, displayed as the plan's five labels. Up has null reason and comment. Optional down comment is trimmed, at most 500 code points, empty becomes null. One row per user/type/target; repeats replace, never add another vote. Return feedback_id, target fields, rating, reason, comment, created_at, updated_at, disclaimer. Add `my_feedback` (null or this user's rating object) to answer/explanation reads so reload highlights the choice. Never modify answer text, checks or citations when rating it.
+
+`GET /admin/feedback` returns `totals` grouped by target_type with up/down counts, `reason_counts` including zero counts, and `latest` (50 newest by updated_at then ID). Entries include date, rating/reason/comment and a structured target/open_target; explanations include live document title, ID, clause ID and position. Return no user email, tokens or provider identity. Only admins can read others' comments.
+
+### Problem reports
+
+`POST /problem-reports` returns 201. Request:
+
+```json
+{
+  "page_address": "/documents/doc_demo_01",
+  "occurred_at": "2026-11-10T18:00:00Z",
+  "browser": "Example browser",
+  "last_failure": {
+    "code": "classification_timeout",
+    "request_id": "req_demo_01",
+    "occurred_at": "2026-11-10T17:59:00Z"
+  },
+  "description": "Risk labels did not finish loading."
+}
+```
+
+Require trimmed description 10–2,000 code points; page_address is the visible app path with no origin credentials, fragment or sensitive query values (max 2,048); browser max 500; timestamps timezone-aware; last_failure null when none, otherwise code/request_id nullable and time required. Treat all captured client fields as untrusted diagnostic context, not authorization. Server stores its own received_at and immutable reporter ownership. Return `report_id`, `reference` (e.g. R-123), `status: "open"`, received_at, disclaimer. The reference is display text, not an access token; authorization uses report ID.
+
+`GET /problem-reports/mine` returns paginated `reports` with ID, reference, description, received_at, status and resolved_at (nullable). `GET /admin/problem-reports?status=open` returns paginated reports including captured context and description; status accepts open/resolved/all, default open. `PATCH /admin/problem-reports/{id}` accepts exactly `{ "status": "resolved" }`; returns saved report, repeat is idempotent and preserves resolved_at. Unknown report is 404 `problem_report_not_found`; no public/reporter resolve route. Context is visible for review before sending; validation failure preserves the typed description. The helper captures failed request code/ID/time without bodies, auth headers or model output, and clears its private diagnostic state on sign-out/deletion.
+
+## 30. Matter export, citations, errors and handoff — T-112–114, T-159–164
+
+### Export and citation copy
+
+Frontend `/matters/{id}/export` loads owned matter detail, all pages of items and notes, saved answers with source snapshots, document metadata/content as appropriate, and displays name/description/jurisdiction/status/tags, answers, cases, statutes, documents and notes. This is an authenticated frontend view using existing APIs, not a new public share URL or backend PDF binary route. Missing/unowned matter follows existing 404. Browser print/Save as PDF hides navigation/buttons; disclaimer appears at top and bottom. Do not enable print until required sections finish loading; show failures and retry rather than export incomplete research silently. Avoid auto-triggering model work during export.
+
+Expose `bluebook_citation` (string or null) on source and saved source previews, from one deterministic formatter using stored fields. Statute examples: “Ind. Code § 32-31-3-12” and “15 U.S.C. § 1681”. Opinions use stored case name, reporter citation, court and year. Never invent missing reporter/court/year; return null when required fields cannot produce a reliable citation, retain the ordinary display citation and show “Formatted citation unavailable.” Fixture citations are not real authority. A copy operation uses plain text; “Copy all sources” deduplicates exact formatted citation strings, statutes first then cases in first appearance order, collecting sources from saved answers and directly saved sources. No sources disables copy with “No sources to copy”; clipboard failure shows a manual-select fallback. Expiring sharing remains backlog.
+
+### Error catalogue extensions
+
+Preserve `{error: {code, message, retryable, details}, request_id, disclaimer}` on API failures. Failed job reads remain HTTP 200 with a nested error. Populate every emitted code in the shared catalogue; the table below lists v0.4 additions and important formerly unmapped codes, not an exemption for other existing errors. Validation details name fields and bounds, without submitted private values. Retriable user messages end “Try again.” and show a retry button; rate limits additionally honor Retry-After. Irrecoverable messages state the action to take. Codes/IDs appear only in a small reference line, not the main prose.
+
+| HTTP | Code | Retryable | Message / next step |
+| --- | --- | --- | --- |
+| 404 | research_query_not_found (legacy query_not_found remains accepted) | false | Research request not found. Open Past searches or start a new request. |
+| 404 | source_not_found | false | Source not found. Return to the results and choose another source. |
+| 404 | document_not_found | false | Document not found. Open your documents list. |
+| 404 | clause_not_found, clause_question_not_found | false | Clause or question not found. Reopen the document. |
+| 404 | feedback_target_not_found | false | Feedback could not be saved because the answer or explanation is unavailable. Reopen the item. |
+| 404 | problem_report_not_found | false | Problem report not found. Return to your reports. |
+| 409 | document_busy, research_query_busy | false | This item is still processing. Wait for it to finish before making this change. |
+| 409 | classification_scope_conflict | false | Labelling is already running in another jurisdiction. Wait for it to finish before changing jurisdiction. |
+| 422 | invalid_cursor | false | This list position is invalid. Reload the list from the beginning. |
+| 422 | deletion_confirmation_required | false | Account deletion requires confirmation. Type DELETE to continue. |
+| 422 | validation_error | false | Name the invalid field and allowed limit; correct it before submitting. |
+| 502 | classification_invalid_output | true | Clause labelling returned an invalid result. Try again. |
+| 504 | classification_timeout | true | Clause labelling timed out. Try again. |
+| 503 | clause_law_lookup_failed | true | The law lookup could not finish. Try again. |
+| 503 | account_deletion_failed | true | Deletion did not complete, nothing was removed. Try again. |
+| 503 | account_deletion_pending | false | Account deletion is still being completed. Check again shortly. |
+
+Clause questions reuse generation/validation/provider errors; glossary, feedback, reports, export data reads and document management reuse validation, auth and internal-error handling. Transport/network failure has client-local code `network_error`, null request ID, retryable true and exact message “Jurix could not be reached. Check your connection and try again.” No fake server response or request ID is generated. Render missing reference values as unavailable. Shared form text uses “<Field> is required.” and “<Field> must be at most n characters.” For rename use the plan's explicit “Title must be 120 characters or fewer.” consistently in client and server.
+
+### Implementation/review checklist
+
+- Shrey: finalize the proposed decisions in sections 20–30 with the team; prove classification on both hand-labelled sample contracts before building service. Implement persisted `none` completion, resumption, scope isolation, law gate, stages/deletion and error mapping.
+- Noah: share source snapshot/currency metadata and question-answer schema with Shrey/Khue; support document-based evidence ownership, both styles in evaluations and no extra request for citation popovers. Demonstrate scoped refresh failure preserves prior data.
+- Khue: update all query-list consumers with pagination/all-history semantics; coordinate deletion cascades with every new table and workers; verify recovery around file/provider failures; wire stable feedback target IDs and report context.
+- Rachel: use shared components for new controls, keyboard-operable dialogs/popovers/tooltips and phone layouts; implement owner-protected export and consistent citation copy. No new backend API is required just for the shared header/footer.
+- T-163 (November 22) / T-164 (December 3): run existing gates and open every route with empty, queued, partial-failure, completed, signed-out and wrong-owner fixtures. Prepare demo data for acceptance criteria; record actual checks, not assumed success.
+- Agreement on this document does not mean implementation is complete. This draft is not yet recorded as agreed by the other team members. No live API, database or provider changes are made by editing it.
