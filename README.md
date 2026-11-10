@@ -2,6 +2,11 @@
 
 Legal research for people without legal training. Design docs live in `03_documents/`.
 
+## Access the Website
+Connect to PAL or eduroam or the Purdue VPN
+
+[https://jurix.cs.purdue.edu](https://jurix.cs.purdue.edu)
+
 ## Local setup
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), [uv](https://docs.astral.sh/uv/), and Node. You do not need Python or Postgres installed; uv and Docker provide them.
