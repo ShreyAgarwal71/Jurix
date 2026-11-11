@@ -63,8 +63,27 @@ class SampleSection(BaseModel):
     title: str  # the section's heading
 
 
+class RefreshRun(BaseModel):
+    """One statute run from law.corpus_runs, for the page's "Refresh runs" table (T-131)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: int
+    source_name: str  # "uscode.house.gov 119-138", "iga.in.gov 2026"
+    status: str  # "running", "succeeded" or "failed"
+    started_at: Timestamp
+    finished_at: Timestamp  # null while running
+    # Sections the run stored that were not stored before, and sections it removed because the
+    # source no longer has them; null when the run did not count them (any run but a refresh's).
+    sections_added: int | None
+    sections_removed: int | None
+    current_through: str | None  # "release point 119-138 (November 3, 2026)"; null when unknown
+    error: str | None  # why a failed run failed; null otherwise
+
+
 class StatuteStatusResponse(BaseModel):
-    """The whole response: the totals, one entry per jurisdiction, and sample sections."""
+    """The whole response: the totals, one entry per jurisdiction, sample sections and the
+    newest runs."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -73,4 +92,5 @@ class StatuteStatusResponse(BaseModel):
     last_run_at: Timestamp  # the newest of the sources' last runs
     jurisdictions: list[JurisdictionStatus]
     samples: list[SampleSection]
+    recent_runs: list[RefreshRun]  # the newest statute runs, newest first
     disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."

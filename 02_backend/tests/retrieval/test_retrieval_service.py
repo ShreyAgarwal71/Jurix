@@ -21,7 +21,8 @@ from sqlalchemy.orm import Session
 from app.core.auth import require_research_user
 from app.core.db import get_db
 from app.main import app
-from app.models import ResearchQuery, Retrieval
+from app.models import CorpusRun, ResearchQuery, Retrieval
+from app.schemas.retrieval import RetrievalHit
 from app.services.retrieval import search
 from tests.retrieval.helpers import add_cases, add_statutes
 
@@ -170,6 +171,47 @@ def test_db_retrieve_returns_ranked_hits_in_the_contract_shape(client, session):
     assert statute_hit["source_name"] == "Indiana Code"
     assert set(case_hit["matched_by"]) == {"vector", "keyword"}
     assert case_hit["vector_rank"] >= 1 and case_hit["keyword_rank"] >= 1
+
+
+def test_db_each_hit_carries_what_its_source_is_current_through(client, session):
+    (case,) = add_cases(session, [IGUANA])
+    (statute,) = add_statutes(session, [IGUANA], jurisdiction="US-IN")
+    # The statute shows its own run's label; the opinion the newest succeeded case-law run's,
+    # which is add_cases' run, the newest there is.
+    session.get(CorpusRun, statute.corpus_run_id).current_through = "the 2026 edition"
+    session.get(
+        CorpusRun, case.corpus_run_id
+    ).current_through = "January 1, 2100, the newest opinion's date"
+    session.flush()
+    query = add_query(session)
+
+    hits = {hit["source_id"]: hit for hit in retrieve(client, query.id).json()["hits"]}
+
+    assert hits[str(statute.id)]["current_through"] == "the 2026 edition"
+    assert hits[str(case.id)]["current_through"] == "January 1, 2100, the newest opinion's date"
+
+
+def test_a_hit_stored_before_current_through_existed_still_loads():
+    stored = {
+        "rank": 1,
+        "source_id": "42",
+        "source_type": "statute",
+        "title": "Security deposits",
+        "citation": "Ind. Code § 32-31-3-12",
+        "jurisdiction": "US-IN",
+        "source_name": "Indiana Code",
+        "source_url": "https://example.test/32-31-3-12",
+        "excerpt": "Upon termination of a rental agreement ...",
+        "court": None,
+        "decision_date": None,
+        "code_title": "32",
+        "section": "32-31-3-12",
+        "effective_date": None,
+        "corpus_refreshed_at": "2026-10-03T03:25:01Z",
+        "score": 0.0328,
+    }
+
+    assert RetrievalHit.model_validate(stored).current_through is None
 
 
 def test_db_retrieve_stores_the_snapshot_it_returns(client, session):

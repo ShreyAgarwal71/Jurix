@@ -30,9 +30,9 @@ from app.core.auth import get_current_user, get_verified_identity
 from app.core.db import engine, get_db
 from app.main import app
 from app.models import CorpusRun, StatuteChunk, User
-from app.schemas.statute_status import StatuteStatusResponse
+from app.schemas.statute_status import StatuteStatusResponse, contract_timestamp
 from app.services import statute_status as service
-from app.services.statute_status import SAMPLE_COUNT, statute_status
+from app.services.statute_status import RECENT_RUN_COUNT, SAMPLE_COUNT, statute_status
 
 PATH = "/admin/statute-status"
 # Every route that needs an admin, Khue's /auth/admin/users included. The OpenAPI document lists
@@ -54,6 +54,7 @@ EMPTY_STATUS = {
     "last_run_at": None,
     "jurisdictions": [],
     "samples": [],
+    "recent_runs": [],
     "disclaimer": "Research, not legal advice.",
 }
 
@@ -164,10 +165,11 @@ def source_names(status: dict, name: str) -> list[str]:
 
 
 def no_rows(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make the service's three queries find no rows, as on an empty database."""
+    """Make the service's four queries find no rows, as on an empty database."""
     monkeypatch.setattr(service, "jurisdiction_rows", lambda db: [])
     monkeypatch.setattr(service, "source_rows", lambda db: [])
     monkeypatch.setattr(service, "sample_rows", lambda db: [])
+    monkeypatch.setattr(service, "recent_runs", lambda db: [])
 
 
 # --- Access: no database needed ------------------------------------------------------------------
@@ -250,12 +252,17 @@ def test_db_counts_sources_and_samples_match_the_rows_in_the_table(admin_client,
     assert len(after["samples"]) == min(SAMPLE_COUNT, len(before["samples"]) + 3)
 
 
-def test_db_a_run_that_wrote_no_chunks_changes_nothing(admin_client, session):
+def test_db_a_run_that_wrote_no_chunks_changes_nothing_but_the_list_of_runs(admin_client, session):
     before = admin_client.get(PATH).json()
 
-    add_run(session, sections=0, chunks_each=0)
+    run = add_run(session, sections=0, chunks_each=0)
 
-    assert admin_client.get(PATH).json() == before
+    after = admin_client.get(PATH).json()
+    # The counts, sources and samples come from stored rows; the runs table lists every run.
+    assert {key: value for key, value in after.items() if key != "recent_runs"} == {
+        key: value for key, value in before.items() if key != "recent_runs"
+    }
+    assert after["recent_runs"][0]["run_id"] == run.id
 
 
 def test_db_a_run_that_rewrites_sections_takes_over_their_rows_and_their_source(
@@ -286,6 +293,57 @@ def test_db_a_run_that_rewrites_sections_takes_over_their_rows_and_their_source(
     assert after["section_count"] == before["section_count"]
     assert after["chunk_count"] == before["chunk_count"]
     assert after["last_run_at"] == "2100-01-02T00:00:00Z"
+
+
+def test_db_recent_runs_list_the_newest_statute_runs_with_counts_label_and_error(
+    admin_client, session
+):
+    refresh = add_run(session, sections=1, chunks_each=1, source_name="uscode.house.gov 119-138")
+    refresh.sections_added, refresh.sections_removed = 1, 0
+    refresh.current_through = "release point 119-138 (November 3, 2026)"
+    failed = CorpusRun(
+        corpus_type="statute",
+        source_name="iga.in.gov 2026",
+        status="failed",
+        records_added=0,
+        finished_at=FINISHED_AT,
+        error="downloading the Indiana Code: OSError: timed out",
+    )
+    case_law = CorpusRun(
+        corpus_type="case_law", source_name="courtlistener", status="succeeded", records_added=0
+    )
+    session.add_all([failed, case_law])
+    session.flush()
+
+    runs = admin_client.get(PATH).json()["recent_runs"]
+
+    # Newest first: the failed run started last (same started_at, larger id). No case-law run.
+    assert runs[:2] == [
+        {
+            "run_id": failed.id,
+            "source_name": "iga.in.gov 2026",
+            "status": "failed",
+            "started_at": contract_timestamp(failed.started_at),
+            "finished_at": FINISHED_AT_WRITTEN,
+            "sections_added": None,
+            "sections_removed": None,
+            "current_through": None,
+            "error": "downloading the Indiana Code: OSError: timed out",
+        },
+        {
+            "run_id": refresh.id,
+            "source_name": "uscode.house.gov 119-138",
+            "status": "succeeded",
+            "started_at": contract_timestamp(refresh.started_at),
+            "finished_at": FINISHED_AT_WRITTEN,
+            "sections_added": 1,
+            "sections_removed": 0,
+            "current_through": "release point 119-138 (November 3, 2026)",
+            "error": None,
+        },
+    ]
+    assert case_law.id not in [run["run_id"] for run in runs]
+    assert len(runs) <= RECENT_RUN_COUNT
 
 
 def test_db_the_real_guard_chain_admits_an_admin_and_refuses_everyone_else(session, monkeypatch):
@@ -360,6 +418,7 @@ def test_sources_are_grouped_by_jurisdiction_and_the_last_run_is_the_latest_fini
     monkeypatch.setattr(service, "jurisdiction_rows", lambda db: jurisdictions)
     monkeypatch.setattr(service, "source_rows", lambda db: sources)
     monkeypatch.setattr(service, "sample_rows", lambda db: [])
+    monkeypatch.setattr(service, "recent_runs", lambda db: [])
 
     status = statute_status(db=None).model_dump(mode="json")
 

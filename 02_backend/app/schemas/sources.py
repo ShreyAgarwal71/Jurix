@@ -20,6 +20,9 @@ class StatuteDetails(BaseModel):
 class CorpusInfo(BaseModel):
     source_name: str | None  # the court or the code: source_name() in app/services/sources.py
     last_refreshed: dt.datetime | None  # None when no qualifying run is recorded
+    # "release point 119-138 (November 3, 2026)", shown as "Current through <label>";
+    # current_through() in app/services/sources.py. None when unknown.
+    current_through: str | None
 
 
 class SourceResponse(BaseModel):

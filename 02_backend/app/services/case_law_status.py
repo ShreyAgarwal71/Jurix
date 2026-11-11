@@ -102,6 +102,10 @@ def case_law_status(db: Session) -> CaseLawStatusResponse:
                 finished_at=run.finished_at,
                 records_added=run.records_added,
                 records_skipped=run.records_skipped,
+                sections_added=run.sections_added,
+                sections_removed=run.sections_removed,
+                current_through=run.current_through,
+                error=run.error,
             )
             for run in recent_runs(db)
         ],

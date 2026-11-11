@@ -180,10 +180,13 @@ def code_zip_url(year: int) -> str:
     return INDIANA_ZIP_URL_TEMPLATE.format(year=year)
 
 
-def download_code(year: int, data_dir: Path = DATA_DIR) -> Path:
+def download_code(year: int, data_dir: Path = DATA_DIR, fresh: bool = False) -> Path:
     """Download the Code's zip to data_dir/{year}-Indiana-Code-html.zip and return its path.
 
-    A valid zip already there is reused, so a run makes at most one request.
+    A valid zip already there is reused, so a run makes at most one request. With fresh=True it
+    is downloaded again, as the refresh does: it needs the zip the site serves today, which a
+    copy saved earlier may not be. The copy already there is kept if the new download is not
+    the Code.
     """
     target = data_dir / f"{year}-Indiana-Code-html.zip"
     expected = (
@@ -191,7 +194,7 @@ def download_code(year: int, data_dir: Path = DATA_DIR) -> Path:
         f"rejects, the server sends a small JavaScript page with status 200; this request's "
         f"User-Agent was {USER_AGENT!r}"
     )
-    return download_checked(code_zip_url(year), target, is_code_zip, expected)
+    return download_checked(code_zip_url(year), target, is_code_zip, expected, reuse=not fresh)
 
 
 def is_code_zip(path: Path) -> bool:

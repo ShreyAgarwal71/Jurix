@@ -23,9 +23,10 @@ import logging
 import sys
 import time
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func
@@ -34,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.embeddings import MAX_CHUNK_TOKENS, count_tokens, embed_passages
 from app.core.db import SessionLocal
+from app.ingestion.runs import describe_error, label_for_source
 from app.ingestion.statutes.chunker import chunk_section, embedding_text
 from app.ingestion.statutes.indiana import code_titles, download_code, parse_code_zip
 from app.ingestion.statutes.records import DUPLICATE, MALFORMED, StatuteChunk, StatuteSection
@@ -226,12 +228,23 @@ def uscode_source(
 
 
 def uscode_sections(
-    titles: list[int], release_point: ReleasePoint, base_url: str, skipped: Counter[str]
+    titles: list[int],
+    release_point: ReleasePoint,
+    base_url: str,
+    skipped: Counter[str],
+    fetch_title: Callable[[int], Path] | None = None,
 ) -> Iterator[StatuteSection]:
     """The sections of each title in turn. A title is downloaded only once the one before it has
-    been read, so that a run stopped by --limit downloads no more than it reads."""
+    been read, so that a run stopped by --limit downloads no more than it reads.
+
+    `fetch_title(title)` returns the path of one title's zip. When it is None, download_title
+    is called once per title; the refresh passes a function that tries each download three times.
+    """
     for title in titles:
-        zip_path = download_title(title, release_point, base_url)
+        if fetch_title is None:
+            zip_path = download_title(title, release_point, base_url)
+        else:
+            zip_path = fetch_title(title)
         yield from parse_title_zip(zip_path, skipped)
 
 
@@ -307,15 +320,24 @@ def run_ingestion(
     source_name: str,
     section_chunks: Iterable[list[StatuteChunk]],
     skipped: Counter[str],
+    current_through: str | None = None,
 ) -> CorpusRun:
     """Embed and store every chunk, recording the run in law.corpus_runs; return the run.
 
     The run row is committed before any chunk is written, and each batch as soon as it is written,
     so a run that fails keeps what it wrote. It ends "succeeded", or "failed" with the error
-    re-raised.
+    recorded on the run and re-raised.
+
+    The run's label is stored with the row, so that rows a failed run wrote still say where
+    their text came from: `current_through` when given (the refresh passes a dated one), else
+    the undated label of `source_name`, such as "release point 119-102not101".
     """
     run = CorpusRun(
-        corpus_type=CORPUS_TYPE, source_name=source_name, status=RUNNING, records_added=0
+        corpus_type=CORPUS_TYPE,
+        source_name=source_name,
+        status=RUNNING,
+        records_added=0,
+        current_through=current_through or label_for_source(source_name),
     )
     session.add(run)
     session.commit()
@@ -337,9 +359,9 @@ def run_ingestion(
         if batch:
             written += commit_batch(session, batch, run.id)
         finish_run(session, run, SUCCEEDED, written)
-    except BaseException:
+    except BaseException as error:
         session.rollback()
-        finish_run(session, run, FAILED, written)
+        finish_run(session, run, FAILED, written, error=describe_error(error))
         raise
     log_progress(sections, written, started, skipped)
     return run
@@ -352,10 +374,13 @@ def commit_batch(session: Session, chunks: list[StatuteChunk], run_id: int) -> i
     return len(chunks)
 
 
-def finish_run(session: Session, run: CorpusRun, status: str, chunks_written: int) -> None:
-    """Record how `run` ended."""
+def finish_run(
+    session: Session, run: CorpusRun, status: str, chunks_written: int, error: str | None = None
+) -> None:
+    """Record how `run` ended; `error` says why a failed run failed (see describe_error)."""
     run.status = status
     run.records_added = chunks_written
+    run.error = error
     run.finished_at = datetime.now(UTC)
     session.commit()
 

@@ -34,6 +34,20 @@ type SampleSection = {
   title: string; // the section's heading
 };
 
+// One statute run, from law.corpus_runs. A count is null when the run did not take it (runs
+// made before the counts existed, or a run that failed first); the label is null when unknown.
+type RefreshRun = {
+  run_id: number;
+  source_name: string;
+  status: string; // "running", "succeeded" or "failed"
+  started_at: string;
+  finished_at: string | null; // null while running
+  sections_added: number | null;
+  sections_removed: number | null;
+  current_through: string | null; // e.g. "release point 119-138 (November 3, 2026)"
+  error: string | null; // why a failed run failed
+};
+
 // The whole response: the totals, one entry per jurisdiction, and the sample sections.
 type StatuteStatus = {
   section_count: number;
@@ -41,6 +55,7 @@ type StatuteStatus = {
   last_run_at: string | null; // the newest of the sources' last runs
   jurisdictions: JurisdictionStatus[];
   samples: SampleSection[];
+  recent_runs?: RefreshRun[]; // the newest five, newest first; optional, as older APIs lack it
   disclaimer: string; // always "Research, not legal advice."
 };
 
@@ -57,6 +72,19 @@ const JURISDICTION_NAMES: Partial<Record<string, string>> = {
 // Writes 126863 as 126,863. The locale is fixed so the counts read the same in every browser.
 function formatCount(value: number) {
   return value.toLocaleString("en-US");
+}
+
+// A count the run never took shows as an em dash rather than 0.
+function countOrDash(value: number | null | undefined) {
+  return value == null ? "—" : formatCount(value);
+}
+
+// What a run's Outcome cell reads: "Succeeded", "Running" or "Failed: <error>".
+function outcome(run: RefreshRun) {
+  if (run.status === "succeeded") return "Succeeded";
+  if (run.status === "running") return "Running";
+  if (run.status === "failed") return run.error ? `Failed: ${run.error}` : "Failed";
+  return run.status;
 }
 
 // The API writes times in UTC with a Z; the browser shows them in the reader's own time zone.
@@ -124,7 +152,12 @@ export default function StatuteStatusPage() {
           {role === "admin" && !status && !error && (
             <p role="status">Loading the statute status…</p>
           )}
-          {status && <StatusReport status={status} />}
+          {status && (
+            <>
+              <StatusReport status={status} />
+              <RefreshRuns runs={status.recent_runs ?? []} />
+            </>
+          )}
         </>
       )}
     </main>
@@ -186,5 +219,45 @@ function StatusReport({ status }: { status: StatuteStatus }) {
         )}
       </section>
     </>
+  );
+}
+
+// The newest statute runs: when each started, what it added and removed, what its text is
+// current through, and why a failed run failed.
+function RefreshRuns({ runs }: { runs: RefreshRun[] }) {
+  return (
+    <section aria-labelledby="runs" className="space-y-2">
+      <h2 id="runs" className="text-xl font-bold">Refresh runs</h2>
+      {runs.length === 0 ? (
+        <p>No runs recorded yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b">
+                <th className="py-1 pr-3">Started</th>
+                <th className="py-1 pr-3">Source</th>
+                <th className="py-1 pr-3">Outcome</th>
+                <th className="py-1 pr-3 text-right">Added</th>
+                <th className="py-1 pr-3 text-right">Removed</th>
+                <th className="py-1">Current through</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((run) => (
+                <tr key={run.run_id} className="border-b last:border-0">
+                  <td className="py-1 pr-3"><RunTime at={run.started_at} /></td>
+                  <td className="py-1 pr-3">{run.source_name}</td>
+                  <td className="py-1 pr-3">{outcome(run)}</td>
+                  <td className="py-1 pr-3 text-right">{countOrDash(run.sections_added)}</td>
+                  <td className="py-1 pr-3 text-right">{countOrDash(run.sections_removed)}</td>
+                  <td className="py-1">{run.current_through ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

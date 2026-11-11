@@ -70,6 +70,12 @@ class RecentRun(BaseModel):
     finished_at: Timestamp  # null while running
     records_added: int  # opinions saved, re-saved ones included
     records_skipped: int  # documents skipped (malformed, no text...)
+    # T-131: opinions the run stored that were not stored before, and opinions removed (always
+    # 0: case law is never removed); null when the run did not count them (a refresh counts).
+    sections_added: int | None
+    sections_removed: int | None
+    current_through: str | None  # "October 14, 2026, the newest opinion's date"; null if unknown
+    error: str | None  # why a failed run failed; null otherwise
 
 
 # The whole response: the totals, one entry per jurisdiction, and the newest opinions.

@@ -47,6 +47,36 @@ describe("CorpusStamp", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows what the text is current through after the refresh date", () => {
+    const { container } = render(
+      <CorpusStamp
+        corpus={{ ...corpus, current_through: "release point 119-138 (November 3, 2026)" }}
+      />,
+    );
+    expect(container.querySelector("p")?.textContent?.replace(/\s+/g, " ")).toBe(
+      `Source: uscode · Corpus last refreshed on ${shown} · Current through release point 119-138 (November 3, 2026)`,
+    );
+    expect(screen.queryByText(/Current-through date unavailable/)).not.toBeInTheDocument();
+  });
+
+  it("says the current-through date is unavailable when the label is null", () => {
+    const { container } = render(
+      <CorpusStamp corpus={{ ...corpus, current_through: null }} />,
+    );
+    expect(container.querySelector("p")?.textContent?.replace(/\s+/g, " ")).toBe(
+      `Source: uscode · Corpus last refreshed on ${shown} · Current-through date unavailable`,
+    );
+  });
+
+  it("says the current-through date is unavailable when the field is missing", () => {
+    // `corpus` has no current_through at all, as a retrieval stored before the field existed.
+    const { container } = render(<CorpusStamp corpus={corpus} />);
+    expect(container).toHaveTextContent(
+      `Corpus last refreshed on ${shown} · Current-through date unavailable`,
+    );
+    expect(screen.queryByText(/Current through /)).not.toBeInTheDocument();
+  });
+
   it("falls back instead of showing 'Invalid Date' for an unparseable date", () => {
     render(
       <CorpusStamp
