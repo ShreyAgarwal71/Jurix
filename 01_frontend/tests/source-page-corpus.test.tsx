@@ -73,6 +73,22 @@ describe("SourcePage corpus stamp", () => {
     expect(time).toHaveAttribute("datetime", REFRESHED);
   });
 
+  it("shows what the source's text is current through", async () => {
+    vi.mocked(apiRequest).mockResolvedValue({
+      ...source,
+      corpus: {
+        source_name: "uscode",
+        last_refreshed: REFRESHED,
+        current_through: "release point 119-138 (November 3, 2026)",
+      },
+    });
+    const { container } = render(<SourcePage />);
+    await screen.findByRole("heading", { name: "Sales or use tax" });
+    expect(container).toHaveTextContent(
+      `Corpus last refreshed on ${shown} · Current through release point 119-138 (November 3, 2026)`,
+    );
+  });
+
   it("shows fallback text when no run is recorded", async () => {
     vi.mocked(apiRequest).mockResolvedValue({
       ...source,

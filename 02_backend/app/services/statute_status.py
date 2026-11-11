@@ -1,8 +1,9 @@
 """Count what the statute corpus holds, for GET /admin/statute-status (US-02-D, T-33).
 
 statute_status runs three queries on law.statute_chunks, joined to law.corpus_runs for the
-sources, and builds the response from their rows: the totals, the counts and sources of each
-jurisdiction, and a few sample sections.
+sources, and one on law.corpus_runs, and builds the response from their rows: the totals, the
+counts and sources of each jurisdiction, a few sample sections, and the newest runs with what
+each added, removed and is current through (T-131).
 
 What a reader must know:
 - Every number is counted from law.statute_chunks when the page asks, never kept in a counter,
@@ -12,9 +13,9 @@ What a reader must know:
   and a run in progress counts once it finishes. law.corpus_runs.records_added is not used: a
   later run that rewrites the same sections moves their rows to itself, so an earlier run's
   count no longer says what is stored.
-- Ingestion never deletes rows: a section that was repealed keeps its older run's id, so that
-  run's source stays listed.
-- The three queries are separate statements, not one snapshot, so during an ingestion a
+- The ingestion command never deletes rows: a section that was repealed keeps its older run's
+  id, so that run's source stays listed until a refresh (app/ingestion/refresh.py) removes it.
+- The queries are separate statements, not one snapshot, so during an ingestion a
   response can disagree with itself by one batch; that is harmless for an admin page.
 - The first two queries read every row of law.statute_chunks; on the full corpus they take
   under 100 ms (measured on 2026-10-07).
@@ -27,8 +28,10 @@ from sqlalchemy import Row, distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.models import CorpusRun, StatuteChunk
+from app.models.corpus_run import STATUTE_CORPUS
 from app.schemas.statute_status import (
     JurisdictionStatus,
+    RefreshRun,
     SampleSection,
     SourceStatus,
     StatuteStatusResponse,
@@ -36,6 +39,8 @@ from app.schemas.statute_status import (
 
 # Enough to see that real law is stored, few enough to read.
 SAMPLE_COUNT = 5
+# How many statute runs the "Refresh runs" table shows.
+RECENT_RUN_COUNT = 5
 
 
 def statute_status(db: Session) -> StatuteStatusResponse:
@@ -76,6 +81,20 @@ def statute_status(db: Session) -> StatuteStatusResponse:
                 title=row.title,
             )
             for row in samples
+        ],
+        recent_runs=[
+            RefreshRun(
+                run_id=run.id,
+                source_name=run.source_name,
+                status=run.status,
+                started_at=run.started_at,
+                finished_at=run.finished_at,
+                sections_added=run.sections_added,
+                sections_removed=run.sections_removed,
+                current_through=run.current_through,
+                error=run.error,
+            )
+            for run in recent_runs(db)
         ],
     )
 
@@ -138,3 +157,19 @@ def sample_rows(db: Session) -> Sequence[Row]:
         .limit(SAMPLE_COUNT)
     )
     return db.execute(statement).all()
+
+
+def recent_runs(db: Session) -> Sequence[CorpusRun]:
+    """The RECENT_RUN_COUNT newest statute runs, every status included, newest first.
+
+    Unlike the sources above, these are read from law.corpus_runs alone, so a run that wrote
+    nothing or failed before writing is listed too: a refresh that found nothing new, or one
+    whose download failed, must still show on the page.
+    """
+    statement = (
+        select(CorpusRun)
+        .where(CorpusRun.corpus_type == STATUTE_CORPUS)
+        .order_by(CorpusRun.started_at.desc(), CorpusRun.id.desc())
+        .limit(RECENT_RUN_COUNT)
+    )
+    return db.scalars(statement).all()

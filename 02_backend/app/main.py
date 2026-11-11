@@ -19,6 +19,7 @@ from app.routers import (
     auth,
     case_law_status,
     classifications,
+    clause_questions,
     documents,
     evaluation,
     explanations,
@@ -103,6 +104,7 @@ app.include_router(matters.router)
 app.include_router(matter_items.router)
 app.include_router(documents.router)
 app.include_router(explanations.router)
+app.include_router(clause_questions.router)
 app.include_router(users.router)
 app.include_router(matter_notes.router)
 app.include_router(evaluation.router)

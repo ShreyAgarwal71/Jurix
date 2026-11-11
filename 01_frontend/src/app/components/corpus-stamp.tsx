@@ -1,6 +1,9 @@
 export type Corpus = {
   source_name: string | null;
   last_refreshed: string | null;
+  // What the text is current through, as in "release point 119-138 (November 3, 2026)".
+  // Optional: a retrieval stored before this field existed has none.
+  current_through?: string | null;
 };
 
 function formatTime(iso: string): string | null {
@@ -15,6 +18,7 @@ export function CorpusStamp({ corpus }: { corpus?: Corpus | null }) {
   const name = corpus?.source_name ?? null;
   const iso = corpus?.last_refreshed ?? null;
   const time = iso ? formatTime(iso) : null;
+  const currentThrough = corpus?.current_through ?? null;
   return (
     <p className="text-xs">
       {name && (
@@ -29,6 +33,9 @@ export function CorpusStamp({ corpus }: { corpus?: Corpus | null }) {
       ) : (
         "Refresh date unavailable"
       )}
+      {currentThrough
+        ? ` · Current through ${currentThrough}`
+        : " · Current-through date unavailable"}
     </p>
   );
 }

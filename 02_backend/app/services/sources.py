@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.case_law_chunk import CaseLawChunk
-from app.models.corpus_run import CorpusRun
+from app.models.corpus_run import CASE_LAW_CORPUS, STATUTE_CORPUS, SUCCEEDED, CorpusRun
 from app.models.statute_chunk import StatuteChunk
 
 # The code a statute comes from, by jurisdiction, as pages name its source; a case names its court.
@@ -45,6 +45,7 @@ def get_source(db: Session, source_id: int) -> dict | None:
         "corpus": {
             "source_name": source_name(first),
             "last_refreshed": last_refreshed(db, first.corpus_run_id),
+            "current_through": current_through(db, first.corpus_run_id),
         },
     }
     if statute_chunks:
@@ -97,3 +98,27 @@ def last_refreshed(db: Session, corpus_run_id: int) -> datetime | None:
             CorpusRun.records_added > 0,
         )
     )  # max() skips NULL finished_at; no qualifying run gives None
+
+
+def current_through(db: Session, corpus_run_id: int) -> str | None:
+    """What a chunk's text is current through, shown as "Current through <label>" (T-131).
+
+    A statute chunk shows the label of the run that last wrote it, since a small refresh
+    rewrites only some titles and the others keep their older text. An opinion shows the label
+    of the newest succeeded case-law run, since that label is the newest decision date stored
+    and every opinion is as current as the corpus around it: an opinion stored in October does
+    not keep October's line. None when the run, or its label, is unknown.
+
+    Reusable for search results: pass each hit's corpus_run_id.
+    """
+    run = db.get(CorpusRun, corpus_run_id)
+    if run is None:
+        return None
+    if run.corpus_type == STATUTE_CORPUS:
+        return run.current_through
+    return db.scalar(
+        select(CorpusRun.current_through)
+        .where(CorpusRun.corpus_type == CASE_LAW_CORPUS, CorpusRun.status == SUCCEEDED)
+        .order_by(CorpusRun.id.desc())
+        .limit(1)
+    )

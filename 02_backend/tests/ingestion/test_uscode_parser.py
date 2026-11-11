@@ -13,6 +13,7 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,7 @@ from app.ingestion.statutes.uscode import (
     parse_release_point,
     parse_title_zip,
     parse_uslm,
+    release_date_in_page,
     title_zip_url,
 )
 from tests.ingestion.helpers import forbid_fetch, stub_fetch, zip_bytes
@@ -435,6 +437,33 @@ def test_page_without_the_all_titles_link_is_rejected():
         find_release_point_in_page(maintenance_page)
 
 
+def test_release_date_is_read_from_todays_download_page():
+    # The sentence of the page as served on 2026-11-11, in its written-out format.
+    page = (Path(__file__).parent / "fixtures" / "uscode_download_page_excerpt.html").read_text()
+
+    assert release_date_in_page(page, ReleasePoint("119", "138")) == date(2026, 11, 3)
+
+
+def test_release_date_is_read_in_the_numeric_format_and_by_the_law_a_token_names():
+    # The page archived in August 2026 wrote month/day/year, and named the law, not the token.
+    page = "<p>All files are current through Public Law 119-102 (07/12/2026).</p>"
+
+    assert release_date_in_page(page, ReleasePoint("119", "102not101")) == date(2026, 7, 12)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        pytest.param("<h3>Public Law 119-138</h3>", id="no-date"),
+        pytest.param("current through Public Law 119-13 (May 1, 2026)", id="another-law"),
+        pytest.param("current through Public Law 119-138 (02/30/2026)", id="no-such-day"),
+        pytest.param("current through Public Law 119-138 (Smarch 3, 2026)", id="no-such-month"),
+    ],
+)
+def test_page_without_a_date_for_the_release_point_gives_none(page):
+    assert release_date_in_page(page, ReleasePoint("119", "138")) is None
+
+
 def test_title_zip_url_follows_the_release_point_layout():
     url = title_zip_url(4, ReleasePoint(congress="119", token="102not101"))
 
@@ -447,20 +476,23 @@ def test_title_zip_url_follows_the_release_point_layout():
 # --- Fetching and zips ---------------------------------------------------------------------------
 
 
-def test_discover_release_point_reads_the_fetched_page(monkeypatch):
+def test_discover_release_point_reads_the_page_at_its_new_address_first(monkeypatch):
     page = b'<a href="releasepoints/us/pl/119/102not101/xml_uscAll@119-102not101.zip">XML</a>'
     requested = stub_fetch(monkeypatch, page)
 
     assert discover_release_point(EXAMPLE_BASE_URL) == RELEASE_POINT
-    assert requested == ["https://example.test/download/download.shtml"]
+    # Since 2026-11-11 the page lives beside the download area, not inside it.
+    assert requested == ["https://example.test/download.html"]
 
 
-def test_discover_release_point_names_the_page_in_its_error(monkeypatch):
+def test_discover_release_point_names_both_pages_in_its_error(monkeypatch):
     stub_fetch(monkeypatch, b"<html><body><h1>Under Maintenance</h1></body></html>")
-    page_url = "https://example.test/download/download.shtml"
 
-    with pytest.raises(ValueError, match=re.escape(page_url)):
+    with pytest.raises(ValueError, match="no xml_uscAll release point link") as error:
         discover_release_point(EXAMPLE_BASE_URL)
+
+    assert "https://example.test/download.html" in str(error.value)
+    assert "https://example.test/download/download.shtml" in str(error.value)
 
 
 def test_download_title_saves_the_fetched_zip_under_the_release_point(tmp_path, monkeypatch):

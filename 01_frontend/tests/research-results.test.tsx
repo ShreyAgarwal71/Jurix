@@ -234,6 +234,24 @@ describe("research results page", () => {
     screen.getByText("▲ words only");
   });
 
+  it("shows each hit's current-through label, and the unavailable line for a hit without one", async () => {
+    // Only the first hit carries the field; the other two are shaped like hits of a retrieval
+    // stored before current_through existed, and must still render.
+    mocks.apiRequest.mockResolvedValue({
+      ...FOUND,
+      hits: [{ ...STATUTE, current_through: "the 2026 edition" }, CASE, FEDERAL],
+    });
+    render(<ResultsPage />);
+
+    await screen.findByText("Return of deposits; deductions; liability");
+
+    const stamp = screen.getByText(/Current through the 2026 edition/);
+    expect(stamp.textContent?.replace(/\s+/g, " ")).toBe(
+      `Source: Indiana Code · Corpus last refreshed on ${shownTime(STATUTE.corpus_refreshed_at)} · Current through the 2026 edition`,
+    );
+    expect(screen.getAllByText(/· Current-through date unavailable$/)).toHaveLength(2);
+  });
+
   it("shows the scope and each hit's jurisdiction (criterion 2)", async () => {
     render(<ResultsPage />);
 

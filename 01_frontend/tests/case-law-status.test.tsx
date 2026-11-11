@@ -78,6 +78,10 @@ const STATUS = {
       finished_at: "2026-10-18T14:05:00Z",
       records_added: 5,
       records_skipped: 0,
+      sections_added: 4,
+      sections_removed: 0,
+      current_through: "October 14, 2026, the newest opinion's date",
+      error: null,
     },
     {
       run_id: 330,
@@ -88,6 +92,35 @@ const STATUS = {
       finished_at: "2026-10-11T14:52:24Z",
       records_added: 20,
       records_skipped: 3,
+      sections_added: 18,
+      sections_removed: 0,
+      current_through: "October 2, 2026, the newest opinion's date",
+      error: null,
+    },
+    {
+      run_id: 329,
+      corpus_type: "case_law",
+      source_name: "courtlistener",
+      status: "failed",
+      started_at: "2026-10-10T14:00:00Z",
+      finished_at: "2026-10-10T14:01:00Z",
+      records_added: 0,
+      records_skipped: 0,
+      sections_added: null,
+      sections_removed: null,
+      current_through: null,
+      error: "adding new opinions: CourtListenerError: COURTLISTENER_API_TOKEN is missing from .env",
+    },
+    {
+      // A run from before the counts and label existed: the API leaves the new fields out.
+      run_id: 300,
+      corpus_type: "case_law",
+      source_name: "courtlistener",
+      status: "succeeded",
+      started_at: "2026-10-01T14:00:00Z",
+      finished_at: "2026-10-01T14:10:00Z",
+      records_added: 7,
+      records_skipped: 1,
     },
   ],
   disclaimer: "Research, not legal advice.",
@@ -281,7 +314,30 @@ describe("case-law status page", () => {
     screen.getByText("#330");
     const rows = screen.getAllByRole("row");
     const cells = Array.from(rows[2].querySelectorAll("td"), (cell) => cell.textContent);
-    expect(cells.slice(-2)).toEqual(["20", "3"]); // run 330 saved 20 and skipped 3
+    // Run 330 saved 20 and skipped 3 (columns Saved and Skipped, before the three T-131 added).
+    expect(cells.slice(-5, -3)).toEqual(["20", "3"]);
+  });
+
+  it("shows what each run added and removed, its current-through label, and a failed run's error", async () => {
+    render(<CaseLawStatusPage />);
+    await screen.findByRole("heading", { name: "Recent ingestion runs" });
+    const headers = Array.from(document.querySelectorAll("th"), (cell) => cell.textContent);
+    expect(headers.slice(-3)).toEqual(["Added", "Removed", "Current through"]);
+    // Each row's cells: Run, Finished, Type, Status, Saved, Skipped, Added, Removed, Current through.
+    function cellsOf(runId: number) {
+      const row = screen.getByText(`#${runId}`).closest("tr");
+      return Array.from(row!.querySelectorAll("td"), (cell) => cell.textContent);
+    }
+    const succeeded = cellsOf(330);
+    expect(succeeded[3]).toBe("succeeded");
+    expect(succeeded.slice(-3)).toEqual(["18", "0", "October 2, 2026, the newest opinion's date"]);
+    const failed = cellsOf(329);
+    expect(failed[3]).toBe(
+      "failed: adding new opinions: CourtListenerError: COURTLISTENER_API_TOKEN is missing from .env",
+    );
+    expect(failed.slice(-3)).toEqual(["—", "—", "—"]);
+    // A run listed without the new fields still renders, with dashes.
+    expect(cellsOf(300).slice(-3)).toEqual(["—", "—", "—"]);
   });
 
   it("runs the test query on the case law and lists what it found", async () => {

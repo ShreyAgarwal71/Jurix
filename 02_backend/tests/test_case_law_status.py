@@ -286,6 +286,35 @@ def test_db_a_new_run_is_listed_first_with_its_saved_and_skipped_counts(admin_cl
     assert newest["finished_at"] == FUTURE_WRITTEN
 
 
+# The fields T-131 added to each recent run.
+FOUR_FIELDS = ("sections_added", "sections_removed", "current_through", "error")
+
+
+def test_db_recent_runs_carry_their_counts_label_and_error(admin_client, session):
+    refresh = add_run(session)
+    refresh.sections_added, refresh.sections_removed = 4, 0
+    refresh.current_through = "October 14, 2026, the newest opinion's date"
+    failed = add_run(session)
+    failed.status, failed.error = "failed", "adding new opinions: CourtListenerError: HTTP 401"
+    session.flush()
+
+    newest, before_it = get_status(admin_client)["recent_runs"][:2]
+
+    assert (newest["run_id"], before_it["run_id"]) == (failed.id, refresh.id)
+    assert {key: newest[key] for key in FOUR_FIELDS} == {
+        "sections_added": None,
+        "sections_removed": None,
+        "current_through": None,
+        "error": "adding new opinions: CourtListenerError: HTTP 401",
+    }
+    assert {key: before_it[key] for key in FOUR_FIELDS} == {
+        "sections_added": 4,
+        "sections_removed": 0,
+        "current_through": "October 14, 2026, the newest opinion's date",
+        "error": None,
+    }
+
+
 def test_db_a_rerun_of_stored_opinions_adds_a_run_but_not_an_opinion(admin_client, session):
     external_id = add_opinion(session, add_run(session), chunks=2)
     before = get_status(admin_client)

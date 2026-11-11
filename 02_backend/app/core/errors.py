@@ -120,6 +120,7 @@ ERROR_MESSAGES = {
         "Something went wrong on our side. Try again, and tell the team if it keeps happening."
     ),
     "document_not_found": "Document not found.",
+    "clause_not_found": "Clause or question not found. Reopen the document.",
     # Matters and their items (US-01-F, US-04-F): the codes the services raise, so the
     # envelope names them instead of the generic request_failed.
     "matter_not_found": "Matter not found.",
