@@ -17,7 +17,8 @@ class Operation(Base):
     __tablename__ = "operations"
     __table_args__ = (
         CheckConstraint(
-            "operation IN ('extract_facts', 'generate_answer', 'explain_document', 'evaluation')",
+            "operation IN ('extract_facts', 'generate_answer', "
+            "'explain_document', 'classify_document', 'evaluation')",
             name="operation_valid_operation",
         ),
         CheckConstraint(
@@ -64,6 +65,13 @@ class Operation(Base):
     unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # A completed job's result, such as {"kind": "document", "document_id": "..."}.
     # none_as_null: None is stored as SQL NULL, not as the JSON value null.
+    # Saved request options used by the worker, such as jurisdiction.
+    input_data: Mapped[dict] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
     result: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     # A failed job's safe error: {"code", "message", "retryable", "details"}; None as SQL NULL.
     error: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)

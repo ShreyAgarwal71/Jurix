@@ -17,6 +17,10 @@ from app.schemas.documents import (
     DocumentResponse,
     PasteDocumentRequest,
 )
+from app.services.classifications import (
+    classification_progress,
+    risks_by_clause,
+)
 from app.services.documents import (
     MAX_FILE_BYTES,
     create_pasted_document,
@@ -41,6 +45,14 @@ def build_document_response(
         db,
         user_id,
         document_id,
+    )
+    risks = risks_by_clause(db, document.id)
+    risk_progress = classification_progress(
+        db,
+        user_id,
+        document.id,
+        total=len(clauses),
+        flagged=len(risks),
     )
     found = explanations_by_clause(db, document.id)
     progress = explanation_progress(
@@ -73,10 +85,12 @@ def build_document_response(
                 end_char=clause.end_char,
                 **(clause.structure or {}),
                 explanation=found.get(clause.id),
+                risk=risks.get(clause.id),
             )
             for clause in clauses
         ],
         explanation_progress=progress,
+        classification_progress=risk_progress,
     )
 
 

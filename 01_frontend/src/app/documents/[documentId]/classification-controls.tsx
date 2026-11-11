@@ -1,0 +1,227 @@
+"use client";
+
+import { useAuth } from "@clerk/nextjs";
+import { useEffect, useRef, useState } from "react";
+
+import {
+  getJob,
+  isJobEnvelope,
+  startClassification,
+  type DocumentDetail,
+  type JobEnvelope,
+} from "@/lib/documents";
+import { getSettings, type Jurisdiction } from "@/lib/settings";
+
+function active(status: string) {
+  return status === "queued" || status === "running";
+}
+
+type Props = {
+  document: DocumentDetail;
+  onChanged: () => void;
+};
+
+export function ClassificationControls({ document, onChanged }: Props) {
+  const { getToken } = useAuth();
+  const progress = document.classification_progress;
+  const [jurisdiction, setJurisdiction] = useState<Jurisdiction | "">(
+    progress?.jurisdiction ?? "",
+  );
+  const [job, setJob] = useState<JobEnvelope | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [pollPaused, setPollPaused] = useState(false);
+  const [message, setMessage] = useState("");
+  const [settingsError, setSettingsError] = useState("");
+  const touched = useRef(false);
+  const starting = useRef(false);
+
+  const status = job?.status ?? progress?.status ?? "not_started";
+  const processing = active(status);
+  const jobId = job?.job_id ?? progress?.job_id ?? null;
+  const followedJobId = processing && !pollPaused ? jobId : null;
+  const labelled = job?.progress?.completed ?? progress?.labelled ?? 0;
+  const total = progress?.total ?? document.clause_count;
+  const complete = total > 0 && labelled === total && !processing;
+  const explaining =
+    document.explanation_progress?.status === "queued" ||
+    document.explanation_progress?.status === "running";
+
+  useEffect(() => {
+    if (progress?.jurisdiction) return;
+
+    let live = true;
+
+    async function loadDefault() {
+      try {
+        const settings = await getSettings(await getToken());
+        if (live && !touched.current) {
+          setJurisdiction(settings.default_jurisdiction ?? "");
+        }
+      } catch {
+        if (live) {
+          setSettingsError(
+            "Your saved jurisdiction could not be loaded. Choose one below.",
+          );
+        }
+      }
+    }
+
+    void loadDefault();
+
+    return () => {
+      live = false;
+    };
+  }, [getToken, progress?.jurisdiction]);
+
+  useEffect(() => {
+    if (!followedJobId) return;
+
+    let live = true;
+
+    const timer = setTimeout(async () => {
+      try {
+        const next = await getJob(await getToken(), followedJobId);
+        if (!live) return;
+
+        setJob(next);
+        onChanged();
+      } catch (error) {
+        if (!live) return;
+
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Labelling progress could not be checked. Try again.",
+        );
+        setPollPaused(true);
+      }
+    }, 2000);
+
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [followedJobId, job, getToken, onChanged]);
+
+  async function start() {
+    if (!jurisdiction || starting.current) return;
+
+    starting.current = true;
+    setSubmitting(true);
+    setMessage("");
+
+    try {
+      const result = await startClassification(
+        await getToken(),
+        document.document_id,
+        jurisdiction,
+      );
+
+      setPollPaused(false);
+
+      if (isJobEnvelope(result)) {
+        setJob(result);
+      } else {
+        setJob(null);
+      }
+
+      onChanged();
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Clause labelling could not start. Try again.",
+      );
+    } finally {
+      starting.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  const error =
+    message ||
+    job?.error?.message ||
+    (status === "failed"
+      ? "Clause labelling did not finish. Label the rest to continue."
+      : "");
+
+  return (
+    <section aria-labelledby="risk-controls-heading" className="space-y-3">
+      <h3 id="risk-controls-heading" className="font-semibold">
+        Risk labels
+      </h3>
+
+      <p className="text-sm">
+        Labels identify clause types, not whether they are enforceable.
+      </p>
+
+      {settingsError && <p role="status">{settingsError}</p>}
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1" htmlFor="risk-jurisdiction">
+          Jurisdiction
+          <select
+            id="risk-jurisdiction"
+            value={jurisdiction}
+            disabled={processing || submitting || complete}
+            onChange={(event) => {
+              touched.current = true;
+              setJurisdiction(event.target.value as Jurisdiction | "");
+            }}
+            className="min-h-11 rounded-lg border bg-inherit px-3"
+          >
+            <option value="">Choose a jurisdiction</option>
+            <option value="US-IN">Indiana + federal law</option>
+            <option value="US-FED">Federal law only</option>
+          </select>
+        </label>
+
+        {!complete && (
+          <button
+            type="button"
+            onClick={start}
+            disabled={
+              !jurisdiction ||
+              submitting ||
+              explaining ||
+              (processing && !pollPaused)
+            }
+            className="min-h-11 rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
+          >
+            {submitting
+              ? "Starting…"
+              : pollPaused
+                ? "Resume checking progress"
+                : status === "failed"
+                  ? "Label the rest"
+                  : "Label risky clauses"}
+          </button>
+        )}
+      </div>
+
+      {explaining && (
+        <p>Wait for clause explanations to finish before starting labelling.</p>
+      )}
+
+      {processing && (
+        <p role="status">
+          Labelled {labelled} of {total} clauses
+        </p>
+      )}
+
+      {(job?.wait_seconds ?? 0) > 0 && (
+        <p>
+          Waiting for the shared AI service — about {job?.wait_seconds} seconds.
+        </p>
+      )}
+
+      {complete && <p role="status">All {total} clauses checked.</p>}
+
+      {error && (
+        <p role="alert" className="text-red-700 dark:text-red-300">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

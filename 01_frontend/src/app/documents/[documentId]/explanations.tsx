@@ -2,6 +2,8 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useRef, useState } from "react";
+import { ClassificationControls } from "./classification-controls";
+import { RiskLabel, RiskLegend } from "./risk-labels";
 
 import {
   getJob,
@@ -41,6 +43,20 @@ export function ClauseList({ document, progress, onChanged }: Props) {
   const [showFullText, setShowFullText] = useState(false);
   const [selectedClause, setSelectedClause] = useState<Clause | null>(null);
 
+  const [flaggedOnly, setFlaggedOnly] = useState(false);
+
+  const visibleClauses = flaggedOnly
+    ? document.clauses.filter((clause) => Boolean(clause.risk))
+    : document.clauses;
+
+  const flaggedCount = document.clauses.filter((clause) =>
+    Boolean(clause.risk),
+  ).length;
+
+  const hasClassification =
+    document.classification_progress !== undefined &&
+    document.classification_progress.status !== "not_started";
+
   function openClause(clause: Clause) {
     setSelectedClause(clause);
     setShowFullText(true);
@@ -70,6 +86,31 @@ export function ClauseList({ document, progress, onChanged }: Props) {
         onChanged={onChanged}
       />
 
+      <ClassificationControls
+        key={document.document_id}
+        document={document}
+        onChanged={onChanged}
+      />
+
+      {hasClassification && (
+        <p className="font-semibold">
+          {flaggedCount} of {document.clause_count} clauses flagged
+        </p>
+      )}
+
+      <RiskLegend />
+
+      {!showFullText && (
+        <label className="flex min-h-11 items-center gap-2">
+          <input
+            type="checkbox"
+            checked={flaggedOnly}
+            onChange={(event) => setFlaggedOnly(event.target.checked)}
+          />
+          Flagged clauses only
+        </label>
+      )}
+
       <div id="document-content">
         {showFullText ? (
           <FullDocumentText
@@ -82,7 +123,17 @@ export function ClauseList({ document, progress, onChanged }: Props) {
               <p>No saved clauses are available for this document.</p>
             )}
 
-            {document.clauses.map((clause) => (
+            {flaggedOnly &&
+              visibleClauses.length === 0 &&
+              document.clauses.length > 0 && (
+                <p>
+                  {document.classification_progress?.status === "completed"
+                    ? "No clauses were flagged."
+                    : "No flagged clauses are available yet."}
+                </p>
+              )}
+
+            {visibleClauses.map((clause) => (
               <article
                 key={clause.clause_id}
                 className="space-y-3 rounded-lg border p-4"
@@ -99,6 +150,7 @@ export function ClauseList({ document, progress, onChanged }: Props) {
                 </h3>
 
                 <ClauseText clause={clause} />
+                <RiskLabel risk={clause.risk} />
 
                 <ClauseExplanation clause={clause} progress={progress} />
               </article>
