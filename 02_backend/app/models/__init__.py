@@ -3,6 +3,7 @@ from app.models.answer import Answer
 from app.models.case_law_chunk import CaseLawChunk
 from app.models.clause import Clause
 from app.models.clause_explanation import ClauseExplanation
+from app.models.clause_question import ClauseQuestion
 from app.models.corpus_run import CorpusRun
 from app.models.documents import Document
 from app.models.evaluation_run import EvaluationRun
@@ -22,6 +23,7 @@ __all__ = [
     "CaseLawChunk",
     "Clause",
     "ClauseExplanation",
+    "ClauseQuestion",
     "CorpusRun",
     "Document",
     "EvaluationRun",
