@@ -5,6 +5,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import LAW_SCHEMA, Base
 
+# Values of law.corpus_runs.corpus_type and .status that the services read. The ingestion
+# commands write the same strings (CORPUS_TYPE and SUCCEEDED in app/ingestion); they are named
+# here because the services must not import the ingestion modules.
+STATUTE_CORPUS, CASE_LAW_CORPUS = "statute", "case_law"
+SUCCEEDED = "succeeded"
+
 
 class CorpusRun(Base):
     """One ingestion run for one upstream source; the basis for the "last refreshed" date."""

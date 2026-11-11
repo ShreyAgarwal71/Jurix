@@ -69,7 +69,7 @@ def find_hits(db: Session, text: str, jurisdiction: str) -> list[RetrievalHit]:
     Its own function so that the tests can replace the search, which needs the corpus and the
     embedding model.
     """
-    refreshed: dict = {}  # each corpus run's refresh time, read once
+    refreshed: dict = {}  # each corpus run's refresh time and label, read once
     found = search(db, text, jurisdiction)
     return [hit_for(db, fused, rank, refreshed) for rank, fused in enumerate(found, start=1)]
 

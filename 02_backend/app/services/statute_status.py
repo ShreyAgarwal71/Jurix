@@ -28,6 +28,7 @@ from sqlalchemy import Row, distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.models import CorpusRun, StatuteChunk
+from app.models.corpus_run import STATUTE_CORPUS
 from app.schemas.statute_status import (
     JurisdictionStatus,
     RefreshRun,
@@ -35,7 +36,6 @@ from app.schemas.statute_status import (
     SourceStatus,
     StatuteStatusResponse,
 )
-from app.services.sources import STATUTE_CORPUS
 
 # Enough to see that real law is stored, few enough to read.
 SAMPLE_COUNT = 5

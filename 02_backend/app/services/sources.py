@@ -4,13 +4,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.case_law_chunk import CaseLawChunk
-from app.models.corpus_run import CorpusRun
+from app.models.corpus_run import CASE_LAW_CORPUS, STATUTE_CORPUS, SUCCEEDED, CorpusRun
 from app.models.statute_chunk import StatuteChunk
 
 # The code a statute comes from, by jurisdiction, as pages name its source; a case names its court.
 STATUTE_SOURCE_NAMES = {"US-IN": "Indiana Code", "US-FED": "United States Code"}
-# law.corpus_runs.corpus_type of a statute run, and of a case-law run (the ingestion commands').
-STATUTE_CORPUS, CASE_LAW_CORPUS = "statute", "case_law"
 
 
 def _chunks_of_source(db: Session, model, source_id: int):
@@ -120,7 +118,7 @@ def current_through(db: Session, corpus_run_id: int) -> str | None:
         return run.current_through
     return db.scalar(
         select(CorpusRun.current_through)
-        .where(CorpusRun.corpus_type == CASE_LAW_CORPUS, CorpusRun.status == "succeeded")
+        .where(CorpusRun.corpus_type == CASE_LAW_CORPUS, CorpusRun.status == SUCCEEDED)
         .order_by(CorpusRun.id.desc())
         .limit(1)
     )

@@ -40,17 +40,19 @@ from app.core.db import SessionLocal, engine
 from app.ingestion.case_law import ingest as case_law_ingest
 from app.ingestion.case_law.courtlistener import iter_opinions
 from app.ingestion.case_law.records import COURTS, Opinion
-from app.ingestion.runs import describe_error, indiana_label, uscode_label
+from app.ingestion.runs import USCODE_SITE, describe_error, indiana_label, uscode_label
 from app.ingestion.statutes.indiana import JURISDICTION as INDIANA_JURISDICTION
 from app.ingestion.statutes.indiana import code_titles, download_code, parse_code_zip
 from app.ingestion.statutes.ingest import CORPUS_TYPE as STATUTE_CORPUS_TYPE
 from app.ingestion.statutes.ingest import (
     FAILED,
+    INDIANA,
     INDIANA_SOURCE_NAME,
     INDIANA_TIME_ZONE,
     INDIANA_YEAR,
     LOG_FORMAT,
     SUCCEEDED,
+    USCODE,
     USCODE_SOURCE_NAME,
     UnknownTitleError,
     check_titles,
@@ -77,14 +79,15 @@ from app.models.statute_chunk import StatuteChunk as StatuteChunkRow
 
 log = logging.getLogger(__name__)
 
-USCODE, INDIANA, CASE_LAW = "uscode", "indiana", "case_law"
+# The --source names: USCODE and INDIANA are the ingestion command's own; case law is added here.
+CASE_LAW = "case_law"
 SOURCES = [USCODE, INDIANA, CASE_LAW]  # also the order in which the steps run
 STATUTE_SOURCES = (USCODE, INDIANA)
 # How each source is named in the line printed for it.
 SOURCE_LABELS = {USCODE: "U.S. Code", INDIANA: "Indiana Code", CASE_LAW: "Case law"}
-# The source name of a failed U.S. Code run whose release point was never found:
-# USCODE_SOURCE_NAME without a release point, "uscode.house.gov".
-USCODE_UNKNOWN_SOURCE_NAME = USCODE_SOURCE_NAME.format(release_point="").rstrip()
+# The source name of a failed U.S. Code run whose release point was never found: the site
+# alone, "uscode.house.gov", which is USCODE_SOURCE_NAME without a release point.
+USCODE_UNKNOWN_SOURCE_NAME = USCODE_SITE
 
 # The stage a failed run's error starts with: what the step was doing when it failed.
 STAGE_RELEASE_POINT = "finding the release point"
@@ -506,13 +509,7 @@ def finish_statute_refresh(
     skipped this time counts as gone; an Indiana section that changed version is one gone and
     one added, because its id carries the version."""
     scope = in_scope(jurisdiction, titles)
-    written = set(
-        session.scalars(
-            select(StatuteChunkRow.external_id)
-            .distinct()
-            .where(*scope, StatuteChunkRow.corpus_run_id == run.id)
-        )
-    )
+    written = stored_ids(session, [*scope, StatuteChunkRow.corpus_run_id == run.id])
     gone = before - written
     run.sections_added = len(written - before)
     run.sections_removed = 0
@@ -535,10 +532,12 @@ def finish_statute_refresh(
 
 
 def refresh_case_law(session: Session, limit: int = CASE_LAW_LIMIT) -> CorpusRun:
-    """Add the opinions each court filed after its own newest stored decision; return the run.
+    """Add the opinions each court filed on or after its newest stored decision date; return
+    the run.
 
     Both courts go into one run. Case law is never removed, so sections_removed is 0, and
-    sections_added counts the opinions that were not stored before.
+    sections_added counts the opinions that were not stored before: the newest day's opinions
+    are read and saved again by every run, and they are not counted twice.
     """
     before_id = highest_run_id(session)
     try:
@@ -563,9 +562,10 @@ def refresh_case_law(session: Session, limit: int = CASE_LAW_LIMIT) -> CorpusRun
         )
 
 
-def stored_opinion_ids(session: Session) -> set[str]:
-    """The external ids (CourtListener opinion ids) of every stored opinion."""
-    return set(session.scalars(select(CaseLawChunkRow.external_id).distinct()))
+def stored_opinion_ids(session: Session, *conditions) -> set[str]:
+    """The external ids (CourtListener opinion ids) of the stored opinions that meet
+    `conditions`; of every stored opinion when none is given."""
+    return set(session.scalars(select(CaseLawChunkRow.external_id).distinct().where(*conditions)))
 
 
 def newest_decision_date(session: Session, court_id: str) -> date | None:
@@ -578,7 +578,8 @@ def newest_decision_date(session: Session, court_id: str) -> date | None:
 def court_opinions(
     court_id: str, filed_after: date | None, limit: int, skipped: Counter[str]
 ) -> Iterator[Opinion]:
-    """One court's opinions filed after `filed_after`, at most `limit` cases, newest first.
+    """One court's opinions filed on or after `filed_after` (CourtListener's bound includes
+    that day), at most `limit` cases, newest first.
 
     Because results come newest first, a court that returns as many cases as the limit may have
     older new opinions that were not reached, and a warning says so. Cases are counted as the
@@ -603,13 +604,7 @@ def court_opinions(
 
 def count_new_opinions(session: Session, run: CorpusRun, before: set[str]) -> None:
     """Record on `run` how many opinions it stored that were not stored before; none removed."""
-    written = set(
-        session.scalars(
-            select(CaseLawChunkRow.external_id)
-            .distinct()
-            .where(CaseLawChunkRow.corpus_run_id == run.id)
-        )
-    )
+    written = stored_opinion_ids(session, CaseLawChunkRow.corpus_run_id == run.id)
     run.sections_added = len(written - before)
     run.sections_removed = 0
     session.commit()

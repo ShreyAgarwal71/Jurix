@@ -55,7 +55,8 @@ from app.ingestion.statutes.uscode import (
 from app.models import CorpusRun
 from app.models.case_law_chunk import CaseLawChunk as CaseLawChunkRow
 from app.models.statute_chunk import StatuteChunk as StatuteChunkRow
-from tests.ingestion.helpers import stub_fetch, zip_bytes
+from tests.ingestion.helpers import forbid_fetch, stub_fetch, zip_bytes
+from tests.ingestion.test_ingest import fail_if_called
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # Lines of https://uscode.house.gov/download.html as served on 2026-11-11.
@@ -113,15 +114,6 @@ class Pauses:
 
     def __call__(self, seconds: float) -> None:
         self.seconds.append(seconds)
-
-
-def fail_if_called(what: str):
-    """A stand-in for `what` that fails the test if it is called, whatever its arguments."""
-
-    def fail(*args, **kwargs):
-        raise AssertionError(f"{what} must not be used")
-
-    return fail
 
 
 def make_run(session: Session, source_name: str, status: str = "succeeded") -> CorpusRun:
@@ -406,7 +398,7 @@ def test_titles_without_exactly_one_statute_source_is_a_usage_error(argv, monkey
 
 def test_unknown_uscode_title_is_a_usage_error_before_the_lock_and_the_network(monkeypatch, capsys):
     monkeypatch.setattr(refresh, "refresh_lock", fail_if_called("refresh_lock"))
-    monkeypatch.setattr(download, "fetch", fail_if_called("download.fetch"))
+    forbid_fetch(monkeypatch)
 
     with pytest.raises(SystemExit) as error:
         refresh.main(["--source", "uscode", "--titles", "4", "53"])
