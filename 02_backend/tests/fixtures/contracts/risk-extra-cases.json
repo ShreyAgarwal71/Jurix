@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "id": "non_compete",
+      "text": "For twelve months after employment ends, the employee must not work for or operate a competing business within twenty miles of the company's office.",
+      "expected_category": "non_compete",
+      "evidence": "must not work for or operate a competing business"
+    },
+    {
+      "id": "confidentiality_only",
+      "text": "After employment ends, the employee must not disclose the company's confidential customer records. This agreement does not restrict employment with another business.",
+      "expected_category": "none",
+      "evidence": null
+    },
+    {
+      "id": "property_use_only",
+      "text": "The tenant must use the apartment as a residence and must not operate a business from the apartment.",
+      "expected_category": "none",
+      "evidence": null
+    },
+    {
+      "id": "non_compete_negated",
+      "text": "The employee may work for a competing business after employment ends. This agreement imposes no restriction on competing employment.",
+      "expected_category": "none",
+      "evidence": null
+    }
+  ]
+}

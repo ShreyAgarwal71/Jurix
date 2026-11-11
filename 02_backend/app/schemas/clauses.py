@@ -1,5 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.classification import RiskResponse
 from app.schemas.explanations import ExplanationResponse
 
 
@@ -14,8 +15,8 @@ class ClauseResponse(BaseModel):
     text: str
     start_char: int = Field(ge=0)
     end_char: int = Field(gt=0)
-
     heading_path: list[str] = Field(default_factory=list)
     section_position: int | None = None
     is_continuation: bool = False
     explanation: ExplanationResponse | None = None
+    risk: RiskResponse | None = None

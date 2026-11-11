@@ -9,6 +9,7 @@ from pydantic import (
     field_serializer,
 )
 
+from app.schemas.classification import ClassificationProgress
 from app.schemas.clauses import ClauseResponse
 from app.schemas.explanations import ExplanationProgress
 
@@ -61,6 +62,7 @@ class DocumentResponse(DocumentSummary):
     text: str
     clauses: list[ClauseResponse]
     explanation_progress: ExplanationProgress
+    classification_progress: ClassificationProgress
 
 
 class DocumentListResponse(BaseModel):

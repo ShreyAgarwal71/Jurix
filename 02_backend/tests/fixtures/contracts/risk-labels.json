@@ -1,0 +1,47 @@
+{
+  "version": "sprint3_risk_v1",
+  "contracts": [
+    {
+      "file": "synthetic-lease.txt",
+      "clause_count": 34,
+      "default_category": "none",
+      "labels": {
+        "13": {
+          "category": "auto_renewal",
+          "evidence": "this Lease renews for another twelve months"
+        },
+        "24": {
+          "category": "unilateral_amendment",
+          "evidence": "which the Landlord may change with 30 days' notice"
+        }
+      }
+    },
+    {
+      "file": "synthetic-terms-of-service.txt",
+      "clause_count": 40,
+      "default_category": "none",
+      "labels": {
+        "18": {
+          "category": "auto_renewal",
+          "evidence": "Your Subscription renews automatically"
+        },
+        "32": {
+          "category": "liability_waiver",
+          "evidence": "we are not liable for any indirect"
+        },
+        "33": {
+          "category": "liability_waiver",
+          "evidence": "limited to the greater of $100"
+        },
+        "35": {
+          "category": "mandatory_arbitration",
+          "evidence": "binding individual arbitration instead of in court"
+        },
+        "40": {
+          "category": "unilateral_amendment",
+          "evidence": "We may change these Terms from time to time."
+        }
+      }
+    }
+  ]
+}

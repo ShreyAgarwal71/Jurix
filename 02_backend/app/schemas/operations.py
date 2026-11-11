@@ -36,7 +36,13 @@ class JobResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     job_id: str
-    operation: Literal["extract_facts", "generate_answer", "explain_document", "evaluation"]
+    operation: Literal[
+        "extract_facts",
+        "generate_answer",
+        "explain_document",
+        "classify_document",
+        "evaluation",
+    ]
     resource_id: str  # the query, retrieval, document or evaluation run, by operation
     status: Literal["queued", "running", "completed", "failed"]
     # The estimated seconds until the next model call may start; 0 once the job has ended.

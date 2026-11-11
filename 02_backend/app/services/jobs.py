@@ -23,9 +23,11 @@ What a reader must know:
 
 import logging
 from collections.abc import Callable
+from typing import Any, Literal, cast
 
 from fastapi import HTTPException
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -47,6 +49,7 @@ TIMEOUT_CODES = {
     "extract_facts": "extraction_timeout",
     "generate_answer": "generation_timeout",
     "explain_document": "explanation_timeout",
+    "classify_document": "classification_timeout",
 }
 
 
@@ -71,6 +74,7 @@ def start_job(
     total: int | None = None,
     unit: str | None = None,
     completed: int = 0,
+    input_data: dict | None = None,
 ) -> Operation:
     """Store a new queued job and return it, or return the job already queued or running for
     this user, operation and resource (the contract's "repeat starts return the same job").
@@ -84,6 +88,7 @@ def start_job(
         completed=None if total is None else completed,
         total=total,
         unit=None if total is None else unit,
+        input_data={} if input_data is None else dict(input_data),
     )
     db.add(job)
     try:
@@ -144,11 +149,12 @@ def get_job(db: Session, user_id: str, job_id: str) -> Operation:
 def claim_job(db: Session, job_id: str) -> Operation | None:
     """Mark the queued job running and return it; None when it is not queued any more (another
     worker claimed it first, or it already ended). One UPDATE, so two workers cannot both win."""
-    claimed = db.execute(
+    result = db.execute(
         update(Operation)
         .where(Operation.id == job_id, Operation.status == "queued")
         .values(status="running")
-    ).rowcount
+    )
+    claimed = cast(CursorResult[Any], result).rowcount
     db.commit()
     return db.get(Operation, job_id) if claimed else None
 
@@ -187,18 +193,31 @@ def envelope(job: Operation) -> JobResponse:
     """The contract's job envelope for a stored job."""
     progress = None
     if job.total is not None:
-        progress = JobProgress(completed=job.completed, total=job.total, unit=job.unit)
+        progress = JobProgress(
+            completed=job.completed if job.completed is not None else 0,
+            total=job.total,
+            unit=cast(Literal["clauses", "cases"], job.unit),
+        )
     return JobResponse(
         job_id=job.id,
-        operation=job.operation,
+        operation=cast(
+            Literal[
+                "extract_facts",
+                "generate_answer",
+                "explain_document",
+                "classify_document",
+                "evaluation",
+            ],
+            job.operation,
+        ),
         resource_id=job.resource_id,
-        status=job.status,
+        status=cast(Literal["queued", "running", "completed", "failed"], job.status),
         # The shared pace's estimate, recomputed on every poll: a queued job's first call and a
         # running job's next one both wait for it. 0 once the job has ended.
         wait_seconds=PACER.wait_seconds() if job.status in ACTIVE_STATUSES else 0,
         progress=progress,
         result=job.result,
-        error=job.error,  # the stored dict, validated as a JobError
+        error=JobError.model_validate(job.error) if job.error is not None else None,
         created_at=job.created_at,
         updated_at=job.updated_at,
     )

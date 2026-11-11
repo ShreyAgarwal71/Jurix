@@ -31,8 +31,10 @@ What a reader must know:
 """
 
 import dataclasses
+from typing import Any, Literal, cast
 from uuid import uuid4
 
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -43,6 +45,7 @@ from app.models.clause_explanation import ClauseExplanation
 from app.models.operation import Operation
 from app.schemas.explanations import ExplanationProgress, ExplanationResponse
 from app.services.advice_check import check_text
+from app.services.classifications import lock_owned_document
 from app.services.clause_explanation import (
     BATCH_SIZE,
     MAX_WORDS,
@@ -69,7 +72,7 @@ NOTES = {  # the model never sees its earlier reply, so a note names the rule, n
 
 def job_client() -> AiClient:
     """The explanation client with no wait ceiling: a job waits its turn, however long."""
-    return dataclasses.replace(explanation_client(), wait_ceiling=None)
+    return dataclasses.replace(cast(Any, explanation_client()), wait_ceiling=None)
 
 
 def problem_with(text: str | None) -> str | None:
@@ -129,9 +132,11 @@ def explain_work(db: Session, job: Operation) -> dict:
     # the pace waits (SessionLocal has expire_on_commit=False, so the clauses stay loaded).
     mark_progress(db, job, completed=stored_count(db, document_id))
     client = job_client()
-    for batch in batches(missing, BATCH_SIZE):
+    # ``batches`` currently carries a duplicate Clause type in its annotation; the stored
+    # clauses are structurally the same objects, so avoid the invariant list mismatch here.
+    for batch in batches(cast(list[Any], missing), BATCH_SIZE):
         try:
-            accepted, failures = explain_clause_batch(client, batch)
+            accepted, failures = explain_clause_batch(client, cast(list[StoredClause], batch))
         except MalformedReplyError:
             raise JobFailure("explanation_invalid_output", retryable=True) from None
         store_explanations(db, document_id, accepted, job)
@@ -171,10 +176,13 @@ def highest_explained_position(db: Session, document_id: str) -> int:
 
 def stored_count(db: Session, document_id: str) -> int:
     """How many of the document's clauses have a stored explanation."""
-    return db.scalar(
-        select(func.count())
-        .select_from(ClauseExplanation)
-        .where(ClauseExplanation.document_id == document_id)
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(ClauseExplanation)
+            .where(ClauseExplanation.document_id == document_id)
+        )
+        or 0
     )
 
 
@@ -214,13 +222,22 @@ def start_explanations(
     no model call); else the job and whether it is new: the job already queued or running for
     the document, or a new queued one whose progress counts the clauses explained before.
     """
+
+    lock_owned_document(db, user_id, document_id)
+
+    if active_job(db, user_id, "classify_document", document_id) is not None:
+        raise HTTPException(409, detail="document_busy")
+
     # 404 document_not_found for another user's document or an unknown id, before any job.
     _, clauses = get_document_with_clauses(db, user_id, document_id)
     explained = stored_count(db, document_id)
     if explained == len(clauses):
+        db.commit()
         return None
+
     active = active_job(db, user_id, "explain_document", document_id)
     if active is not None:
+        db.commit()
         return active, False
     # Of two starts at the same moment, start_job gives the second the first one's job, which
     # the endpoint then hands to run_job a second time: run_job's claim runs it only once.
@@ -251,7 +268,11 @@ def explanation_progress(
     """
     job = latest_job(db, user_id, "explain_document", document_id)
     return ExplanationProgress(
-        status=job.status if job else "not_started",
+        status=(
+            cast(Literal["not_started", "queued", "running", "completed", "failed"], job.status)
+            if job
+            else "not_started"
+        ),
         explained=explained,
         total=total,
         job_id=job.id if job else None,

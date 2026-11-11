@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api";
+import type { Jurisdiction } from "@/lib/settings";
 
 export type DocumentSummary = {
   document_id: string;
@@ -24,6 +25,28 @@ export type Explanation = {
   created_at: string;
 };
 
+export type RiskCategory =
+  | "mandatory_arbitration"
+  | "auto_renewal"
+  | "unilateral_amendment"
+  | "liability_waiver"
+  | "non_compete";
+
+export type ClauseRisk = {
+  category: RiskCategory;
+  reason: string;
+  created_at: string;
+};
+
+export type ClassificationProgress = {
+  status: "not_started" | "queued" | "running" | "completed" | "failed";
+  job_id: string | null;
+  jurisdiction: Jurisdiction | null;
+  labelled: number;
+  flagged: number;
+  total: number;
+};
+
 export type Clause = {
   clause_id: string;
   position: number;
@@ -37,6 +60,7 @@ export type Clause = {
   // This field and DocumentDetail's explanation_progress are optional here although the API
   // always sends them since T-72: older test fixtures do not have them.
   explanation?: Explanation | null; // null until the clause is explained
+  risk?: ClauseRisk | null;
 };
 
 // How far a document's explanations are: `explained` of its `total` clauses have one.
@@ -53,6 +77,7 @@ export type DocumentDetail = DocumentSummary & {
   text: string;
   clauses: Clause[];
   explanation_progress?: ExplanationProgress; // optional: see Clause.explanation
+  classification_progress?: ClassificationProgress;
 };
 
 // The envelope of a model job (03_documents/05 API Contract.md, section 17): the answer to a
@@ -159,4 +184,19 @@ export async function getJob(
   jobId: string,
 ): Promise<JobEnvelope> {
   return apiRequest(`/operations/${encodeURIComponent(jobId)}`, token);
+}
+
+export async function startClassification(
+  token: string | null,
+  documentId: string,
+  jurisdiction: Jurisdiction,
+): Promise<DocumentDetail | JobEnvelope> {
+  return apiRequest(
+    `/documents/${encodeURIComponent(documentId)}/classify`,
+    token,
+    {
+      method: "POST",
+      body: JSON.stringify({ jurisdiction }),
+    },
+  );
 }

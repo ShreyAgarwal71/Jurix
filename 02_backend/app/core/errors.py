@@ -130,6 +130,16 @@ ERROR_MESSAGES = {
     "invalid_cursor": "The list position is invalid. Refresh the list.",
     "matter_note_not_found": "Note not found.",
     "evaluation_not_found": "Evaluation run not found.",
+    "classification_invalid_output": ("Clause labelling returned an invalid result. Try again."),
+    "classification_timeout": "Clause labelling timed out. Try again.",
+    "document_busy": (
+        "This document is still processing. "
+        "Wait for it to finish before starting another operation."
+    ),
+    "classification_scope_conflict": (
+        "Labelling is already running in another jurisdiction. "
+        "Wait for it to finish before changing jurisdiction."
+    ),
 }
 
 
