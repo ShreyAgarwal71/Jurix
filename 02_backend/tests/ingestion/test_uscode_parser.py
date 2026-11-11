@@ -13,6 +13,7 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,7 @@ from app.ingestion.statutes.uscode import (
     parse_release_point,
     parse_title_zip,
     parse_uslm,
+    release_date_in_page,
     title_zip_url,
 )
 from tests.ingestion.helpers import forbid_fetch, stub_fetch, zip_bytes
@@ -433,6 +435,33 @@ def test_page_without_the_all_titles_link_is_rejected():
 
     with pytest.raises(ValueError, match="no xml_uscAll release point link"):
         find_release_point_in_page(maintenance_page)
+
+
+def test_release_date_is_read_from_todays_download_page():
+    # The sentence of the page as served on 2026-11-11, in its written-out format.
+    page = (Path(__file__).parent / "fixtures" / "uscode_download_page_excerpt.html").read_text()
+
+    assert release_date_in_page(page, ReleasePoint("119", "138")) == date(2026, 11, 3)
+
+
+def test_release_date_is_read_in_the_numeric_format_and_by_the_law_a_token_names():
+    # The page archived in August 2026 wrote month/day/year, and named the law, not the token.
+    page = "<p>All files are current through Public Law 119-102 (07/12/2026).</p>"
+
+    assert release_date_in_page(page, ReleasePoint("119", "102not101")) == date(2026, 7, 12)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        pytest.param("<h3>Public Law 119-138</h3>", id="no-date"),
+        pytest.param("current through Public Law 119-13 (May 1, 2026)", id="another-law"),
+        pytest.param("current through Public Law 119-138 (02/30/2026)", id="no-such-day"),
+        pytest.param("current through Public Law 119-138 (Smarch 3, 2026)", id="no-such-month"),
+    ],
+)
+def test_page_without_a_date_for_the_release_point_gives_none(page):
+    assert release_date_in_page(page, ReleasePoint("119", "138")) is None
 
 
 def test_title_zip_url_follows_the_release_point_layout():

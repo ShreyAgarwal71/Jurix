@@ -24,8 +24,11 @@ import zipfile
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import IO
+
+from app.ingestion.runs import MONTH_NAMES
 
 # Used as download.fetch, not imported by name, so that tests can replace download.fetch.
 from app.ingestion.statutes import download
@@ -57,6 +60,13 @@ USCODE_TITLES: list[int] = [n for n in range(1, 55) if n != 53]
 # The token is not always a law number: "102not101" means "through Pub. L. 119-102 except 101".
 RELEASE_POINT_LINK = re.compile(r"releasepoints/us/pl/(\d+)/([0-9a-z]+)/xml_uscAll@\1-\2\.zip")
 RELEASE_POINT_NAME = re.compile(r"(\d+)-([0-9a-z]+)")
+# The law a release point's token names: "102" in "102not101", "138" in "138".
+LAW_NUMBER = re.compile(r"\d+")
+# How the download page dates a release point, after "Public Law 119-138": "(November 3, 2026)"
+# since the site's "temporary format" (2026-11-11), "(07/12/2026)" (month/day/year) before.
+# Each follows the law's name directly, so "Public Law 119-13" never reads 119-138's date.
+WRITTEN_DATE = r" \(([A-Z][a-z]+) (\d{1,2}), (\d{4})\)"
+NUMERIC_DATE = r" \((\d{2})/(\d{2})/(\d{4})\)"
 
 SOURCE_URL_TEMPLATE = (
     "https://uscode.house.gov/view.xhtml"
@@ -172,27 +182,72 @@ def download_page_urls(base_url: str) -> list[str]:
     return [area.rsplit("/", 1)[0] + "/download.html", area + "/" + DOWNLOAD_PAGE]
 
 
-def discover_release_point(base_url: str = USCODE_BASE_URL) -> ReleasePoint:
-    """The release point that the download page currently links to.
+def release_date_in_page(html: str, release_point: ReleasePoint) -> date | None:
+    """The date the download page gives for `release_point`, or None if it gives none.
 
-    Each address of download_page_urls is tried in turn. When none of them holds a release point
-    link, the ValueError names every address tried and why it failed, since the page has moved
-    once already and the reasons tell a moved page from a site that is down.
+    The page names the law, not the release point: "Public Law 119-102 (07/12/2026)" for
+    119-102not101. Both formats seen are read: "(November 3, 2026)" and "(07/12/2026)".
+    """
+    number = LAW_NUMBER.match(release_point.token)
+    if number is None:
+        return None  # a token that does not start with a law's number names no law
+    law = f"Public Law {release_point.congress}-{number.group()}"
+    written = re.search(re.escape(law) + WRITTEN_DATE, html)
+    if written is not None and written.group(1) in MONTH_NAMES:
+        month = MONTH_NAMES.index(written.group(1)) + 1
+        return checked_date(int(written.group(3)), month, int(written.group(2)))
+    numeric = re.search(re.escape(law) + NUMERIC_DATE, html)
+    if numeric is not None:
+        return checked_date(int(numeric.group(3)), int(numeric.group(1)), int(numeric.group(2)))
+    return None
+
+
+def checked_date(year: int, month: int, day: int) -> date | None:
+    """The date, or None for one that does not exist, such as 02/30/2026."""
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class CurrentRelease:
+    """What the download page says about the current release point."""
+
+    release_point: ReleasePoint
+    released: date | None  # the date the page gives for it; None when it gives none
+
+
+def discover_release_point(base_url: str = USCODE_BASE_URL) -> ReleasePoint:
+    """The release point that the download page currently links to; see discover_release."""
+    return discover_release(base_url).release_point
+
+
+def discover_release(base_url: str = USCODE_BASE_URL) -> CurrentRelease:
+    """The release point that the download page currently links to, and its date.
+
+    Both come from one fetch of the page. Each address of download_page_urls is tried in turn.
+    When none of them holds a release point link, the ValueError names every address tried and
+    why it failed, since the page has moved once already and the reasons tell a moved page from
+    a site that is down.
     """
     reasons: list[str] = []
     for page_url in download_page_urls(base_url):
         try:
-            return release_point_at(page_url)
+            return release_at(page_url)
         except (OSError, ValueError) as error:
             reasons.append(f"{page_url}: {error}")
     raise ValueError("No download page holds a release point link. " + " | ".join(reasons))
 
 
-def release_point_at(page_url: str) -> ReleasePoint:
-    """The release point that the page at `page_url` links to; OSError or ValueError if none."""
+def release_at(page_url: str) -> CurrentRelease:
+    """The release point that the page at `page_url` links to, and its date; OSError or
+    ValueError if the page has no release point link."""
     page = io.BytesIO()
     download.fetch(page_url, page)
-    return find_release_point_in_page(page.getvalue().decode("utf-8", errors="replace"))
+    html = page.getvalue().decode("utf-8", errors="replace")
+    release_point = find_release_point_in_page(html)
+    return CurrentRelease(release_point, release_date_in_page(html, release_point))
 
 
 def title_zip_url(title: int, release_point: ReleasePoint, base_url: str = USCODE_BASE_URL) -> str:

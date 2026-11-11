@@ -28,3 +28,7 @@ class CorpusRun(Base):
     sections_removed: Mapped[int | None] = mapped_column(Integer)
     # Why a failed run failed (app/ingestion/runs.py describe_error); NULL unless it failed.
     error: Mapped[str | None] = mapped_column(Text)
+    # What the run's text is current through, shown as "Current through <label>" (migration
+    # 0022; app/ingestion/runs.py builds it), e.g. "release point 119-138 (November 3, 2026)".
+    # NULL when unknown.
+    current_through: Mapped[str | None] = mapped_column(Text)

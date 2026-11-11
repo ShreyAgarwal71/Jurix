@@ -54,6 +54,12 @@ type RecentRun = {
   finished_at: string | null; // null while running
   records_added: number; // opinions saved, re-saved ones included
   records_skipped: number; // documents skipped as malformed, without text...
+  // The four fields below are optional, as older APIs lack them. A count is null when the run
+  // did not take it; for case law a "section" is an opinion, and none is ever removed.
+  sections_added?: number | null; // opinions not stored before
+  sections_removed?: number | null;
+  current_through?: string | null; // e.g. "October 14, 2026, the newest opinion's date"
+  error?: string | null; // why a failed run failed
 };
 
 // The whole response: the totals, one entry per jurisdiction, and the newest opinions.
@@ -81,6 +87,11 @@ const JURISDICTION_NAMES: Partial<Record<string, string>> = {
 // Writes 126863 as 126,863. The locale is fixed so the counts read the same in every browser.
 function formatCount(value: number) {
   return value.toLocaleString("en-US");
+}
+
+// A count the run never took shows as an em dash rather than 0.
+function countOrDash(value: number | null | undefined) {
+  return value == null ? "—" : formatCount(value);
 }
 
 // "1 opinion" / "2 opinions".
@@ -252,8 +263,9 @@ function StatusReport({ status }: { status: CaseLawStatus }) {
 type GetToken = () => Promise<string | null>;
 
 // The latest case-law runs (acceptance criteria 3 and 6): when each ran, what it saved and what
-// it skipped. A re-run of opinions already stored shows here as a new row while the opinion
-// count above stays the same.
+// it skipped, the opinions it added, what the corpus is current through, and why a run failed.
+// A re-run of opinions already stored shows here as a new row while the opinion count above
+// stays the same.
 function RecentRuns({ runs }: { runs: RecentRun[] }) {
   return (
     <section aria-labelledby="runs" className="space-y-2">
@@ -270,7 +282,10 @@ function RecentRuns({ runs }: { runs: RecentRun[] }) {
                 <th className="py-1 pr-3">Type</th>
                 <th className="py-1 pr-3">Status</th>
                 <th className="py-1 pr-3 text-right">Saved</th>
-                <th className="py-1 text-right">Skipped</th>
+                <th className="py-1 pr-3 text-right">Skipped</th>
+                <th className="py-1 pr-3 text-right">Added</th>
+                <th className="py-1 pr-3 text-right">Removed</th>
+                <th className="py-1">Current through</th>
               </tr>
             </thead>
             <tbody>
@@ -279,9 +294,15 @@ function RecentRuns({ runs }: { runs: RecentRun[] }) {
                   <td className="py-1 pr-3">#{run.run_id}</td>
                   <td className="py-1 pr-3"><RunTime at={run.finished_at} /></td>
                   <td className="py-1 pr-3">{run.corpus_type}</td>
-                  <td className="py-1 pr-3">{run.status}</td>
+                  <td className="py-1 pr-3">
+                    {run.status}
+                    {run.status === "failed" && run.error ? `: ${run.error}` : ""}
+                  </td>
                   <td className="py-1 pr-3 text-right">{formatCount(run.records_added)}</td>
-                  <td className="py-1 text-right">{formatCount(run.records_skipped)}</td>
+                  <td className="py-1 pr-3 text-right">{formatCount(run.records_skipped)}</td>
+                  <td className="py-1 pr-3 text-right">{countOrDash(run.sections_added)}</td>
+                  <td className="py-1 pr-3 text-right">{countOrDash(run.sections_removed)}</td>
+                  <td className="py-1">{run.current_through ?? "—"}</td>
                 </tr>
               ))}
             </tbody>

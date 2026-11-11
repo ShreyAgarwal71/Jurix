@@ -40,7 +40,7 @@ from app.core.db import SessionLocal, engine
 from app.ingestion.case_law import ingest as case_law_ingest
 from app.ingestion.case_law.courtlistener import iter_opinions
 from app.ingestion.case_law.records import COURTS, Opinion
-from app.ingestion.runs import describe_error
+from app.ingestion.runs import describe_error, indiana_label, uscode_label
 from app.ingestion.statutes.indiana import JURISDICTION as INDIANA_JURISDICTION
 from app.ingestion.statutes.indiana import code_titles, download_code, parse_code_zip
 from app.ingestion.statutes.ingest import CORPUS_TYPE as STATUTE_CORPUS_TYPE
@@ -66,7 +66,7 @@ from app.ingestion.statutes.uscode import (
     USCODE_BASE_URL,
     USCODE_TITLES,
     ReleasePoint,
-    discover_release_point,
+    discover_release,
     download_title,
 )
 from app.models import CorpusRun
@@ -322,12 +322,13 @@ def refresh_uscode(
 ) -> CorpusRun:
     """Re-ingest the U.S. Code titles that are behind the current release point; return the run.
 
-    `titles` (from --titles) replaces the choice of titles_behind.
+    `titles` (from --titles) replaces the choice of titles_behind. The run's label carries the
+    date the download page gives for the release point, read from the same fetch.
     """
     before_id = highest_run_id(session)
     try:
-        release_point = with_attempts(
-            lambda: discover_release_point(base_url), "Finding the release point", pause
+        release = with_attempts(
+            lambda: discover_release(base_url), "Finding the release point", pause
         )
     except Exception as error:  # noqa: BLE001 (recorded on a failed run; the next step runs)
         return record_failure(
@@ -338,7 +339,9 @@ def refresh_uscode(
             error,
             before_id,
         )
+    release_point = release.release_point
     source_name = USCODE_SOURCE_NAME.format(release_point=release_point.name)
+    label = uscode_label(release_point.name, release.released)
     try:
         if titles is not None:
             chosen = [int(title) for title in titles]
@@ -347,7 +350,7 @@ def refresh_uscode(
         skipped: Counter[str] = Counter()
         if not chosen:
             # Every title is current: a succeeded run that wrote nothing, and nothing to count.
-            return run_ingestion(session, source_name, iter(()), skipped)
+            return run_ingestion(session, source_name, iter(()), skipped, current_through=label)
         sections = uscode_sections(
             chosen,
             release_point,
@@ -357,7 +360,14 @@ def refresh_uscode(
         )
         scope_titles = [str(title) for title in chosen]  # code_title is text
         return refresh_statutes(
-            session, source_name, JURISDICTION, scope_titles, sections, limit, skipped
+            session,
+            source_name,
+            JURISDICTION,
+            scope_titles,
+            sections,
+            limit,
+            skipped,
+            current_through=label,
         )
     except Exception as error:  # noqa: BLE001 (recorded on a failed run; the next step runs)
         return record_failure(
@@ -406,8 +416,9 @@ def refresh_indiana(
 ) -> CorpusRun:
     """Download the Indiana Code afresh and re-ingest it whole, or `titles`; return the run.
 
-    Each section is the version in force today in Indiana. An unknown title raises
-    UnknownTitleError, which main reports as a usage error.
+    Each section is the version in force today in Indiana, and the run's label names the day
+    of the download there. An unknown title raises UnknownTitleError, which main reports as a
+    usage error.
     """
     before_id = highest_run_id(session)
     source_name = INDIANA_SOURCE_NAME.format(year=INDIANA_YEAR)
@@ -419,14 +430,21 @@ def refresh_indiana(
         return record_failure(
             session, STATUTE_CORPUS_TYPE, source_name, STAGE_INDIANA_DOWNLOAD, error, before_id
         )
+    today = datetime.now(INDIANA_TIME_ZONE).date()  # the day of the download, in Indiana
     try:
         if titles is not None:
             check_titles(titles, code_titles(zip_path), f"the {INDIANA_YEAR} Indiana Code")
         skipped: Counter[str] = Counter()
-        as_of = datetime.now(INDIANA_TIME_ZONE).date()
-        sections = parse_code_zip(zip_path, INDIANA_YEAR, as_of, skipped, titles)
+        sections = parse_code_zip(zip_path, INDIANA_YEAR, today, skipped, titles)
         return refresh_statutes(
-            session, source_name, INDIANA_JURISDICTION, titles, sections, limit, skipped
+            session,
+            source_name,
+            INDIANA_JURISDICTION,
+            titles,
+            sections,
+            limit,
+            skipped,
+            current_through=indiana_label(INDIANA_YEAR, today),
         )
     except UnknownTitleError:
         raise  # a usage error, not a failed step
@@ -447,15 +465,17 @@ def refresh_statutes(
     sections: Iterator[StatuteSection],
     limit: int | None,
     skipped: Counter[str],
+    current_through: str | None = None,
 ) -> CorpusRun:
     """Ingest `sections` as one run, then count what changed in its scope and remove what left.
 
     `titles` are the code_title strings of the scope (None: every title of the jurisdiction).
     A run stopped by --limit did not read its whole scope, so it removes nothing.
+    `current_through` is the run's label (see run_ingestion).
     """
     before = stored_ids(session, in_scope(jurisdiction, titles))
     section_chunks = chunk_sections(limited(sections, limit), skipped)
-    run = run_ingestion(session, source_name, section_chunks, skipped)
+    run = run_ingestion(session, source_name, section_chunks, skipped, current_through)
     finish_statute_refresh(session, run, jurisdiction, titles, before, complete=limit is None)
     return run
 

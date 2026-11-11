@@ -45,7 +45,9 @@ from app.ingestion.statutes.indiana import MIN_ZIP_BYTES, download_code
 from app.ingestion.statutes.ingest import UnknownTitleError
 from app.ingestion.statutes.records import StatuteSection, Unit
 from app.ingestion.statutes.uscode import (
+    CurrentRelease,
     ReleasePoint,
+    discover_release,
     discover_release_point,
     download_page_urls,
     find_release_point_in_page,
@@ -66,6 +68,9 @@ NEW_PAGE_URL = "https://example.test/download.html"
 OLD_PAGE_URL = "https://example.test/download/download.shtml"
 MAINTENANCE_PAGE = b"<html><body><h1>Under Maintenance</h1></body></html>"
 RELEASE_POINT = ReleasePoint(congress="119", token="138")
+# What the download page of 2026-11-11 says: the release point and the date it gives for it.
+CURRENT_RELEASE = CurrentRelease(RELEASE_POINT, date(2026, 11, 3))
+CURRENT_LABEL = "release point 119-138 (November 3, 2026)"  # the label of the refresh's runs
 # A title no real code has, so the statute tests' scope holds only the rows they store.
 TEST_TITLE = "T130"
 VECTOR = [0.1] * EMBEDDING_DIM
@@ -204,6 +209,13 @@ def test_release_point_is_found_in_the_download_page_as_served_on_2026_11_11():
     page = DOWNLOAD_PAGE_FIXTURE.read_text(encoding="utf-8")
 
     assert find_release_point_in_page(page) == RELEASE_POINT
+
+
+def test_release_point_and_its_date_come_from_one_fetch_of_the_page(monkeypatch):
+    requested = stub_fetch(monkeypatch, DOWNLOAD_PAGE_FIXTURE.read_bytes())
+
+    assert discover_release(EXAMPLE_BASE_URL) == CURRENT_RELEASE
+    assert requested == [NEW_PAGE_URL]  # one request for both
 
 
 def test_page_lookup_tries_the_new_address_then_the_old(monkeypatch):
@@ -599,7 +611,7 @@ def test_db_failure_inside_ingestion_is_recorded_on_its_own_run_with_its_stage(
     def title_download_fails(title, release_point, base_url):
         raise OSError(f"Could not fetch Title {title}: timed out")
 
-    monkeypatch.setattr(refresh, "discover_release_point", lambda base_url: RELEASE_POINT)
+    monkeypatch.setattr(refresh, "discover_release", lambda base_url: CURRENT_RELEASE)
     monkeypatch.setattr(refresh, "download_title", title_download_fails)
     before_id = highest_id(session)
     pauses = Pauses()
@@ -610,6 +622,8 @@ def test_db_failure_inside_ingestion_is_recorded_on_its_own_run_with_its_stage(
     assert recorded.id == run.id
     assert recorded.source_name == "uscode.house.gov 119-138"
     assert recorded.status == "failed"
+    # Stored when the run began, so the rows a failed run wrote still say where they came from.
+    assert recorded.current_through == CURRENT_LABEL
     assert recorded.error == (
         "refreshing the U.S. Code: OSError: Could not fetch Title 4: timed out"
     )
@@ -620,7 +634,7 @@ def test_db_failure_before_ingestion_writes_a_failed_run_with_its_stage(session,
     def lookup_fails(base_url):
         raise ValueError("No download page holds a release point link.")
 
-    monkeypatch.setattr(refresh, "discover_release_point", lookup_fails)
+    monkeypatch.setattr(refresh, "discover_release", lookup_fails)
     before_id = highest_id(session)
     pauses = Pauses()
 
@@ -639,11 +653,12 @@ def test_db_failure_before_ingestion_writes_a_failed_run_with_its_stage(session,
         None,
     )
     assert recorded.finished_at is not None
+    assert recorded.current_through is None  # no release point, so nothing to be current through
     assert len(pauses.seconds) == 2
 
 
 def test_db_no_title_behind_records_a_succeeded_run_that_wrote_nothing(session, monkeypatch):
-    monkeypatch.setattr(refresh, "discover_release_point", lambda base_url: RELEASE_POINT)
+    monkeypatch.setattr(refresh, "discover_release", lambda base_url: CURRENT_RELEASE)
     monkeypatch.setattr(refresh, "titles_behind", lambda session, source_name: [])
     monkeypatch.setattr(refresh, "download_title", fail_if_called("download_title"))
 
@@ -651,6 +666,7 @@ def test_db_no_title_behind_records_a_succeeded_run_that_wrote_nothing(session, 
 
     assert (run.status, run.records_added) == ("succeeded", 0)
     assert (run.sections_added, run.sections_removed) == (None, None)
+    assert run.current_through == CURRENT_LABEL
 
 
 def test_db_unknown_indiana_title_raises_and_records_no_run(session, tmp_path, monkeypatch):

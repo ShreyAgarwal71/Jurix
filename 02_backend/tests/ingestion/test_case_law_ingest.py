@@ -244,6 +244,15 @@ def test_db_run_is_recorded_as_succeeded_with_the_opinions_saved(session):
     assert run.finished_at is not None
 
 
+def test_db_a_succeeded_run_stores_the_newest_opinions_date_as_its_label(session):
+    # Later than any real opinion, so it is the newest stored whatever the database holds.
+    newest = replace(AEGEAN, external_id="777", decision_date=date(2100, 1, 1))
+
+    run = ingest_opinions(session, [LIVINGSTON, newest])
+
+    assert run.current_through == "January 1, 2100, the newest opinion's date"
+
+
 def test_db_saving_the_same_opinions_twice_updates_rows_in_place(session):
     first = ingest_opinions(session, [LIVINGSTON, AEGEAN])
     rows_after_first = count_rows(session)
@@ -335,6 +344,7 @@ def test_db_failed_run_keeps_what_it_saved_and_is_marked_failed(session, monkeyp
     run = session.scalars(select(CorpusRun).order_by(CorpusRun.id.desc())).first()
     assert run.status == "failed"
     assert run.error == "RuntimeError: embedding service down"
+    assert run.current_through is None  # only a succeeded run says what it is current through
     assert run.records_added == 1
     assert run.finished_at is not None
     assert len(rows_for(session, LIVINGSTON)) == len(chunk_opinion(LIVINGSTON))

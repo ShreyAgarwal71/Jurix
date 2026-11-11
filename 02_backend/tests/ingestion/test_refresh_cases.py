@@ -22,7 +22,7 @@ from app.core.db import engine
 from app.ingestion import refresh
 from app.models.statute_chunk import StatuteChunk as StatuteChunkRow
 from tests.ingestion.test_refresh import (
-    RELEASE_POINT,
+    CURRENT_RELEASE,
     Pauses,
     external_id,
     highest_id,
@@ -72,7 +72,7 @@ def command(session, monkeypatch) -> Pauses:
     monkeypatch.setattr(refresh, "SessionLocal", test_session)
     monkeypatch.setattr(refresh, "USCODE_TITLES", [int(TITLE)])
     monkeypatch.setattr(refresh, "with_attempts", with_recorded_pauses)
-    monkeypatch.setattr(refresh, "discover_release_point", lambda base_url: RELEASE_POINT)
+    monkeypatch.setattr(refresh, "discover_release", lambda base_url: CURRENT_RELEASE)
     return pauses
 
 

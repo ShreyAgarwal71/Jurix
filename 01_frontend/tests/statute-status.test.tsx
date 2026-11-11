@@ -74,6 +74,50 @@ const STATUS = {
   disclaimer: "Research, not legal advice.",
 };
 
+// Three statute runs as GET /admin/statute-status lists them under recent_runs (T-131), newest
+// first: a succeeded refresh, a failed one, and an older run that never counted its sections.
+const RUNS = [
+  {
+    run_id: 412,
+    source_name: "uscode.house.gov 119-138",
+    status: "succeeded",
+    started_at: "2026-11-12T03:00:00Z",
+    finished_at: "2026-11-12T03:40:00Z",
+    sections_added: 1204,
+    sections_removed: 3,
+    current_through: "release point 119-138 (November 3, 2026)",
+    error: null,
+  },
+  {
+    run_id: 411,
+    source_name: "iga.in.gov 2026",
+    status: "failed",
+    started_at: "2026-11-12T02:00:00Z",
+    finished_at: "2026-11-12T02:01:00Z",
+    sections_added: null,
+    sections_removed: null,
+    current_through: null,
+    error: "downloading the Indiana Code: OSError: Could not fetch https://iga.in.gov/ic/2026/2026-Indiana-Code-html.zip: timed out",
+  },
+  {
+    run_id: 300,
+    source_name: "uscode.house.gov 119-102not101",
+    status: "succeeded",
+    started_at: "2026-10-03T02:52:00Z",
+    finished_at: "2026-10-03T03:25:01Z",
+    sections_added: null,
+    sections_removed: null,
+    current_through: "release point 119-102not101",
+    error: null,
+  },
+];
+
+// The cells of the Refresh runs table's row for `runId`, as the reader sees them.
+function runCells(runId: number) {
+  const row = screen.getByText(RUNS.find((run) => run.run_id === runId)!.source_name).closest("tr");
+  return Array.from(row!.querySelectorAll("td"), (cell) => cell.textContent);
+}
+
 // What GET /auth/me answers for an administrator (test data, not a real account).
 const ADMIN = {
   id: 1,
@@ -109,6 +153,44 @@ describe("statute status page", () => {
     screen.getByText(/50 U\.S\.C\. § 4852/);
     expect(mocks.apiRequest).toHaveBeenCalledWith("/auth/me", "test-token");
     expect(mocks.apiRequest).toHaveBeenCalledWith("/admin/statute-status", "test-token");
+  });
+
+  it("still renders a response without recent_runs, with no runs listed", async () => {
+    // STATUS has no recent_runs, as the API answered before T-131.
+    render(<StatuteStatusPage />);
+    await screen.findByRole("heading", { name: "Refresh runs" });
+    screen.getByText("No runs recorded yet.");
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("lists the refresh runs with their outcome, counts and current-through label", async () => {
+    mocks.apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return ADMIN;
+      if (path === "/admin/statute-status") return { ...STATUS, recent_runs: RUNS };
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    render(<StatuteStatusPage />);
+    await screen.findByRole("heading", { name: "Refresh runs" });
+    const headers = Array.from(document.querySelectorAll("th"), (cell) => cell.textContent);
+    expect(headers).toEqual(["Started", "Source", "Outcome", "Added", "Removed", "Current through"]);
+    // Index 0 is the start time, which depends on the machine's time zone.
+    expect(runCells(412).slice(1)).toEqual([
+      "uscode.house.gov 119-138",
+      "Succeeded",
+      "1,204",
+      "3",
+      "release point 119-138 (November 3, 2026)",
+    ]);
+    expect(runCells(411).slice(1)).toEqual([
+      "iga.in.gov 2026",
+      "Failed: downloading the Indiana Code: OSError: Could not fetch https://iga.in.gov/ic/2026/2026-Indiana-Code-html.zip: timed out",
+      "—",
+      "—",
+      "—",
+    ]);
+    // A succeeded run that never counted its sections shows a dash, not 0.
+    expect(runCells(300).slice(3)).toEqual(["—", "—", "release point 119-102not101"]);
+    expect(document.querySelector('time[datetime="2026-11-12T03:00:00Z"]')).not.toBeNull();
   });
 
   it("tells a signed-in user without the admin role, and never asks for the status", async () => {

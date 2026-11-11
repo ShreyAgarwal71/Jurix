@@ -472,6 +472,54 @@ def test_db_section_repeated_in_a_run_is_stored_once(session):
     assert rows_of_run(session, run) == len(chunk_section(section))
 
 
+@pytest.mark.parametrize(
+    ("source_name", "given", "stored"),
+    [
+        pytest.param(
+            "uscode.house.gov 119-102not101",
+            None,
+            "release point 119-102not101",
+            id="from-the-source-name",
+        ),
+        pytest.param("iga.in.gov 2026", None, "the 2026 edition", id="indiana"),
+        pytest.param(
+            "iga.in.gov 2026",
+            "the 2026 edition, downloaded November 12, 2026",
+            "the 2026 edition, downloaded November 12, 2026",
+            id="given-by-the-refresh",
+        ),
+        pytest.param(SOURCE_NAME, None, None, id="unknown-source"),
+    ],
+)
+def test_db_a_run_stores_its_label_when_it_starts_and_keeps_it_when_it_fails(
+    session, source_name, given, stored
+):
+    seen_at_start: list[str | None] = []
+
+    def sections_then_failure() -> Iterator[list[StatuteChunk]]:
+        # Read before the first section: the run row exists and must already carry its label.
+        seen_at_start.append(
+            session.scalar(
+                select(CorpusRun.current_through)
+                .where(CorpusRun.source_name == source_name)
+                .order_by(CorpusRun.id.desc())
+                .limit(1)
+            )
+        )
+        raise RuntimeError("the download broke off")
+        yield  # makes this function a generator, read lazily as the real sections are
+
+    with pytest.raises(RuntimeError):
+        run_ingestion(session, source_name, sections_then_failure(), Counter(), given)
+
+    run = session.scalars(
+        select(CorpusRun).where(CorpusRun.source_name == source_name).order_by(CorpusRun.id.desc())
+    ).first()
+    assert run.status == "failed"
+    assert seen_at_start == [stored]
+    assert run.current_through == stored
+
+
 def test_db_failed_embedding_marks_the_run_failed_and_propagates_the_error(session, monkeypatch):
     def embedding_fails(texts: Sequence[str]) -> list[list[float]]:
         raise RuntimeError("embedding model unavailable")

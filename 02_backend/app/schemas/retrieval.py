@@ -33,6 +33,9 @@ class RetrievalHit(BaseModel):
     section: str | None
     effective_date: date | None
     corpus_refreshed_at: Timestamp
+    # What the source's text is current through (current_through() in app/services/sources.py).
+    # It has a default so that retrievals stored before the field existed still load.
+    current_through: str | None = None
     score: float
     vector_rank: int | None = None
     keyword_rank: int | None = None

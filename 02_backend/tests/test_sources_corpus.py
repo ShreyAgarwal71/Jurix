@@ -101,7 +101,11 @@ def test_no_qualifying_run_gives_null_date_but_keeps_source_name(client, db):
     res = client.get(f"/sources/{source_id}")
 
     assert res.status_code == 200
-    assert res.json()["corpus"] == {"source_name": "United States Code", "last_refreshed": None}
+    assert res.json()["corpus"] == {
+        "source_name": "United States Code",
+        "last_refreshed": None,
+        "current_through": None,
+    }
 
 
 def test_failed_run_that_saved_rows_shows_previous_refresh_date(client, db):

@@ -18,7 +18,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from datetime import UTC, date, datetime
 
-from sqlalchemy import delete, func
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -27,7 +27,7 @@ from app.core.db import SessionLocal
 from app.ingestion.case_law.chunker import chunk_opinion, embedding_text
 from app.ingestion.case_law.courtlistener import iter_opinions
 from app.ingestion.case_law.records import COURTS, MALFORMED, CaseLawChunk, Opinion
-from app.ingestion.runs import describe_error
+from app.ingestion.runs import case_law_label, describe_error
 from app.models import CorpusRun
 
 # the database model has the same name as the chunker's CaseLawChunk, so it gets a new one here
@@ -155,6 +155,7 @@ def dry_run(chunked: Iterable[tuple[Opinion, list[CaseLawChunk]]], skipped: Coun
 #        iter_opinions and chunk_opinions fill while `chunked` is read; None counts nothing)
 # Output: the CorpusRun row. records_added is the number of opinions saved, records_skipped
 #         the number skipped (shown on /admin/case-law-status, acceptance criterion 2).
+#         A succeeded run also stores what it is current through (newest_opinion_label).
 # Used in: main
 def run_ingestion(
     session: Session,
@@ -175,6 +176,7 @@ def run_ingestion(
             save_opinion(session, opinion, chunks, run.id)
             saved += 1
             log.info("Saved %s (%d chunks), %d so far", opinion.citation, len(chunks), saved)
+        run.current_through = newest_opinion_label(session)
         finish_run(session, run, SUCCEEDED, saved, skipped)
     except BaseException as error:
         session.rollback()
@@ -236,6 +238,16 @@ def chunk_row(chunk: CaseLawChunk, vector: list[float], run_id: int) -> dict:
         "docket_number": opinion.docket_number,
         "decision_date": opinion.decision_date,
     }
+
+
+# What a succeeded run's text is current through: the newest decision date stored, as in
+# "October 14, 2026, the newest opinion's date" (T-131). None while no opinion is stored.
+# Input: session
+# Output: the label, or None
+# Used in: run_ingestion
+def newest_opinion_label(session: Session) -> str | None:
+    newest = session.scalar(select(func.max(CaseLawChunkRow.decision_date)))
+    return case_law_label(newest) if newest is not None else None
 
 
 # Records how a run ended.

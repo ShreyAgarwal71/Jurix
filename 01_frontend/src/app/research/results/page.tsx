@@ -28,6 +28,7 @@ type Hit = {
   section: string | null;
   effective_date: string | null;
   corpus_refreshed_at: string | null;
+  current_through?: string | null; // missing from retrievals stored before it existed
   score: number;
   vector_rank: number | null;
   keyword_rank: number | null;
@@ -399,6 +400,7 @@ function HitCard({ hit, moved }: { hit: Hit; moved: boolean }) {
         corpus={{
           source_name: hit.source_name,
           last_refreshed: hit.corpus_refreshed_at,
+          current_through: hit.current_through,
         }}
       />
 

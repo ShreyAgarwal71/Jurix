@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from fastapi import HTTPException
@@ -21,13 +22,22 @@ from app.schemas.retrieval import (
     RetrieveResponse,
 )
 from app.services.research_history import query_history
-from app.services.sources import last_refreshed, source_name
+from app.services.sources import current_through, last_refreshed, source_name
 
 GATE_MIN_SIMILARITY = 0.61
 
 RESULTS_FOUND, NO_RELEVANT_RESULTS = "results_found", "no_relevant_results"
 CONFIRMED = "confirmed"
 RECENT_QUERIES = 20
+
+
+@dataclass(frozen=True)
+class CorpusLine:
+    """What one run's hits say about their corpus: when it was last refreshed, and what its
+    text is current through. Looked up once per run in a search, then shared by its hits."""
+
+    refreshed_at: datetime | None
+    current_through: str | None
 
 
 def search(db: Session, text: str, jurisdiction: str) -> list[FusedHit]:
@@ -56,7 +66,7 @@ def retrieve(db: Session, user_id: str, request: RetrieveRequest) -> RetrieveRes
 
     text = search_text(query)
     found = search(db, text, query.jurisdiction)
-    refreshed: dict[int, datetime | None] = {}
+    refreshed: dict[int, CorpusLine] = {}
 
     hits = [hit_for(db, fused, rank, refreshed) for rank, fused in enumerate(found, start=1)]
     status = RESULTS_FOUND if hits else NO_RELEVANT_RESULTS
@@ -101,12 +111,18 @@ def hit_for(
     db: Session,
     fused: FusedHit,
     rank: int,
-    refreshed: dict[int, datetime | None],
+    refreshed: dict[int, CorpusLine],
 ) -> RetrievalHit:
+    """One ranked hit. `refreshed` is the search's own dictionary of corpus lines by run id,
+    empty at the start of each search, so each run is looked up only once."""
     row = fused.candidate.row
 
     if row.corpus_run_id not in refreshed:
-        refreshed[row.corpus_run_id] = last_refreshed(db, row.corpus_run_id)
+        refreshed[row.corpus_run_id] = CorpusLine(
+            refreshed_at=last_refreshed(db, row.corpus_run_id),
+            current_through=current_through(db, row.corpus_run_id),
+        )
+    line = refreshed[row.corpus_run_id]
 
     is_case = row.source_type == CASE_LAW
 
@@ -125,7 +141,8 @@ def hit_for(
         code_title=None if is_case else row.code_title,
         section=None if is_case else row.section,
         effective_date=None if is_case else row.effective_date,
-        corpus_refreshed_at=refreshed[row.corpus_run_id],
+        corpus_refreshed_at=line.refreshed_at,
+        current_through=line.current_through,
         score=round(fused.score, 4),
         vector_rank=fused.vector_rank,
         keyword_rank=fused.keyword_rank,

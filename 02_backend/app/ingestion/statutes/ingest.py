@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.embeddings import MAX_CHUNK_TOKENS, count_tokens, embed_passages
 from app.core.db import SessionLocal
-from app.ingestion.runs import describe_error
+from app.ingestion.runs import describe_error, label_for_source
 from app.ingestion.statutes.chunker import chunk_section, embedding_text
 from app.ingestion.statutes.indiana import code_titles, download_code, parse_code_zip
 from app.ingestion.statutes.records import DUPLICATE, MALFORMED, StatuteChunk, StatuteSection
@@ -320,15 +320,24 @@ def run_ingestion(
     source_name: str,
     section_chunks: Iterable[list[StatuteChunk]],
     skipped: Counter[str],
+    current_through: str | None = None,
 ) -> CorpusRun:
     """Embed and store every chunk, recording the run in law.corpus_runs; return the run.
 
     The run row is committed before any chunk is written, and each batch as soon as it is written,
     so a run that fails keeps what it wrote. It ends "succeeded", or "failed" with the error
     recorded on the run and re-raised.
+
+    The run's label is stored with the row, so that rows a failed run wrote still say where
+    their text came from: `current_through` when given (the refresh passes a dated one), else
+    the undated label of `source_name`, such as "release point 119-102not101".
     """
     run = CorpusRun(
-        corpus_type=CORPUS_TYPE, source_name=source_name, status=RUNNING, records_added=0
+        corpus_type=CORPUS_TYPE,
+        source_name=source_name,
+        status=RUNNING,
+        records_added=0,
+        current_through=current_through or label_for_source(source_name),
     )
     session.add(run)
     session.commit()
