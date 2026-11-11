@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "corpus_runs_refresh"
-down_revision = "ba09e77a351b"
+down_revision = "clause_questions"
 branch_labels = None
 depends_on = None
 
