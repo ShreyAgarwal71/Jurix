@@ -481,11 +481,14 @@ def test_db_failed_embedding_marks_the_run_failed_and_propagates_the_error(sessi
     with pytest.raises(RuntimeError, match="embedding model unavailable"):
         ingest_sections(session, fixture_sections(), Counter())
 
-    status, finished_at = session.execute(
-        select(CorpusRun.status, CorpusRun.finished_at).where(CorpusRun.source_name == SOURCE_NAME)
+    status, finished_at, error = session.execute(
+        select(CorpusRun.status, CorpusRun.finished_at, CorpusRun.error).where(
+            CorpusRun.source_name == SOURCE_NAME
+        )
     ).one()
     assert status == "failed"
     assert finished_at is not None
+    assert error == "RuntimeError: embedding model unavailable"
 
 
 def test_db_keyword_search_on_the_indexed_expression_uses_the_text_search_index(session):

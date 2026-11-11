@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import LAW_SCHEMA, Base
@@ -21,3 +21,10 @@ class CorpusRun(Base):
     records_skipped: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What a refresh changed (migration 0021): sections stored that were not before, and sections
+    # removed because the source no longer has them. For case law a "section" is an opinion.
+    # NULL for runs that did not count them, such as the ingestion commands' own runs.
+    sections_added: Mapped[int | None] = mapped_column(Integer)
+    sections_removed: Mapped[int | None] = mapped_column(Integer)
+    # Why a failed run failed (app/ingestion/runs.py describe_error); NULL unless it failed.
+    error: Mapped[str | None] = mapped_column(Text)

@@ -334,6 +334,7 @@ def test_db_failed_run_keeps_what_it_saved_and_is_marked_failed(session, monkeyp
 
     run = session.scalars(select(CorpusRun).order_by(CorpusRun.id.desc())).first()
     assert run.status == "failed"
+    assert run.error == "RuntimeError: embedding service down"
     assert run.records_added == 1
     assert run.finished_at is not None
     assert len(rows_for(session, LIVINGSTON)) == len(chunk_opinion(LIVINGSTON))

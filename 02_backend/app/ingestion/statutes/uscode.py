@@ -4,7 +4,8 @@ Source: the Office of the Law Revision Counsel publishes each title of the Code 
 one USLM XML file, at
     {base}releasepoints/us/pl/{congress}/{token}/xml_usc{NN}@{congress}-{token}.zip
 where base is https://uscode.house.gov/download/. The current release point (congress and token)
-is linked from https://uscode.house.gov/download/download.shtml.
+is linked from the download page, https://uscode.house.gov/download.html since the site's
+"temporary format" (seen 2026-11-11), https://uscode.house.gov/download/download.shtml before.
 
 Two quirks of the format shape the parser:
 - Editorial notes quote whole sections of other laws with the same section element the Code
@@ -46,6 +47,7 @@ USCODE_BASE_URL = "https://uscode.house.gov/download/"
 # A Wayback Machine copy of the download area with the same relative paths. Pass it as base_url
 # while the official site shows its "Under Maintenance" page.
 USCODE_MIRROR_BASE_URL = f"https://web.archive.org/web/20260828id_/{USCODE_BASE_URL}"
+# The download page's old name inside the download area; see download_page_urls.
 DOWNLOAD_PAGE = "download.shtml"
 DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "statutes" / "uscode"
 # Title 53 is reserved: it has no sections and no download.
@@ -163,15 +165,34 @@ def download_url(base_url: str, path: str) -> str:
     return base_url.rstrip("/") + "/" + path
 
 
+def download_page_urls(base_url: str) -> list[str]:
+    """Where the download page has lived, newest first: beside the download area since the site's
+    "temporary format" (seen 2026-11-11), inside it before."""
+    area = base_url.rstrip("/")
+    return [area.rsplit("/", 1)[0] + "/download.html", area + "/" + DOWNLOAD_PAGE]
+
+
 def discover_release_point(base_url: str = USCODE_BASE_URL) -> ReleasePoint:
-    """The release point that the download page currently links to."""
-    page_url = download_url(base_url, DOWNLOAD_PAGE)
+    """The release point that the download page currently links to.
+
+    Each address of download_page_urls is tried in turn. When none of them holds a release point
+    link, the ValueError names every address tried and why it failed, since the page has moved
+    once already and the reasons tell a moved page from a site that is down.
+    """
+    reasons: list[str] = []
+    for page_url in download_page_urls(base_url):
+        try:
+            return release_point_at(page_url)
+        except (OSError, ValueError) as error:
+            reasons.append(f"{page_url}: {error}")
+    raise ValueError("No download page holds a release point link. " + " | ".join(reasons))
+
+
+def release_point_at(page_url: str) -> ReleasePoint:
+    """The release point that the page at `page_url` links to; OSError or ValueError if none."""
     page = io.BytesIO()
     download.fetch(page_url, page)
-    try:
-        return find_release_point_in_page(page.getvalue().decode("utf-8", errors="replace"))
-    except ValueError as error:
-        raise ValueError(f"{page_url}: {error}") from error
+    return find_release_point_in_page(page.getvalue().decode("utf-8", errors="replace"))
 
 
 def title_zip_url(title: int, release_point: ReleasePoint, base_url: str = USCODE_BASE_URL) -> str:

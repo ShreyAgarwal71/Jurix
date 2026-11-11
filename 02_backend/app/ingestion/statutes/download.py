@@ -8,6 +8,7 @@ Two quirks of the official sites shape this module:
   accept, such as the defaults of curl and python-requests, so every request sends USER_AGENT.
 """
 
+import http.client
 import logging
 import shutil
 import urllib.request
@@ -22,13 +23,17 @@ HTTP_TIMEOUT_SECONDS = 60
 
 
 def fetch(url: str, out: IO[bytes]) -> None:
-    """Copy the body of `url` into `out`."""
+    """Copy the body of `url` into `out`; any failure is raised as an OSError naming the URL.
+
+    A download cut short raises http.client.IncompleteRead, which is not an OSError. It is turned
+    into one so that callers, such as the refresh's retries, handle every failed request alike.
+    """
     log.info("Fetching %s", url)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
             shutil.copyfileobj(response, out)
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:
         # urllib's messages ("HTTP Error 404: Not Found") do not say which URL failed.
         raise OSError(f"Could not fetch {url}: {error}") from error
 
@@ -50,20 +55,27 @@ def download_file(url: str, target: Path) -> None:
 
 
 def download_checked(
-    url: str, target: Path, is_valid: Callable[[Path], bool], expected: str
+    url: str, target: Path, is_valid: Callable[[Path], bool], expected: str, reuse: bool = True
 ) -> Path:
     """Download `url` to `target` unless a valid copy is already there; return `target`.
 
     `is_valid` says whether a file is what the caller asked for (a zip, the right size, ...).
     A file that fails the check after downloading is deleted, so that a later run never trusts
     it, and a ValueError names the URL and what was `expected` instead.
+
+    With reuse=False a copy already there is not trusted to be current: the file is downloaded
+    again, to target.new, and replaces `target` only once it passes the check, so a bad download
+    never costs the copy that was already there.
     """
-    if target.exists() and is_valid(target):
+    if reuse and target.exists() and is_valid(target):
         return target
     target.parent.mkdir(parents=True, exist_ok=True)
-    download_file(url, target)
-    if not is_valid(target):
-        size = target.stat().st_size
-        target.unlink()
+    downloaded = target if reuse else target.with_name(target.name + ".new")
+    download_file(url, downloaded)
+    if not is_valid(downloaded):
+        size = downloaded.stat().st_size
+        downloaded.unlink()
         raise ValueError(f"Download from {url} is not {expected} ({size} bytes)")
+    if downloaded != target:
+        downloaded.replace(target)
     return target

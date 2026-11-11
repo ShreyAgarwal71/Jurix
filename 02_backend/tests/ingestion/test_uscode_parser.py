@@ -447,20 +447,23 @@ def test_title_zip_url_follows_the_release_point_layout():
 # --- Fetching and zips ---------------------------------------------------------------------------
 
 
-def test_discover_release_point_reads_the_fetched_page(monkeypatch):
+def test_discover_release_point_reads_the_page_at_its_new_address_first(monkeypatch):
     page = b'<a href="releasepoints/us/pl/119/102not101/xml_uscAll@119-102not101.zip">XML</a>'
     requested = stub_fetch(monkeypatch, page)
 
     assert discover_release_point(EXAMPLE_BASE_URL) == RELEASE_POINT
-    assert requested == ["https://example.test/download/download.shtml"]
+    # Since 2026-11-11 the page lives beside the download area, not inside it.
+    assert requested == ["https://example.test/download.html"]
 
 
-def test_discover_release_point_names_the_page_in_its_error(monkeypatch):
+def test_discover_release_point_names_both_pages_in_its_error(monkeypatch):
     stub_fetch(monkeypatch, b"<html><body><h1>Under Maintenance</h1></body></html>")
-    page_url = "https://example.test/download/download.shtml"
 
-    with pytest.raises(ValueError, match=re.escape(page_url)):
+    with pytest.raises(ValueError, match="no xml_uscAll release point link") as error:
         discover_release_point(EXAMPLE_BASE_URL)
+
+    assert "https://example.test/download.html" in str(error.value)
+    assert "https://example.test/download/download.shtml" in str(error.value)
 
 
 def test_download_title_saves_the_fetched_zip_under_the_release_point(tmp_path, monkeypatch):

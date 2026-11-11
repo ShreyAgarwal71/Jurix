@@ -27,6 +27,7 @@ from app.core.db import SessionLocal
 from app.ingestion.case_law.chunker import chunk_opinion, embedding_text
 from app.ingestion.case_law.courtlistener import iter_opinions
 from app.ingestion.case_law.records import COURTS, MALFORMED, CaseLawChunk, Opinion
+from app.ingestion.runs import describe_error
 from app.models import CorpusRun
 
 # the database model has the same name as the chunker's CaseLawChunk, so it gets a new one here
@@ -175,9 +176,9 @@ def run_ingestion(
             saved += 1
             log.info("Saved %s (%d chunks), %d so far", opinion.citation, len(chunks), saved)
         finish_run(session, run, SUCCEEDED, saved, skipped)
-    except BaseException:
+    except BaseException as error:
         session.rollback()
-        finish_run(session, run, FAILED, saved, skipped)
+        finish_run(session, run, FAILED, saved, skipped, error=describe_error(error))
         raise
     return run
 
@@ -239,13 +240,20 @@ def chunk_row(chunk: CaseLawChunk, vector: list[float], run_id: int) -> dict:
 
 # Records how a run ended.
 # Input: session, run, status (SUCCEEDED or FAILED), saved (number of opinions saved),
-#        skipped (skip reasons counted so far, or None)
+#        skipped (skip reasons counted so far, or None), error (why a failed run failed, from
+#        app/ingestion/runs.py describe_error; None for a run that succeeded)
 # Output: none
 # Used in: run_ingestion
 def finish_run(
-    session: Session, run: CorpusRun, status: str, saved: int, skipped: Counter | None = None
+    session: Session,
+    run: CorpusRun,
+    status: str,
+    saved: int,
+    skipped: Counter | None = None,
+    error: str | None = None,
 ):
     run.status = status
+    run.error = error
     run.records_added = saved
     run.records_skipped = sum(skipped.values()) if skipped else 0
     run.finished_at = datetime.now(UTC)
