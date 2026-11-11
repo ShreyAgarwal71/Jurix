@@ -62,6 +62,7 @@ from app.services.generation import (
     parse_reply,
     passage_block,
     passages_block,
+    rules,
     strip_id_markers,
     support_text,
     unstated_parts,
@@ -269,6 +270,33 @@ def test_prompt_carries_the_word_target_and_the_reply_example():
     # The wording of the rules will be tuned against a real model, so only these two are pinned.
     assert f"at most {TARGET_WORDS} words" in RULES
     assert REPLY_EXAMPLE in REPLY_FORMAT
+
+
+def test_the_default_prompt_is_the_research_answers_at_150_words(facts, passages):
+    # Research answers keep their prompt (US-07-E made the length a parameter, T-127).
+    prompt = build_prompt(facts, passages)
+
+    assert prompt == build_prompt(facts, passages, TARGET_WORDS)
+    assert TARGET_WORDS == 150
+    assert "Write at most 150 words in total." in prompt
+    assert rules(TARGET_WORDS) == RULES
+
+
+def test_a_target_of_120_words_changes_only_that_number(facts, passages):
+    default = build_prompt(facts, passages)
+
+    assert build_prompt(facts, passages, target_words=120) == default.replace(
+        "Write at most 150 words in total.", "Write at most 120 words in total."
+    )
+    assert "at most 150 words" not in build_prompt(facts, passages, target_words=120)
+
+
+def test_draft_answer_asks_for_the_target_it_is_given(facts, passages):
+    model = FakeAiClient([GOOD_REPLY])
+
+    draft_answer(model, facts, passages, target_words=120)
+
+    assert model.prompts == [build_prompt(facts, passages, 120)]
 
 
 def test_a_fact_typed_with_line_breaks_becomes_one_line():
@@ -570,6 +598,34 @@ def test_finish_answer_drops_even_the_first_sentence_when_it_alone_is_too_long()
     draft = [DraftSentence(sentence=sentence(1, 201), source_ids=["1"])]
 
     assert finish_answer(draft, [passage("1")], ApprovingJudge()).sentences == []
+
+
+def test_finish_answer_cuts_at_the_limit_it_is_given_and_its_message_names_it():
+    texts = [sentence(1, 100), sentence(2, 50), sentence(3, 1)]  # 151 words
+    draft = [DraftSentence(sentence=text, source_ids=["1"]) for text in texts]
+
+    finished = finish_answer(draft, [passage("1")], ApprovingJudge(), max_words=150)
+
+    assert [item.text for item in finished.sentences] == texts[:2]
+    [cut] = finished.report.removed_sentences
+    assert cut.sentence_id == "sent_3"
+    [reason] = cut.reasons
+    assert reason.code == "word_limit_exceeded"
+    assert reason.message == "The answer reached its 150-word limit before this sentence."
+    assert_report_invariants(finished)
+
+
+def test_finish_answer_still_cuts_at_200_words_by_default():
+    texts = [sentence(1, 150), sentence(2, 50), sentence(3, 1)]  # 201 words
+    draft = [DraftSentence(sentence=text, source_ids=["1"]) for text in texts]
+
+    finished = finish_answer(draft, [passage("1")], ApprovingJudge())
+
+    assert [item.text for item in finished.sentences] == texts[:2]
+    [cut] = finished.report.removed_sentences
+    [reason] = cut.reasons
+    assert reason.message == "The answer reached its 200-word limit before this sentence."
+    assert reason.message == REASON_MESSAGES["word_limit_exceeded"]
 
 
 def test_finish_answer_numbers_citations_by_first_appearance_and_reuses_numbers():

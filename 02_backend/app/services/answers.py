@@ -29,6 +29,8 @@ from app.schemas.generation import GenerateRequest, GenerateResponse
 from app.schemas.retrieval import RetrievalHit
 from app.schemas.urgency import UrgencyResponse
 from app.services.generation import (
+    MAX_WORDS,
+    TARGET_WORDS,
     VALIDATION_VERSION,
     FinishedAnswer,
     GenerationOutputError,
@@ -206,9 +208,26 @@ def stored_answer(
 
 
 def answer_sentences(snapshot: RetrievalSnapshot) -> FinishedAnswer:
+    """The checked answer for a research retrieval, at the research answer's lengths."""
+    return checked_answer(snapshot.facts, snapshot.passages)
+
+
+def checked_answer(
+    facts: list[str],
+    passages: list[Passage],
+    target_words: int = TARGET_WORDS,
+    max_words: int = MAX_WORDS,
+) -> FinishedAnswer:
+    """Draft an answer and run its checks; a model failure becomes the endpoint's HTTP error
+    (503 model_unavailable with Retry-After, 504 generation_timeout, 502
+    generation_invalid_output, 503 validation_unavailable).
+
+    Shared by research answers and clause questions (app/services/clause_questions.py), so that
+    both go through the same prompt and the same checks; only the lengths differ.
+    """
     try:
         client = generation_client()
-        draft = draft_answer(client, snapshot.facts, snapshot.passages)
+        draft = draft_answer(client, facts, passages, target_words)
     except ModelUnavailableError as error:
         raise HTTPException(
             503,
@@ -221,7 +240,7 @@ def answer_sentences(snapshot: RetrievalSnapshot) -> FinishedAnswer:
         raise HTTPException(502, detail="generation_invalid_output") from None
 
     try:
-        return finish_answer(draft, snapshot.passages, client)
+        return finish_answer(draft, passages, client, max_words)
     except ModelUnavailableError as error:
         raise HTTPException(
             503,
