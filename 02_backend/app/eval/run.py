@@ -233,7 +233,7 @@ def evaluate_answer_case(
     db.commit()
     if not passages:
         return failed_answer_case(case, "no_retrieval_results")  # nothing to answer from
-    # The errors are mapped as answer_sentences in app/services/answers.py maps them.
+    # The errors are mapped as checked_answer in app/services/answers.py maps them.
     try:
         draft = draft_answer(client, case["facts"], passages)
     except ModelUnavailableError:
