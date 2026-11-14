@@ -2,13 +2,14 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, get_verified_identity
 from app.core.config import settings
 from app.core.db import DbSession
 from app.models.user import User
 from app.schemas.users import UserSettings, UserSettingsUpdate
+from app.services.account_deletion import delete_account, preview
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -49,3 +50,25 @@ def patch_my_settings(
         setattr(user, field, value)
     db.commit()
     return _settings(user)
+
+@router.get("/me/deletion-preview")
+def get_deletion_preview(
+    identity: Annotated[dict, Depends(get_verified_identity)], db: DbSession
+) -> dict:
+    return preview(db, identity["sub"])
+
+
+@router.delete("/me")
+async def delete_my_account(
+    request: Request, identity: Annotated[dict, Depends(get_verified_identity)]
+) -> dict:
+    try:
+        body = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(422, detail="deletion_confirmation_required") from None
+    if not isinstance(body, dict) or body != {"confirmation": "DELETE"}:
+        raise HTTPException(422, detail="deletion_confirmation_required")
+    # The coordinator uses its own committed journal, never the request's session.
+    from starlette.concurrency import run_in_threadpool
+
+    return await run_in_threadpool(delete_account, identity["sub"])
