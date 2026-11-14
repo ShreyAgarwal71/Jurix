@@ -40,6 +40,9 @@ def error_response(
 
 
 ERROR_MESSAGES = {
+    "deletion_confirmation_required": "Type DELETE to confirm account deletion.",
+    "account_deletion_failed": "Deletion did not complete, nothing was removed. Try again.",
+    "account_deletion_pending": "Account deletion is still being completed. Check again shortly.",
     "cannot_broaden_request": (
         "Run a federal-only search with confirmed facts and no relevant results before broadening."
     ),
@@ -156,7 +159,13 @@ class UnhandledErrorMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         try:
             return await call_next(request)
-        except Exception:
+        except Exception as error:
+            original = getattr(error, "orig", None)
+            if getattr(original, "sqlstate", None) == "55000" and str(original).startswith("account_deletion_pending"):
+                return error_response(
+                    503, "account_deletion_pending", ERROR_MESSAGES["account_deletion_pending"]
+                )
+
             log.exception("Unhandled error on %s %s", request.method, request.url.path)
             return error_response(
                 500,

@@ -13,6 +13,7 @@ import {
   type SettingsUpdate,
   type Theme,
 } from "@/lib/settings";
+import { DeleteAccount } from "./delete-account";
 import { THEME_CHANGED } from "../components/theme-sync";
 
 // The settings page (US-04-A, T-76): display name, sign-in email, default jurisdiction and
@@ -41,12 +42,18 @@ export default function SettingsPage() {
         if (active) show(loaded);
       } catch (e) {
         if (!active) return;
-        if (e instanceof ApiError && e.code === "terms_acceptance_required") setNeedsTerms(true);
-        else setError(e instanceof Error ? e.message : "Unable to load your settings.");
+        if (e instanceof ApiError && e.code === "terms_acceptance_required")
+          setNeedsTerms(true);
+        else
+          setError(
+            e instanceof Error ? e.message : "Unable to load your settings.",
+          );
       }
     }
     load();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [getToken]);
 
   // Fills the form with the settings as stored.
@@ -75,16 +82,25 @@ export default function SettingsPage() {
     setNameError("");
     setError("");
     setSaving(true);
-    const changes: SettingsUpdate = { default_jurisdiction: jurisdiction || null, theme };
+    const changes: SettingsUpdate = {
+      default_jurisdiction: jurisdiction || null,
+      theme,
+    };
     if (name.trim()) changes.display_name = name;
     try {
       const stored = await updateSettings(await getToken(), changes);
       show(stored);
-      window.dispatchEvent(new CustomEvent(THEME_CHANGED, { detail: stored.theme }));
+      window.dispatchEvent(
+        new CustomEvent(THEME_CHANGED, { detail: stored.theme }),
+      );
       setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save your settings.");
-    } finally { setSaving(false); }
+      setError(
+        e instanceof Error ? e.message : "Unable to save your settings.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   // Marks the walkthrough as not seen and opens the home page, where it runs over the page's buttons.
@@ -96,7 +112,9 @@ export default function SettingsPage() {
       await updateSettings(await getToken(), { walkthrough_seen: false });
       router.push("/");
     } catch (e) {
-      setTourError(e instanceof Error ? e.message : "Unable to restart the tour.");
+      setTourError(
+        e instanceof Error ? e.message : "Unable to restart the tour.",
+      );
       setRestarting(false);
     }
   }
@@ -104,18 +122,29 @@ export default function SettingsPage() {
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
       <h1 className="text-3xl font-bold">Settings</h1>
-      {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
-      {needsTerms && (
-        <p>
-          Accept the <Link className="underline" href="/terms">current research terms</Link> to
-          see your settings.
+      {error && (
+        <p role="alert" className="text-red-700 dark:text-red-300">
+          {error}
         </p>
       )}
-      {!settings && !error && !needsTerms && <p role="status">Loading your settings…</p>}
+      {needsTerms && (
+        <p>
+          Accept the{" "}
+          <Link className="underline" href="/terms">
+            current research terms
+          </Link>{" "}
+          to see your settings.
+        </p>
+      )}
+      {!settings && !error && !needsTerms && (
+        <p role="status">Loading your settings…</p>
+      )}
       {settings && (
         <form onSubmit={submit} className="space-y-5">
           <div>
-            <label htmlFor="display-name" className="block font-semibold">Display name</label>
+            <label htmlFor="display-name" className="block font-semibold">
+              Display name
+            </label>
             <input
               id="display-name"
               value={name}
@@ -126,7 +155,10 @@ export default function SettingsPage() {
               className="mt-2 w-full rounded-lg border p-3"
             />
             {nameError && (
-              <p id="display-name-error" className="text-sm text-red-700 dark:text-red-300">
+              <p
+                id="display-name-error"
+                className="text-sm text-red-700 dark:text-red-300"
+              >
                 {nameError}
               </p>
             )}
@@ -134,16 +166,23 @@ export default function SettingsPage() {
           <div>
             <p className="font-semibold">Email</p>
             <p className="mt-2">{settings.email}</p>
-            <p className="text-sm">Your sign-in email can&apos;t be changed here.</p>
+            <p className="text-sm">
+              Your sign-in email can&apos;t be changed here.
+            </p>
           </div>
           <div>
-            <label htmlFor="default-jurisdiction" className="block font-semibold">
+            <label
+              htmlFor="default-jurisdiction"
+              className="block font-semibold"
+            >
               Default jurisdiction
             </label>
             <select
               id="default-jurisdiction"
               value={jurisdiction}
-              onChange={(e) => edited(setJurisdiction)(e.target.value as Jurisdiction | "")}
+              onChange={(e) =>
+                edited(setJurisdiction)(e.target.value as Jurisdiction | "")
+              }
               className="mt-2 w-full rounded-lg border p-3 bg-background"
             >
               <option value="">No default</option>
@@ -152,7 +191,9 @@ export default function SettingsPage() {
             </select>
           </div>
           <div>
-            <label htmlFor="theme" className="block font-semibold">Display theme</label>
+            <label htmlFor="theme" className="block font-semibold">
+              Display theme
+            </label>
             <select
               id="theme"
               value={theme}
@@ -175,7 +216,9 @@ export default function SettingsPage() {
       )}
       {settings && (
         <section aria-labelledby="walkthrough-heading" className="space-y-2">
-          <h2 id="walkthrough-heading" className="text-xl font-semibold">Walkthrough</h2>
+          <h2 id="walkthrough-heading" className="text-xl font-semibold">
+            Walkthrough
+          </h2>
           <p>Go back to the home page and see what each of its buttons does.</p>
           <button
             type="button"
@@ -185,9 +228,14 @@ export default function SettingsPage() {
           >
             Show the tour again
           </button>
-          {tourError && <p role="alert" className="text-red-700 dark:text-red-300">{tourError}</p>}
+          {tourError && (
+            <p role="alert" className="text-red-700 dark:text-red-300">
+              {tourError}
+            </p>
+          )}
         </section>
       )}
+      <DeleteAccount />
     </main>
   );
 }

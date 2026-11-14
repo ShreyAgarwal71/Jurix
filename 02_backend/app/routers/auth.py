@@ -7,6 +7,8 @@ from app.core.auth import get_current_user, get_verified_identity, require_admin
 from app.core.db import DbSession
 from app.models.user import User
 from app.services.terms import accepted_current_terms, current_terms
+from app.services.account_access import require_active_account
+
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -27,6 +29,7 @@ def sync_social_sign_in(identity: Annotated[dict, Depends(get_verified_identity)
     signed the user in, then opens "/" when terms_accepted is true and "/terms" when it is false.
     Nothing is created here: a new account gets its row when it accepts the terms at /terms/accept.
     """
+    require_active_account(db, identity["sub"])
     terms = current_terms(db)
     return {"terms_accepted": accepted_current_terms(db, identity["sub"], terms)}
 

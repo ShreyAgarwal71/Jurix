@@ -37,12 +37,14 @@ from app.core.db import SessionLocal
 from app.core.errors import ERROR_MESSAGES
 from app.models.operation import Operation
 from app.schemas.operations import JobError, JobProgress, JobResponse
+from app.services.account_access import deletion_status
 
 log = logging.getLogger(__name__)
 
 # The statuses of a job that has not ended: one_active_job allows one such row per user,
 # operation and resource.
 ACTIVE_STATUSES = ("queued", "running")
+
 # The contract's timeout code for each operation; an evaluation has none of its own, so its
 # timeout is model_unavailable.
 TIMEOUT_CODES = {
@@ -231,9 +233,23 @@ def run_job(job_id: str, work: Callable[[Session, Operation], dict]) -> None:
     """
     # SessionLocal is looked up here, when the job runs, so a test can hand the job its session.
     with SessionLocal() as db:
-        job = claim_job(db, job_id)
+        queued = db.get(Operation, job_id)
+        if queued is None or deletion_status(db, queued.user_id) is not None:
+            return
+
+        owner_subject = queued.user_id
+
+        try:
+            job = claim_job(db, job_id)
+        except Exception:
+            db.rollback()
+            if deletion_status(db, owner_subject) is not None:
+                return
+            raise
+
         if job is None:
             return  # another worker runs it, or it has ended: its work must not run twice
+
         try:
             result = work(db, job)
             mark_completed(db, job, result)
@@ -241,6 +257,12 @@ def run_job(job_id: str, work: Callable[[Session, Operation], dict]) -> None:
             # The rollback comes first: after a failed flush the session refuses every
             # statement until it is rolled back. Then the job is read again.
             db.rollback()
+
+            # Deletion may have committed while the model call was in flight.
+            # Never recreate a job, refresh a deleted row, or publish a late result.
+            if deletion_status(db, owner_subject) is not None or db.get(Operation, job_id) is None:
+                return
+
             db.refresh(job)
             if isinstance(error, JobFailure):
                 mark_failed(db, job, error.code, error.retryable, error.message)
@@ -261,6 +283,13 @@ def fail_interrupted_jobs(db: Session) -> int:
     process that ran it is gone, and without this its page would poll it forever.
     """
     jobs = list(db.scalars(select(Operation).where(Operation.status.in_(ACTIVE_STATUSES))))
+    count = 0
+
     for job in jobs:
+        if deletion_status(db, job.user_id) is not None:
+            continue  # Recovery owns these jobs; do not reopen a fenced account.
+
         mark_failed(db, job, "job_interrupted", retryable=True)
-    return len(jobs)
+        count += 1
+
+    return count
