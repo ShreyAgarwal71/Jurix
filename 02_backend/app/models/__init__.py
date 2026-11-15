@@ -1,4 +1,5 @@
 # Import every model here so Alembic autogenerate can see it.
+from app.models.account_deletion import AccountDeletion
 from app.models.answer import Answer
 from app.models.case_law_chunk import CaseLawChunk
 from app.models.clause import Clause
@@ -18,10 +19,9 @@ from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
 from app.models.terms import TermsAcceptance, TermsVersion
 from app.models.user import User
-from app.models.account_deletion import AccountDeletion
-
 
 __all__ = [
+    "AccountDeletion",
     "Answer",
     "CaseLawChunk",
     "Clause",
@@ -43,5 +43,4 @@ __all__ = [
     "TermsAcceptance",
     "TermsVersion",
     "User",
-    "AccountDeletion"
 ]

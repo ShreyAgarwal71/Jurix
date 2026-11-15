@@ -51,6 +51,7 @@ def patch_my_settings(
     db.commit()
     return _settings(user)
 
+
 @router.get("/me/deletion-preview")
 def get_deletion_preview(
     identity: Annotated[dict, Depends(get_verified_identity)], db: DbSession
