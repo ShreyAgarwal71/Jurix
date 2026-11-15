@@ -8,9 +8,8 @@ from app.core.db import DbSession
 from app.models.terms import TermsAcceptance
 from app.models.user import User
 from app.schemas.terms import AcceptTermsRequest
-from app.services.terms import accepted_current_terms, current_terms
 from app.services.account_access import require_active_account
-
+from app.services.terms import accepted_current_terms, current_terms
 
 router = APIRouter(prefix="/terms", tags=["terms"])
 Identity = Annotated[dict, Depends(get_verified_identity)]

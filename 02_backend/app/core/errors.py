@@ -161,7 +161,9 @@ class UnhandledErrorMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         except Exception as error:
             original = getattr(error, "orig", None)
-            if getattr(original, "sqlstate", None) == "55000" and str(original).startswith("account_deletion_pending"):
+            if getattr(original, "sqlstate", None) == "55000" and str(original).startswith(
+                "account_deletion_pending"
+            ):
                 return error_response(
                     503, "account_deletion_pending", ERROR_MESSAGES["account_deletion_pending"]
                 )

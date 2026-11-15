@@ -1,47 +1,141 @@
 "use client";
 
-import { useAuth } from "@clerk/nextjs";
+import { useAuth, useClerk } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SignOutButton } from "./sign-out-button";
+import { useEffect, useState } from "react";
+import { apiRequest } from "@/lib/api";
+import { getSettings } from "@/lib/settings";
 
-// The bar at the top of every page: the Jurix link, and Sign in or Sign out for the visitor's
-// state. The authentication pages have their own full-screen design, so it stays off them.
-// The row has a fixed height so the page does not jump when Clerk finishes loading.
+// The header on every page (US-03-B-01, T-104): the Jurix link, the primary links (Admin only for
+// administrators), the signed-in name and Sign out, or Sign in when signed out. Below 768 px the
+// links and the account fold into the Menu button. The row has a fixed height so the page does
+// not jump when Clerk finishes loading.
+
+type NavLink = { href: string; label: string; tour?: string };
+type Account = { name: string | null; admin: boolean };
+
+const PRIMARY_LINKS: NavLink[] = [
+  { href: "/research", label: "Research" },
+  { href: "/matters", label: "Matters", tour: "nav-matters" },
+  { href: "/documents", label: "Documents", tour: "nav-documents" },
+  { href: "/settings", label: "Settings", tour: "nav-settings" },
+];
+
+const ADMIN_LINK: NavLink = { href: "/admin/statute-status", label: "Admin" };
+
+function isCurrent(pathname: string, href: string) {
+  const section = `/${href.split("/")[1]}`;
+  return pathname === section || pathname.startsWith(`${section}/`);
+}
+
 export function SiteHeader() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { signOut } = useClerk();
   const pathname = usePathname();
+  const [account, setAccount] = useState<Account | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const signedIn = isLoaded && isSignedIn;
 
-  if (pathname.startsWith("/authentication")) return null;
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+    let active = true;
+    async function load() {
+      const token = await getToken();
+      const [me, settings] = await Promise.allSettled([apiRequest("/auth/me", token), getSettings(token)]);
+      if (!active) return;
+      setAccount({
+        name:
+          (settings.status === "fulfilled" && settings.value.display_name) ||
+          (me.status === "fulfilled" && me.value.email) ||
+          null,
+        admin: me.status === "fulfilled" && me.value.role === "admin",
+      });
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [getToken, isLoaded, isSignedIn]);
+
+  const links = signedIn ? [...PRIMARY_LINKS, ...(account?.admin ? [ADMIN_LINK] : [])] : [];
+  const name = signedIn ? account?.name : null;
 
   return (
-    <header className="border-b border-neutral-200 dark:border-neutral-800">
-      <div className="mx-auto flex h-16 w-full max-w-4xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="text-xl font-bold">
-          Jurix
-        </Link>
-        {isLoaded &&
-          (isSignedIn ? (
-            <nav aria-label="Account" className="flex items-center gap-2 text-sm sm:gap-4 sm:text-base">
-              <Link href="/matters" data-tour="nav-matters" className="font-semibold">
-                Matters
-              </Link>
-              <Link href="/documents" data-tour="nav-documents" className="font-semibold">
-                Documents
-              </Link>
-              <Link href="/settings" data-tour="nav-settings" className="font-semibold">
-                Settings
-              </Link>
-              <SignOutButton />
+    <header className="jx-header">
+      <div className="jx-container">
+        <div className="jx-header-row">
+          <Link href="/" className="jx-brand">
+            <span className="jx-seal" aria-hidden="true">
+              §
+            </span>
+            Jurix
+          </Link>
+          {signedIn && (
+            <nav aria-label="Primary" className="jx-nav">
+              {links.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  data-tour={link.tour}
+                  aria-current={isCurrent(pathname, link.href) ? "page" : undefined}
+                >
+                  {link.label}
+                </Link>
+              ))}
             </nav>
-          ) : (
-            <Link
-              href="/authentication/sign-in"
-              className="rounded-lg border px-4 py-2 font-semibold"
+          )}
+          {isLoaded && (
+            <div className="jx-account">
+              {signedIn ? (
+                <>
+                  {name && <span>{name}</span>}
+                  <button type="button" className="jx-btn jx-btn-sm" onClick={() => signOut({ redirectUrl: "/" })}>
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <Link href="/authentication/sign-in" className="jx-btn jx-btn-sm jx-btn-primary">
+                  Sign in
+                </Link>
+              )}
+            </div>
+          )}
+          {isLoaded && (
+            <button
+              type="button"
+              className="jx-btn jx-btn-sm jx-menu-button"
+              aria-expanded={menuOpen}
+              aria-controls="jx-mobile-nav"
+              onClick={() => setMenuOpen((open) => !open)}
             >
-              Sign in
-            </Link>
-          ))}
+              {menuOpen ? "Close" : "Menu"}
+            </button>
+          )}
+        </div>
+        {isLoaded && menuOpen && (
+          <nav id="jx-mobile-nav" aria-label="Primary" className="jx-mobile-nav" data-open="true">
+            {links.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={isCurrent(pathname, link.href) ? "page" : undefined}
+                onClick={() => setMenuOpen(false)}
+              >
+                {link.label}
+              </Link>
+            ))}
+            {signedIn ? (
+              <button type="button" onClick={() => signOut({ redirectUrl: "/" })}>
+                {name ? `Sign out (${name})` : "Sign out"}
+              </button>
+            ) : (
+              <Link href="/authentication/sign-in" onClick={() => setMenuOpen(false)}>
+                Sign in
+              </Link>
+            )}
+          </nav>
+        )}
       </div>
     </header>
   );
