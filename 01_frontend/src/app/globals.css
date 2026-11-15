@@ -1,25 +1,99 @@
 @import "tailwindcss";
+@import "./components/ui/ui.css";
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
+/* Design tokens (US-03-B-01, T-103) on top of the Sprint 2 theme variables (T-77), which now
+   take their colors from the tokens. */
+
 :root {
   color-scheme: light;
-  --background: #ffffff;
-  --foreground: #171717;
-  --surface: #f5f5f5;
-  --border: #e5e5e5;
-  --muted: #525252;
-  --accent: #1d4ed8;
+  --jx-paper: #f6f4ee;
+  --jx-surface: #ffffff;
+  --jx-sunken: #eeeadf;
+  --jx-ink: #18202e;
+  --jx-ink-2: #4b5466;
+  --jx-ink-3: #6b7280;
+  --jx-rule: #dcd5c5;
+  --jx-rule-strong: #b9b09c;
+  --jx-primary: #1f3a5f;
+  --jx-primary-hover: #172d4a;
+  --jx-on-primary: #ffffff;
+  --jx-brass: #94742f;
+  --jx-brass-soft: #f3ecda;
+  --jx-danger: #8b2e2e;
+  --jx-danger-soft: #f7e8e6;
+  --jx-success: #2c6a4c;
+  --jx-success-soft: #e5f1ea;
+  --jx-warning: #7d5300;
+  --jx-warning-soft: #f8eed6;
+  --jx-info-soft: #e7edf5;
+  --jx-focus: #1f5fbf;
+  --jx-band: #14233a;
+  --jx-on-band: #e8e3d6;
+
+  --jx-serif: var(--font-jx-serif), "Iowan Old Style", Georgia, serif;
+  --jx-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --jx-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --jx-text-xs: 0.75rem;
+  --jx-text-sm: 0.875rem;
+  --jx-text-md: 1rem;
+  --jx-text-lg: 1.125rem;
+  --jx-text-xl: 1.375rem;
+  --jx-text-2xl: 1.75rem;
+  --jx-text-3xl: 2.25rem;
+
+  --jx-space-1: 0.25rem;
+  --jx-space-2: 0.5rem;
+  --jx-space-3: 0.75rem;
+  --jx-space-4: 1rem;
+  --jx-space-5: 1.5rem;
+  --jx-space-6: 2rem;
+  --jx-space-7: 3rem;
+
+  --jx-radius-sm: 3px;
+  --jx-radius-md: 6px;
+  --jx-radius-lg: 10px;
+
+  --jx-width: 72rem;
+  --jx-width-read: 46rem;
+  --jx-shadow: 0 1px 2px rgb(20 35 58 / 0.06), 0 2px 8px rgb(20 35 58 / 0.05);
+
+  --background: var(--jx-paper);
+  --foreground: var(--jx-ink);
+  --surface: var(--jx-sunken);
+  --border: var(--jx-rule);
+  --muted: var(--jx-ink-2);
+  --accent: var(--jx-primary);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --background: #0a0a0a;
-  --foreground: #ededed;
-  --surface: #171717;
-  --border: #262626;
-  --muted: #a3a3a3;
-  --accent: #60a5fa;
+  --jx-paper: #0e131b;
+  --jx-surface: #151c27;
+  --jx-sunken: #1b2431;
+  --jx-ink: #ebe6da;
+  --jx-ink-2: #aeb5c1;
+  --jx-ink-3: #8b93a1;
+  --jx-rule: #2a3444;
+  --jx-rule-strong: #3d4a5e;
+  --jx-primary: #9dbbe6;
+  --jx-primary-hover: #b6cdef;
+  --jx-on-primary: #0e131b;
+  --jx-brass: #d4b46e;
+  --jx-brass-soft: #2a2619;
+  --jx-danger: #ec8b80;
+  --jx-danger-soft: #34201f;
+  --jx-success: #82c9a4;
+  --jx-success-soft: #18291f;
+  --jx-warning: #e6bb62;
+  --jx-warning-soft: #2e2615;
+  --jx-info-soft: #1a2638;
+  --jx-focus: #8fb8ff;
+  --jx-band: #0a0e14;
+  --jx-on-band: #d9d3c4;
+  --jx-shadow: none;
 }
 
 @theme inline {
@@ -36,5 +110,5 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--jx-sans);
 }
