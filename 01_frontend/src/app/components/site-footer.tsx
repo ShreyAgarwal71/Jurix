@@ -1,0 +1,23 @@
+import Link from "next/link";
+
+// The footer on every page (US-03-B-01, T-104): the "research, not legal advice" disclaimer and
+// the link to the research terms.
+
+export function SiteFooter() {
+  return (
+    <footer className="jx-footer">
+      <div className="jx-container jx-footer-row">
+        <div>
+          <strong>Research, not legal advice.</strong>
+          <p>
+            Jurix explains statutes and court opinions with their sources. It is not a lawyer and does
+            not create an attorney–client relationship.
+          </p>
+        </div>
+        <nav aria-label="Footer">
+          <Link href="/terms">Research terms</Link>
+        </nav>
+      </div>
+    </footer>
+  );
+}
