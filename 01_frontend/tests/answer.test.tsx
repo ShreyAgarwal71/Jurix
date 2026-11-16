@@ -136,7 +136,11 @@ describe("answer page", () => {
     // Both sentences cite § 32-31-3-12, so two markers share this name (getByRole would throw).
     const markers = screen.getAllByRole("link", { name: "Source 1: Ind. Code § 32-31-3-12" });
     expect(markers).toHaveLength(2);
-    expect(markers[0].getAttribute("href")).toBe("/sources/1637?retrieval_id=ret_demo_01");
+    // No stored passages come back here, so the markers stay links; since T-134 they say that
+    // the answer cited the source (cited=1), which heads the source page "Cited passage".
+    expect(markers[0].getAttribute("href")).toBe(
+      "/sources/1637?retrieval_id=ret_demo_01&cited=1",
+    );
     screen.getByRole("link", { name: "Source 2: Ind. Code § 32-31-3-14" });
     screen.getByRole("link", { name: "Source 3: Ind. Code § 32-31-3-15" });
     screen.getByText(/within 45 days after the rental agreement ends/);

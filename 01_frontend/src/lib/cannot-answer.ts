@@ -10,6 +10,7 @@ export type AvailableSource = {
   source_id: string;
   title: string;
   citation: string;
+  excerpt?: string; // the stored passage; an answered answer returns it for each cited source
 };
 
 // Keep the panel useful while older servers still return the legacy fields.
