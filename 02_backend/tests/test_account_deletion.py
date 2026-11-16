@@ -43,9 +43,26 @@ from app.services import jobs
 
 REAL_CLERK_DELETION = service.ClerkDeletion
 
+NEEDS_ISOLATED_DATABASE = (
+    "needs an isolated database (see the note at the top of this file): this one holds the "
+    "corpus, and these tests read every table whole and commit their rows"
+)
+
+
+def corpus_is_loaded() -> bool:
+    """True on a developer's database, which holds the statutes; CI's database is empty.
+
+    The tests that use `fixture` are skipped there: snapshot() reads every table whole,
+    which takes minutes per read on the full corpus, and the fixtures commit their rows.
+    """
+    with SessionLocal() as db:
+        return bool(db.scalar(text("SELECT EXISTS (SELECT 1 FROM law.statute_chunks)")))
+
 
 @pytest.fixture
 def fixture(monkeypatch):
+    if corpus_is_loaded():
+        pytest.skip(NEEDS_ISOLATED_DATABASE)
     subjects = ["deletion-" + uuid4().hex for _ in range(2)]
     provider = SimpleNamespace(delete=lambda subject: None)
     monkeypatch.setattr(service, "ClerkDeletion", lambda: provider)
