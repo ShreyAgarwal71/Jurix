@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { type RefreshDates, RefreshSchedule } from "../../components/refresh-schedule";
 
 // The admin page for the case-law corpus (US-01-D, T-20). It has the same structure as
 // admin/statute-status/page.tsx, so the two admin pages behave the same way.
@@ -62,8 +63,9 @@ type RecentRun = {
   error?: string | null; // why a failed run failed
 };
 
-// The whole response: the totals, one entry per jurisdiction, and the newest opinions.
-type CaseLawStatus = {
+// The whole response: the totals, one entry per jurisdiction, the newest opinions, the runs and
+// the refresh schedule.
+type CaseLawStatus = RefreshDates & {
   opinion_count: number;
   chunk_count: number;
   last_run_at: string | null; // the newest of the courts' last runs
@@ -179,7 +181,7 @@ export default function CaseLawStatusPage() {
           {status && (
             <>
               <StatusReport status={status} />
-              <RecentRuns runs={status.recent_runs ?? []} />
+              <RecentRuns runs={status.recent_runs ?? []} dates={status} />
               <TestQuery getToken={getToken} />
               <IngestionCheck getToken={getToken} />
             </>
@@ -266,10 +268,11 @@ type GetToken = () => Promise<string | null>;
 // it skipped, the opinions it added, what the corpus is current through, and why a run failed.
 // A re-run of opinions already stored shows here as a new row while the opinion count above
 // stays the same.
-function RecentRuns({ runs }: { runs: RecentRun[] }) {
+function RecentRuns({ runs, dates }: { runs: RecentRun[]; dates: RefreshDates }) {
   return (
     <section aria-labelledby="runs" className="space-y-2">
       <h2 id="runs" className="text-xl font-bold">Recent ingestion runs</h2>
+      <RefreshSchedule dates={dates} />
       {runs.length === 0 ? (
         <p>No runs recorded yet.</p>
       ) : (

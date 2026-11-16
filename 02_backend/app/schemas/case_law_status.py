@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict
 
 # Noah's timestamp type: must carry a time zone, written as "2026-10-03T03:25:01Z", or null.
 # Shared so both admin pages write times exactly the same way.
-from app.schemas.statute_status import Timestamp
+from app.schemas.statute_status import KnownTimestamp, Timestamp
 
 
 # What's stored for one court.
@@ -86,6 +86,11 @@ class CaseLawStatusResponse(BaseModel):
     opinion_count: int
     chunk_count: int
     last_run_at: Timestamp  # the newest of the courts' last runs
+    # T-132: when the newest succeeded refresh of case law finished (a run of the refresh
+    # command, which counts its opinions; null until one has succeeded), and when the monthly
+    # scheduled refresh runs next (the first of a month at 08:00 UTC).
+    last_succeeded_at: Timestamp
+    next_scheduled_at: KnownTimestamp
     jurisdictions: list[JurisdictionStatus]
     samples: list[SampleCase]
     recent_runs: list[RecentRun]  # newest first

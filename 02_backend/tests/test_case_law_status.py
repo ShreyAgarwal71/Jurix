@@ -12,7 +12,7 @@
 
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,8 +26,10 @@ from app.core.db import engine, get_db
 from app.main import app
 from app.models import CaseLawChunk, CorpusRun, User
 from app.schemas.case_law_status import CaseLawStatusResponse
+from app.schemas.statute_status import contract_timestamp
 from app.services import case_law_status as service
 from app.services.case_law_status import SAMPLE_COUNT
+from app.services.refresh_schedule import next_scheduled_refresh
 
 PATH = "/admin/case-law-status"
 # Later than any real run or decision, so the rows these tests add are always the newest.
@@ -39,6 +41,10 @@ SOURCE_NAME = "tests/test_case_law_status.py"
 # Status never searches by vector, so any vector of the right length will do.
 # Never reuse these rows for search tests: cosine distance against a zero vector is NaN.
 NO_EMBEDDING = [0.0] * EMBEDDING_DIM
+# A fixed clock for the tests that pass `now`, and the next scheduled refresh it gives.
+# A month already past, so the real clock can never give the same next date.
+NOW = datetime(2026, 3, 10, 12, 0, tzinfo=UTC)
+NEXT_REFRESH = datetime(2026, 4, 1, 8, 0, tzinfo=UTC)
 
 
 # ---- Fixtures ----------------------------------------------------------------------------
@@ -203,6 +209,39 @@ def test_db_last_run_is_the_latest_run_that_still_owns_rows(admin_client, sessio
     assert court_entry(body, "ind")["last_run_at"] == FUTURE_WRITTEN
 
 
+# ---- The last successful and the next scheduled refresh (T-132) ---------------------------
+
+
+# A refresh run counts its opinions (sections_added); an ingestion run leaves the count empty.
+def test_db_the_status_carries_the_last_successful_and_the_next_scheduled_refresh(
+    admin_client, session
+):
+    refresh = add_run(session)
+    refresh.sections_added, refresh.sections_removed = 0, 0
+    session.flush()
+
+    body = get_status(admin_client)
+
+    assert body["last_succeeded_at"] == FUTURE_WRITTEN
+    assert body["next_scheduled_at"] == contract_timestamp(
+        next_scheduled_refresh(datetime.now(UTC))
+    )
+    assert service.case_law_status(session, now=NOW).next_scheduled_at == NEXT_REFRESH
+
+
+def test_db_an_ingestion_run_and_a_newer_failed_run_leave_the_last_success_as_it_was(
+    admin_client, session
+):
+    refresh = add_run(session)
+    refresh.sections_added, refresh.sections_removed = 0, 0
+    add_run(session, finished_at=FUTURE + timedelta(days=1))  # an ingestion run: no counts
+    failed = add_run(session, finished_at=FUTURE + timedelta(days=2))
+    failed.status, failed.sections_added, failed.sections_removed = "failed", 0, 0
+    session.flush()
+
+    assert get_status(admin_client)["last_succeeded_at"] == FUTURE_WRITTEN
+
+
 # ---- Samples -----------------------------------------------------------------------------
 
 
@@ -230,12 +269,15 @@ def test_empty_corpus_gives_zeros_and_empty_lists(monkeypatch):
     monkeypatch.setattr(service, "court_rows", lambda db: [])
     monkeypatch.setattr(service, "sample_rows", lambda db: [])
     monkeypatch.setattr(service, "recent_runs", lambda db: [])
+    monkeypatch.setattr(service, "last_successful_refresh", lambda db, corpus_type: None)
 
-    status = service.case_law_status(db=None)
+    status = service.case_law_status(db=None, now=NOW)
 
     assert status.opinion_count == 0
     assert status.chunk_count == 0
     assert status.last_run_at is None
+    assert status.last_succeeded_at is None
+    assert status.next_scheduled_at == NEXT_REFRESH
     assert status.jurisdictions == []
     assert status.samples == []
     assert status.recent_runs == []
@@ -246,6 +288,7 @@ def test_empty_corpus_gives_zeros_and_empty_lists(monkeypatch):
     [
         {"unexpected": 1},  # a field the schema doesn't have
         {"last_run_at": datetime(2026, 1, 1)},  # noqa: DTZ001 (a time with no time zone, on purpose)
+        {"next_scheduled_at": None},  # the next date is always known
     ],
 )
 def test_schema_rejects_bad_responses(change):
@@ -253,6 +296,8 @@ def test_schema_rejects_bad_responses(change):
         "opinion_count": 0,
         "chunk_count": 0,
         "last_run_at": None,
+        "last_succeeded_at": None,
+        "next_scheduled_at": NEXT_REFRESH,
         "jurisdictions": [],
         "samples": [],
         "recent_runs": [],

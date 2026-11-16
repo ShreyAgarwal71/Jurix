@@ -657,8 +657,69 @@ def test_db_no_title_behind_records_a_succeeded_run_that_wrote_nothing(session, 
     run = refresh_uscode(session, None, None, EXAMPLE_BASE_URL, pause=Pauses())
 
     assert (run.status, run.records_added) == ("succeeded", 0)
-    assert (run.sections_added, run.sections_removed) == (None, None)
+    # Nothing added and nothing removed is known, so the status page shows 0 and 0 (T-132).
+    assert (run.sections_added, run.sections_removed) == (0, 0)
     assert run.current_through == CURRENT_LABEL
+    # The test session's commit releases a savepoint, so a rollback keeps what was committed and
+    # discards what was only set: the counts read back must still be 0 and 0.
+    session.rollback()
+    assert (run.sections_added, run.sections_removed) == (0, 0)
+
+
+# --- A run stopped by --limit (T-132) ------------------------------------------------------------
+
+LIMITED_TITLE = 901  # a title no real code has, so real rows cannot decide it
+
+
+def serve_three_sections(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every U.S. Code title hold sections 1 to 3 of LIMITED_TITLE, read without a download."""
+
+    def uscode_sections(titles, release_point, base_url, skipped, fetch_title):
+        for number in (1, 2, 3):
+            yield section(number, str(LIMITED_TITLE))
+
+    monkeypatch.setattr(refresh, "discover_release", lambda base_url: CURRENT_RELEASE)
+    monkeypatch.setattr(refresh, "USCODE_TITLES", [LIMITED_TITLE])
+    monkeypatch.setattr(refresh, "uscode_sections", uscode_sections)
+
+
+def test_db_a_limited_run_leaves_its_title_behind_until_a_full_run(
+    session, fake_embeddings, monkeypatch
+):
+    serve_three_sections(monkeypatch)  # the title has no rows yet, so it is behind
+
+    limited_run = refresh_uscode(session, None, 1, EXAMPLE_BASE_URL, pause=Pauses())
+
+    assert limited_run.status == "succeeded"
+    assert limited_run.source_name == "uscode.house.gov 119-138 (limit 1)"
+    assert limited_run.current_through == CURRENT_LABEL  # the label is the release point's
+    # One of three sections was read, so the title is not current at this release point.
+    assert titles_behind(session, "uscode.house.gov 119-138") == [LIMITED_TITLE]
+
+    full_run = refresh_uscode(session, None, None, EXAMPLE_BASE_URL, pause=Pauses())
+
+    assert full_run.status == "succeeded"
+    assert full_run.source_name == "uscode.house.gov 119-138"
+    assert titles_behind(session, "uscode.house.gov 119-138") == []
+
+
+def test_db_a_limited_run_that_fails_inside_ingestion_leaves_one_failed_run(session, monkeypatch):
+    def title_download_fails(title, release_point, base_url):
+        raise OSError(f"Could not fetch Title {title}: timed out")
+
+    monkeypatch.setattr(refresh, "discover_release", lambda base_url: CURRENT_RELEASE)
+    monkeypatch.setattr(refresh, "download_title", title_download_fails)
+    before_id = highest_id(session)
+
+    refresh_uscode(session, ["4"], 1, EXAMPLE_BASE_URL, pause=Pauses())
+
+    # record_failure finds the ingestion's run by its limited name and adds no second row.
+    [recorded] = new_runs(session, before_id)
+    assert recorded.source_name == "uscode.house.gov 119-138 (limit 1)"
+    assert recorded.status == "failed"
+    assert recorded.error == (
+        "refreshing the U.S. Code: OSError: Could not fetch Title 4: timed out"
+    )
 
 
 def test_db_unknown_indiana_title_raises_and_records_no_run(session, tmp_path, monkeypatch):
