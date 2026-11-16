@@ -1,9 +1,9 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { AnswerSentences } from "@/app/components/answer-sentences";
 import {
   Button,
   ErrorMessage,
@@ -26,6 +26,7 @@ import {
 import type { Clause } from "@/lib/documents";
 import { JURISDICTIONS } from "@/lib/matters"; // the app's labels of the two scopes
 import { getSettings, type Jurisdiction } from "@/lib/settings";
+import { sourceHref } from "@/lib/sources";
 
 // "Ask about this clause" on the document page (US-07-E, T-128): a question box under each
 // clause, the answer with the clause quoted above it, and the clause's earlier questions.
@@ -347,14 +348,13 @@ function quotedClause(text: string) {
     : text;
 }
 
-// The source page for one cited passage, named by the question that cited it.
-function sourceHref(citation: ClauseCitation, question: ClauseQuestion) {
-  const query = new URLSearchParams({
-    question_id: question.question_id,
-    document_id: question.document_id,
-    cited: "1",
-  });
-  return `/sources/${encodeURIComponent(citation.source_id)}?${query.toString()}`;
+// The stored passage of each cited source, by source_id, for the markers' popovers (T-134).
+function passagesOf(question: ClauseQuestion): Map<string, string> {
+  const passages = new Map<string, string>();
+  for (const source of question.available_sources) {
+    if (source.excerpt) passages.set(source.source_id, source.excerpt);
+  }
+  return passages;
 }
 
 // Each cited passage once, by its number, in the order the answer first cites it.
@@ -370,30 +370,6 @@ function citedSources(question: ClauseQuestion) {
   }
 
   return [...byNumber.values()];
-}
-
-// The answer's sentences in one paragraph, each followed by its markers. Kept apart from
-// the rest of the answer: a later task turns the markers into popovers.
-function AnswerSentences({ question }: { question: ClauseQuestion }) {
-  return (
-    <p className="jx-answer">
-      {question.sentences.map((sentence) => (
-        <span key={sentence.sentence_id}>
-          {sentence.text}
-          {sentence.citations.map((citation) => (
-            <Link
-              key={citation.citation_number}
-              href={sourceHref(citation, question)}
-              className="jx-marker"
-              aria-label={`Source ${citation.citation_number}: ${citation.citation}`}
-            >
-              [{citation.citation_number}]
-            </Link>
-          ))}{" "}
-        </span>
-      ))}
-    </p>
-  );
 }
 
 // One stored question: the question, when and where it was asked, the clause quoted, then
@@ -412,6 +388,13 @@ export function ClauseAnswer({
   const cannotAnswer = question.cannot_answer;
   // The wider scope the server suggests when it could not answer in the federal scope.
   const suggested = cannotAnswer?.suggested_jurisdiction;
+  // Every link to a source names the question that cited it and its document.
+  const hrefFor = (sourceId: string) =>
+    sourceHref(sourceId, {
+      questionId: question.question_id,
+      documentId: question.document_id,
+      cited: true,
+    });
 
   return (
     <div className="space-y-3">
@@ -431,7 +414,11 @@ export function ClauseAnswer({
       {question.status === "answered" ? (
         <div className="jx-ai space-y-3">
           <span className="jx-ai-tag">Answer (AI-written)</span>
-          <AnswerSentences question={question} />
+          <AnswerSentences
+            sentences={question.sentences}
+            passages={passagesOf(question)}
+            hrefFor={hrefFor}
+          />
           <p className="text-sm">{question.word_count} words</p>
           {question.advice_check === "not_flagged" && (
             <p className="text-sm">✓ Advice check: not flagged</p>
@@ -445,7 +432,7 @@ export function ClauseAnswer({
           <ol className="list-decimal pl-6">
             {citedSources(question).map((citation) => (
               <li key={citation.citation_number}>
-                <TextLink href={sourceHref(citation, question)}>
+                <TextLink href={hrefFor(citation.source_id)}>
                   {citation.citation}
                 </TextLink>{" "}
                 · {citation.title}
