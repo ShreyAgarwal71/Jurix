@@ -1,11 +1,8 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  getToken: vi.fn(async () => "token"),
-  search: "", // the query string of the page's address; empty: the source opened directly
-}));
+const mocks = vi.hoisted(() => ({ getToken: vi.fn(async () => "token") }));
 
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
@@ -16,7 +13,7 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "42" }),
-  useSearchParams: () => new URLSearchParams(mocks.search),
+  useSearchParams: () => new URLSearchParams(), // no retrieval_id: the source opened directly
 }));
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -55,7 +52,6 @@ describe("SourcePage", () => {
   // Braces on purpose: a function returned from beforeEach runs as a cleanup after each test.
   beforeEach(() => {
     vi.mocked(apiRequest).mockReset();
-    mocks.search = "";
   });
 
   it("requests the source by id and shows text and statute metadata", async () => {
@@ -69,7 +65,8 @@ describe("SourcePage", () => {
       screen.getByText("No State shall impose a tax."),
     ).toBeInTheDocument();
     expect(screen.getByText(/Effective 2024-07-01/)).toBeInTheDocument();
-    // No passage was named, so the page looks as it did before T-135.
+    // No passage was named, so the page looks as it did before T-135 (T-136's case "the source
+    // page with and without a cited passage": its no-parameter half).
     expect(screen.queryByText("Cited passage")).toBeNull();
     expect(screen.queryByText("Passage this search matched")).toBeNull();
     expect(
@@ -129,134 +126,5 @@ describe("SourcePage", () => {
       "Server exploded",
     );
     expect(screen.queryByText("Source not found")).not.toBeInTheDocument();
-  });
-});
-
-// T-135: the passage that the stored search or clause question named in the link holds.
-describe("SourcePage: the cited passage", () => {
-  const before = "🏠 First section.\n\n";
-  const passage = "Second 🏠 section.";
-  const text = before + passage + "\nTrailing text.";
-  // Code-point offsets, as the API counts them (the emoji is one code point, two UTF-16 units).
-  const location = {
-    start_char: Array.from(before).length,
-    end_char: Array.from(before).length + Array.from(passage).length,
-  };
-  const withPassage = {
-    ...statute,
-    full_text: text,
-    source_excerpt: passage,
-    passage_location: location,
-  };
-  const scroll = vi.fn();
-
-  beforeEach(() => {
-    vi.mocked(apiRequest).mockReset();
-    scroll.mockReset();
-    // jsdom has no scrollIntoView.
-    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-      configurable: true,
-      value: scroll,
-    });
-  });
-  afterEach(() => {
-    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
-  });
-
-  it("shows an answer's cited passage before the full text and leads back to the answer", async () => {
-    mocks.search = "retrieval_id=ret_1&cited=1";
-    vi.mocked(apiRequest).mockResolvedValue(withPassage);
-    render(<SourcePage />);
-    const heading = await screen.findByRole("heading", { name: "Cited passage" });
-    expect(apiRequest).toHaveBeenCalledWith("/sources/42?retrieval_id=ret_1", "token");
-    const quote = document.querySelector("blockquote.jx-quote")!;
-    expect(quote.textContent).toBe(passage);
-    const fullText = screen.getByText("Full text · not AI-generated");
-    expect(
-      heading.compareDocumentPosition(fullText) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: "← Back to the answer" }),
-    ).toHaveAttribute("href", "/research/answer?retrieval_id=ret_1");
-  });
-
-  it("heads a passage from the results page as matched and leads back to the stored results", async () => {
-    mocks.search = "retrieval_id=ret_1&query_id=qry_1";
-    vi.mocked(apiRequest).mockResolvedValue(withPassage);
-    render(<SourcePage />);
-    await screen.findByRole("heading", { name: "Passage this search matched" });
-    expect(screen.queryByText("Cited passage")).toBeNull();
-    expect(
-      screen.getByRole("link", { name: "← Back to the results" }),
-    ).toHaveAttribute("href", "/research/results?query_id=qry_1&retrieval_id=ret_1");
-    expect(screen.queryByRole("link", { name: "← Back to the answer" })).toBeNull();
-  });
-
-  it("asks for a clause question's passage and leads back to the document", async () => {
-    mocks.search = "question_id=cq_1&document_id=doc_1&cited=1";
-    vi.mocked(apiRequest).mockResolvedValue(withPassage);
-    render(<SourcePage />);
-    await screen.findByRole("heading", { name: "Cited passage" });
-    expect(apiRequest).toHaveBeenCalledWith("/sources/42?question_id=cq_1", "token");
-    expect(
-      screen.getByRole("link", { name: "← Back to the document" }),
-    ).toHaveAttribute("href", "/documents/doc_1");
-  });
-
-  it("marks exactly the located passage on a jump, scrolls it to the middle and focuses it", async () => {
-    mocks.search = "retrieval_id=ret_1&cited=1";
-    vi.mocked(apiRequest).mockResolvedValue(withPassage);
-    const { container } = render(<SourcePage />);
-    const jump = await screen.findByRole("button", { name: "Jump to the passage" });
-    // Nothing is marked before the click.
-    expect(container.querySelector("mark")).toBeNull();
-
-    fireEvent.click(jump);
-    const mark = container.querySelector("mark")!;
-    expect(mark.textContent).toBe(passage);
-    expect(mark.parentElement!.textContent).toBe(text); // no character lost around the mark
-    expect(scroll).toHaveBeenCalledWith({ block: "center" });
-    expect(document.activeElement).toBe(mark);
-
-    // A second click, after the reader scrolled away, jumps again.
-    fireEvent.click(jump);
-    expect(scroll).toHaveBeenCalledTimes(2);
-  });
-
-  it("shows a sentence instead of the jump button when the passage has no location", async () => {
-    mocks.search = "retrieval_id=ret_1&cited=1";
-    vi.mocked(apiRequest).mockResolvedValue({ ...withPassage, passage_location: null });
-    render(<SourcePage />);
-    await screen.findByRole("heading", { name: "Cited passage" });
-    screen.getByText(
-      "The text below has changed since this passage was found, so it cannot be shown in place.",
-    );
-    expect(screen.queryByRole("button", { name: "Jump to the passage" })).toBeNull();
-  });
-
-  it("marks nothing when the location lies outside the text", async () => {
-    mocks.search = "retrieval_id=ret_1&cited=1";
-    vi.mocked(apiRequest).mockResolvedValue({
-      ...withPassage,
-      passage_location: { start_char: 5, end_char: 9999 },
-    });
-    const { container } = render(<SourcePage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Jump to the passage" }));
-    expect(container.querySelector("mark")).toBeNull();
-    expect(scroll).not.toHaveBeenCalled();
-  });
-
-  it("shows no passage when the search does not list the source", async () => {
-    mocks.search = "retrieval_id=ret_1&cited=1";
-    vi.mocked(apiRequest).mockResolvedValue({
-      ...statute,
-      source_excerpt: null,
-      passage_location: null,
-    });
-    render(<SourcePage />);
-    await screen.findByRole("heading", { name: "Sales or use tax" });
-    expect(screen.queryByText("Cited passage")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Jump to the passage" })).toBeNull();
-    expect(document.querySelectorAll("blockquote")).toHaveLength(1); // the full text only
   });
 });
