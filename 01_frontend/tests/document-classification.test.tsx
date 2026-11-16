@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({ getToken: vi.fn(async () => 'token'),
   getSettings: vi.fn(), start: vi.fn(), getJob: vi.fn() }));
 vi.mock('@clerk/nextjs', () => ({ useAuth: () => ({getToken: mocks.getToken}) }));
 vi.mock('../src/lib/settings', () => ({getSettings: mocks.getSettings}));
+// ClauseList's clause questions (T-128): no real request.
+vi.mock('../src/lib/clause-questions', () => ({listClauseQuestions: async () => [],
+  askClauseQuestion: async () => {throw new Error('Unexpected question');}}));
 vi.mock('../src/lib/documents', async (original) => ({
   ...await original<typeof import('../src/lib/documents')>(),
   startClassification: mocks.start, getJob: mocks.getJob,
