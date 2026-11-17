@@ -4,11 +4,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.case_law_chunk import CaseLawChunk
+from app.models.clause_question import ClauseQuestion
 from app.models.corpus_run import CASE_LAW_CORPUS, STATUTE_CORPUS, SUCCEEDED, CorpusRun
+from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
 
 # The code a statute comes from, by jurisdiction, as pages name its source; a case names its court.
 STATUTE_SOURCE_NAMES = {"US-IN": "Indiana Code", "US-FED": "United States Code"}
+
+CHUNK_SEPARATOR = "\n\n"  # what joins a source's chunks into its full text
 
 
 def _chunks_of_source(db: Session, model, source_id: int):
@@ -23,7 +27,12 @@ def _chunks_of_source(db: Session, model, source_id: int):
     ).all()
 
 
-def get_source(db: Session, source_id: int) -> dict | None:
+def get_source(db: Session, source_id: int, excerpt: str | None = None) -> dict | None:
+    """The whole source that chunk `source_id` belongs to, or None for an unknown id.
+
+    `excerpt` is the passage a stored search or clause question holds for this source
+    (cited_excerpt); the response carries it with its place in the full text, both None without.
+    """
     # The shared sequence means at most one of these finds the id.
     statute_chunks = _chunks_of_source(db, StatuteChunk, source_id)
     case_chunks = None if statute_chunks else _chunks_of_source(db, CaseLawChunk, source_id)
@@ -32,6 +41,7 @@ def get_source(db: Session, source_id: int) -> dict | None:
         return None
 
     first = chunks[0]  # every chunk repeats its source's metadata
+    full_text = CHUNK_SEPARATOR.join(c.text for c in chunks)
     result = {
         "id": source_id,
         "source_type": first.source_type,
@@ -39,8 +49,10 @@ def get_source(db: Session, source_id: int) -> dict | None:
         "citation": first.citation,
         "jurisdiction": first.jurisdiction,
         "source_url": first.source_url,
-        "full_text": "\n\n".join(c.text for c in chunks),
+        "full_text": full_text,
         "chunk_count": len(chunks),
+        "source_excerpt": excerpt,
+        "passage_location": passage_location(chunks, full_text, source_id, excerpt),
         # Statutes and cases both carry their corpus line (T-12); the response model requires it.
         "corpus": {
             "source_name": source_name(first),
@@ -70,6 +82,74 @@ def get_source(db: Session, source_id: int) -> dict | None:
             },
         }
     return result
+
+
+def hits_of_search(db: Session, user_id: str, retrieval_id: str) -> list[dict]:
+    """The stored hits of one of this user's searches; none for another user's or an unknown id."""
+    return (
+        db.scalar(
+            select(Retrieval.hits).where(Retrieval.id == retrieval_id, Retrieval.user_id == user_id)
+        )
+        or []
+    )
+
+
+def hits_of_clause_question(db: Session, user_id: str, question_id: str) -> list[dict]:
+    """The stored hits of one of this user's clause questions, found the same way."""
+    return (
+        db.scalar(
+            select(ClauseQuestion.available_sources).where(
+                ClauseQuestion.id == question_id, ClauseQuestion.user_id == user_id
+            )
+        )
+        or []
+    )
+
+
+def cited_excerpt(
+    db: Session, user_id: str, source_id: int, retrieval_id: str | None, question_id: str | None
+) -> str | None:
+    """The passage that a stored search, or a stored clause question, holds for this source:
+    the text as it was then. None without such a context, and None when it is not this user's
+    or does not list the source; the page then shows the source without a passage.
+    """
+    # The id that is looked up: the search's when both are given.
+    stored_id = retrieval_id if retrieval_id is not None else question_id
+    # No stored id holds a NUL character, and Postgres refuses one as a parameter (a 500), so
+    # such an id names nothing, like any other unknown id.
+    if stored_id is None or "\x00" in stored_id:
+        return None
+    if retrieval_id is not None:
+        hits = hits_of_search(db, user_id, stored_id)
+    else:
+        hits = hits_of_clause_question(db, user_id, stored_id)
+    for hit in hits:
+        if hit["source_id"] == str(source_id):
+            return hit["excerpt"]
+    return None
+
+
+def passage_location(chunks, full_text: str, source_id: int, excerpt: str | None) -> dict | None:
+    """Where the passage sits in `full_text` (the chunks joined by CHUNK_SEPARATOR), or None when
+    today's text no longer holds it.
+
+    The passage was one chunk's text when the search ran, so it is looked for at that chunk's
+    own place first. A later refresh can move or change it: then the whole text is searched, and
+    a passage that is not there word for word has no location (the page shows it without the
+    jump link).
+    """
+    if not excerpt:
+        return None
+    start = 0
+    for chunk in chunks:
+        if chunk.id == source_id:
+            break
+        start += len(chunk.text) + len(CHUNK_SEPARATOR)
+    if full_text[start : start + len(excerpt)] != excerpt:
+        start = full_text.find(excerpt)
+    if start < 0:
+        return None
+    return {"start_char": start, "end_char": start + len(excerpt)}
 
 
 def source_name(chunk: StatuteChunk | CaseLawChunk) -> str:

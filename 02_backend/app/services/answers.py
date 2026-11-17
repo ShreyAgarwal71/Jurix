@@ -40,6 +40,7 @@ from app.services.generation import (
     finish_answer,
     word_count,
 )
+from app.services.sources import hits_of_search
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests/fixtures/retrieval_security_deposit.json"
 DEMO_RETRIEVAL_ID = "ret_demo_01"
@@ -326,7 +327,9 @@ def response_for(db: Session, answer: Answer) -> GenerateResponse:
         message=(None if answer.status == "answered" else NO_SUPPORT_MESSAGE),
         cannot_answer=(None if answer.status == "answered" else no_supported_answer()),
         available_sources=(
-            answer.available_sources if answer.status == "insufficient_support" else []
+            answer.available_sources
+            if answer.status == "insufficient_support"
+            else cited_sources(db, answer)
         ),
         validation_version=answer.validation_version,
         validation_report=answer.validation_report,
@@ -335,6 +338,16 @@ def response_for(db: Session, answer: Answer) -> GenerateResponse:
         ),
         urgency=urgency,
     )
+
+
+def cited_sources(db: Session, answer: Answer) -> list[dict]:
+    """The stored hits that the answer's sentences cite, so the page can show each cited
+    passage without another request (T-134). They are read from the answer's stored search; an
+    answer whose search is not stored (the demo fixture) has none, and its markers stay links.
+    """
+    hits = hits_of_search(db, answer.user_id, answer.retrieval_id)
+    cited = {c["source_id"] for sentence in answer.sentences for c in sentence["citations"]}
+    return [hit for hit in hits if hit["source_id"] in cited]
 
 
 def get_answer(

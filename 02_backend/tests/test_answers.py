@@ -623,6 +623,50 @@ def test_db_an_unknown_retrieval_is_404_before_the_model_is_asked(client, fake):
     assert fake.prompts == []
 
 
+# An answered answer returns the stored hits its sentences cite (T-134), so the answer page can
+# show each cited passage without another request.
+
+# The sources FINISHED cites, in the fixture's rank order.
+CITED_IDS = ["1637", "1640", "1641"]
+
+
+def test_db_an_answered_answer_returns_exactly_its_cited_hits(client, session):
+    retrieval = add_retrieval(session)
+
+    body = client.post(PATH, json={"retrieval_id": retrieval.id}).json()
+
+    assert body["status"] == "answered"
+    returned = body["available_sources"]
+    assert [hit["source_id"] for hit in returned] == CITED_IDS
+    # Each with the passage exactly as the search stored it.
+    stored_excerpts = {hit["source_id"]: hit["excerpt"] for hit in retrieval.hits}
+    assert [hit["excerpt"] for hit in returned] == [
+        stored_excerpts[source_id] for source_id in CITED_IDS
+    ]
+    # Reopening the answer returns the same hits.
+    assert client.get(f"/answers/{body['answer_id']}").json()["available_sources"] == returned
+
+
+def test_db_an_insufficient_support_answer_still_returns_all_its_hits(client, session, fake):
+    retrieval = add_retrieval(session)
+    fake.replies = ['{"sentences": [{"sentence": "Deposits are regulated.", "source_ids": []}]}']
+
+    body = client.post(PATH, json={"retrieval_id": retrieval.id}).json()
+
+    assert body["status"] == "insufficient_support"
+    assert [hit["source_id"] for hit in body["available_sources"]] == [
+        hit["source_id"] for hit in retrieval.hits
+    ]
+
+
+def test_db_an_answer_whose_search_has_no_row_returns_no_hits(client):
+    # The demo fixture's retrieval is read from a file, never stored in app.retrievals.
+    body = client.post(PATH, json=REQUEST).json()
+
+    assert body["status"] == "answered"
+    assert body["available_sources"] == []
+
+
 def test_a_retrieval_without_results_is_409(client_without_db, fake, monkeypatch):
     empty = RetrievalSnapshot(
         retrieval_id="ret_empty",

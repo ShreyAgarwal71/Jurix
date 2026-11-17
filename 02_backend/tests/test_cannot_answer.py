@@ -327,7 +327,12 @@ def test_answered_response_has_no_cannot_answer(
     assert body["status"] == "answered"
     assert body["sentences"]
     assert body["cannot_answer"] is None
-    assert body["available_sources"] == []
+    # Since T-134 an answered answer returns the stored hits its sentences cite (until then it
+    # returned none), so the answer page can show each cited passage.
+    cited = {c["source_id"] for sentence in body["sentences"] for c in sentence["citations"]}
+    assert [hit["source_id"] for hit in body["available_sources"]] == [
+        hit["source_id"] for hit in snapshot.hits if hit["source_id"] in cited
+    ]
 
 
 @pytest.mark.parametrize(
