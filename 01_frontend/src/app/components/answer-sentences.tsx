@@ -16,15 +16,19 @@ export type AnswerSentence = {
   citations: SentenceCitation[];
 };
 
+// A source the answer came with; `excerpt` is the passage its stored search holds for it.
+type AnswerSource = { source_id: string; excerpt?: string };
+
 export function AnswerSentences({
   sentences,
-  passages,
+  sources,
   hrefFor,
 }: {
   sentences: AnswerSentence[];
-  passages: ReadonlyMap<string, string>; // source_id → the passage the stored search holds
+  sources: AnswerSource[]; // the answer's available_sources, which hold each cited passage
   hrefFor: (sourceId: string) => string; // the source page's address for a citation
 }) {
+  const passages = passagesBySource(sources);
   // `relative` makes each marker's popover span the answer's width, right under its line.
   return (
     <p className="jx-answer relative">
@@ -45,4 +49,14 @@ export function AnswerSentences({
       ))}
     </p>
   );
+}
+
+// The stored passage of each source, by source_id. A source without one is left out (an answer
+// whose search is not stored returns none), and a marker that cites it stays a plain link.
+function passagesBySource(sources: AnswerSource[]): Map<string, string> {
+  const passages = new Map<string, string>();
+  for (const source of sources) {
+    if (source.excerpt) passages.set(source.source_id, source.excerpt);
+  }
+  return passages;
 }

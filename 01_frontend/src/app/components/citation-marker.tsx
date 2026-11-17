@@ -47,11 +47,7 @@ export function CitationMarker({ number, citation, title, passage, href }: Props
 
   if (passage === null) {
     return (
-      <Link
-        href={href}
-        className="ml-1 align-super text-sm underline"
-        aria-label={`Source ${number}: ${citation}`}
-      >
+      <Link href={href} className="jx-marker" aria-label={`Source ${number}: ${citation}`}>
         [{number}]
       </Link>
     );

@@ -36,6 +36,8 @@ describe("CitationMarker", () => {
     const link = screen.getByRole("link", { name: "Source 1: Ind. Code § 32-31-3-12" });
     expect(link).toHaveAttribute("href", HREF);
     expect(link.textContent).toBe("[1]");
+    // It looks like a marker that has a passage: the same class on the link and on the button.
+    expect(link).toHaveClass("jx-marker");
     expect(screen.queryByRole("button")).toBeNull();
   });
 

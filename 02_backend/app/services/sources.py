@@ -41,6 +41,7 @@ def get_source(db: Session, source_id: int, excerpt: str | None = None) -> dict 
         return None
 
     first = chunks[0]  # every chunk repeats its source's metadata
+    full_text = CHUNK_SEPARATOR.join(c.text for c in chunks)
     result = {
         "id": source_id,
         "source_type": first.source_type,
@@ -48,10 +49,10 @@ def get_source(db: Session, source_id: int, excerpt: str | None = None) -> dict 
         "citation": first.citation,
         "jurisdiction": first.jurisdiction,
         "source_url": first.source_url,
-        "full_text": CHUNK_SEPARATOR.join(c.text for c in chunks),
+        "full_text": full_text,
         "chunk_count": len(chunks),
         "source_excerpt": excerpt,
-        "passage_location": passage_location(chunks, source_id, excerpt),
+        "passage_location": passage_location(chunks, full_text, source_id, excerpt),
         # Statutes and cases both carry their corpus line (T-12); the response model requires it.
         "corpus": {
             "source_name": source_name(first),
@@ -112,19 +113,25 @@ def cited_excerpt(
     the text as it was then. None without such a context, and None when it is not this user's
     or does not list the source; the page then shows the source without a passage.
     """
-    hits: list[dict] = []
+    # The id that is looked up: the search's when both are given.
+    stored_id = retrieval_id if retrieval_id is not None else question_id
+    # No stored id holds a NUL character, and Postgres refuses one as a parameter (a 500), so
+    # such an id names nothing, like any other unknown id.
+    if stored_id is None or "\x00" in stored_id:
+        return None
     if retrieval_id is not None:
-        hits = hits_of_search(db, user_id, retrieval_id)
-    elif question_id is not None:
-        hits = hits_of_clause_question(db, user_id, question_id)
+        hits = hits_of_search(db, user_id, stored_id)
+    else:
+        hits = hits_of_clause_question(db, user_id, stored_id)
     for hit in hits:
         if hit["source_id"] == str(source_id):
             return hit["excerpt"]
     return None
 
 
-def passage_location(chunks, source_id: int, excerpt: str | None) -> dict | None:
-    """Where the passage sits in the full text, or None when today's text no longer holds it.
+def passage_location(chunks, full_text: str, source_id: int, excerpt: str | None) -> dict | None:
+    """Where the passage sits in `full_text` (the chunks joined by CHUNK_SEPARATOR), or None when
+    today's text no longer holds it.
 
     The passage was one chunk's text when the search ran, so it is looked for at that chunk's
     own place first. A later refresh can move or change it: then the whole text is searched, and
@@ -133,7 +140,6 @@ def passage_location(chunks, source_id: int, excerpt: str | None) -> dict | None
     """
     if not excerpt:
         return None
-    full_text = CHUNK_SEPARATOR.join(chunk.text for chunk in chunks)
     start = 0
     for chunk in chunks:
         if chunk.id == source_id:

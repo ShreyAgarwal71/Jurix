@@ -270,16 +270,6 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
   );
 }
 
-// The stored passage of each cited source, by source_id. An answer whose search is not stored
-// returns none, and its markers stay plain links.
-function passagesOf(answer: Answer): Map<string, string> {
-  const passages = new Map<string, string>();
-  for (const source of answer.available_sources ?? []) {
-    if (source.excerpt) passages.set(source.source_id, source.excerpt);
-  }
-  return passages;
-}
-
 type ListedSource = Citation & {
   twoChecks: boolean;
 };
@@ -337,9 +327,11 @@ function AnswerReport({ answer }: { answer: Answer }) {
 
   return (
     <>
+      {/* An answered answer comes with the stored hits it cites; one whose search is not
+          stored comes with none, and its markers stay plain links. */}
       <AnswerSentences
         sentences={answer.sentences}
-        passages={passagesOf(answer)}
+        sources={answer.available_sources ?? []}
         hrefFor={hrefFor}
       />
 

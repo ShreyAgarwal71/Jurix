@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
 import { sourceItemType } from "@/lib/matters";
+import { sourceHref } from "@/lib/sources";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { CorpusStamp, type Corpus } from "../../components/corpus-stamp";
@@ -67,8 +68,11 @@ export default function SourcePage() {
       setError("");
       setNotFound(false);
       try {
+        // The API's address has this page's shape: /sources/<id> with the stored search's id
+        // and the clause question's. The API picks the passage (the search's when both are
+        // given); without either id the request is /sources/<id>, as before.
         const data = await apiRequest(
-          sourcePath(id, retrievalId, questionId),
+          sourceHref(id, { retrievalId, questionId }),
           await getToken(),
         );
         if (active) setSource(data);
@@ -202,19 +206,6 @@ export default function SourcePage() {
       )}
     </main>
   );
-}
-
-// The API address: the stored search's id or else the clause question's, so the API can return
-// the passage it held. Without either it is /sources/<id>, as before.
-function sourcePath(
-  id: string,
-  retrievalId: string | null,
-  questionId: string | null,
-) {
-  const path = `/sources/${encodeURIComponent(id)}`;
-  if (retrievalId) return `${path}?retrieval_id=${encodeURIComponent(retrievalId)}`;
-  if (questionId) return `${path}?question_id=${encodeURIComponent(questionId)}`;
-  return path;
 }
 
 // Back to the page the link came from: the document, the stored results, or the answer.

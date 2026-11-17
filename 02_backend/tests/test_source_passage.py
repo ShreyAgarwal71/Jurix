@@ -194,6 +194,17 @@ def test_db_an_unknown_id_gives_no_passage(client, session):
         assert (body["source_excerpt"], body["passage_location"]) == (None, None)
 
 
+def test_db_an_id_with_a_nul_character_gives_no_passage(client, session):
+    # Postgres refuses a NUL character in a text parameter, so such an id must never reach a
+    # query (it was a 500): it names nothing, and the source is shown without a passage.
+    chunks = add_section(session)
+
+    for params in ({"retrieval_id": "ret\x00x"}, {"question_id": "\x00"}):
+        body = passage_of(client, chunks[1], **params)
+        assert (body["source_excerpt"], body["passage_location"]) == (None, None)
+        assert body["full_text"] == "\n\n".join(TEXTS)  # the source itself is still shown
+
+
 def test_db_a_source_the_search_does_not_list_gives_no_passage(client, session):
     chunks = add_section(session)
     other = add_section(session, ["Another section's only chunk."])

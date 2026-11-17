@@ -348,15 +348,6 @@ function quotedClause(text: string) {
     : text;
 }
 
-// The stored passage of each cited source, by source_id, for the markers' popovers (T-134).
-function passagesOf(question: ClauseQuestion): Map<string, string> {
-  const passages = new Map<string, string>();
-  for (const source of question.available_sources) {
-    if (source.excerpt) passages.set(source.source_id, source.excerpt);
-  }
-  return passages;
-}
-
 // Each cited passage once, by its number, in the order the answer first cites it.
 function citedSources(question: ClauseQuestion) {
   const byNumber = new Map<number, ClauseCitation>();
@@ -414,9 +405,10 @@ export function ClauseAnswer({
       {question.status === "answered" ? (
         <div className="jx-ai space-y-3">
           <span className="jx-ai-tag">Answer (AI-written)</span>
+          {/* The question's stored hits hold each cited passage for its marker's popover. */}
           <AnswerSentences
             sentences={question.sentences}
-            passages={passagesOf(question)}
+            sources={question.available_sources}
             hrefFor={hrefFor}
           />
           <p className="text-sm">{question.word_count} words</p>

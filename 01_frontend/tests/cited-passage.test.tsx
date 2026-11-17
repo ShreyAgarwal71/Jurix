@@ -337,6 +337,11 @@ describe("the results-page path", () => {
     const href = (await openSource()).getAttribute("href");
 
     await openSourcePage(queryOf(href));
+    // The API is asked with the search alone: the request's id only leads back to the results.
+    expect(mocks.apiRequest).toHaveBeenCalledWith(
+      "/sources/1637?retrieval_id=ret_1",
+      "test-token",
+    );
     screen.getByRole("heading", { name: "Passage this search matched" });
     expect(screen.queryByText("Cited passage")).toBeNull();
     expect(screen.getByRole("link", { name: "← Back to the results" })).toHaveAttribute(

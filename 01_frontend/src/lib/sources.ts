@@ -1,6 +1,7 @@
-// Every link to a source page is built here, so the page always learns where it was opened
-// from: the stored search or clause question whose passage it shows, the page to go back to,
-// and whether an answer cited the passage (US-07-D, T-135).
+// A link to a source page that says where it was opened from (US-07-D, T-135): the stored
+// search or clause question whose passage the page shows, the page to go back to, and whether
+// an answer cited the passage. The answer, the clause answer and the results page link with it;
+// the source page asks the API with it too, since the API's address has the same shape.
 
 export type SourceLinkContext = {
   retrievalId?: string | null; // the stored search that found the source
