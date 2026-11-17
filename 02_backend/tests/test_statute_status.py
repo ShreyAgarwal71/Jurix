@@ -32,6 +32,7 @@ from app.main import app
 from app.models import CorpusRun, StatuteChunk, User
 from app.schemas.statute_status import StatuteStatusResponse, contract_timestamp
 from app.services import statute_status as service
+from app.services.refresh_schedule import next_scheduled_refresh
 from app.services.statute_status import RECENT_RUN_COUNT, SAMPLE_COUNT, statute_status
 
 PATH = "/admin/statute-status"
@@ -47,11 +48,18 @@ FINISHED_AT_WRITTEN = "2100-01-01T00:00:00Z"  # FINISHED_AT in the contract's fo
 NO_EMBEDDING = [0.0] * EMBEDDING_DIM
 # The name of Title 4 of the U.S. Code, where the made-up sections of these tests go.
 TITLE_NAME = "FLAG AND SEAL, SEAT OF GOVERNMENT, AND THE STATES"
-# The response when law.statute_chunks holds no rows.
+# A fixed clock for the tests that pass `now`, and the next scheduled refresh it gives.
+# A month already past, so the real clock can never give the same next date.
+NOW = datetime(2026, 3, 10, 12, 0, tzinfo=UTC)
+NEXT_REFRESH = datetime(2026, 4, 1, 8, 0, tzinfo=UTC)
+# The response when law.statute_chunks holds no rows and no refresh has succeeded. A response of
+# the API is counted from the clock, so tests compare it with empty_status_now() instead.
 EMPTY_STATUS = {
     "section_count": 0,
     "chunk_count": 0,
     "last_run_at": None,
+    "last_succeeded_at": None,
+    "next_scheduled_at": "2026-04-01T08:00:00Z",  # NEXT_REFRESH in the contract's format
     "jurisdictions": [],
     "samples": [],
     "recent_runs": [],
@@ -164,12 +172,38 @@ def source_names(status: dict, name: str) -> list[str]:
     return [source["source_name"] for source in jurisdiction(status, name)["sources"]]
 
 
+def empty_status_now() -> dict:
+    """EMPTY_STATUS with the next scheduled refresh counted from the clock, as the API counts it."""
+    next_refresh = next_scheduled_refresh(datetime.now(UTC))
+    return {**EMPTY_STATUS, "next_scheduled_at": contract_timestamp(next_refresh)}
+
+
+def add_refresh_run(
+    session: Session, finished_at: datetime, status: str = "succeeded", counted: bool = True
+) -> CorpusRun:
+    """Store a statute run that wrote no chunks. `counted`: it counted its sections, as a run of
+    the refresh command does; an ingestion command's run leaves the counts empty."""
+    run = CorpusRun(
+        corpus_type="statute",
+        source_name=SOURCE_NAME,
+        status=status,
+        records_added=0,
+        finished_at=finished_at,
+        sections_added=0 if counted else None,
+        sections_removed=0 if counted else None,
+    )
+    session.add(run)
+    session.flush()
+    return run
+
+
 def no_rows(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make the service's four queries find no rows, as on an empty database."""
+    """Make the service's five queries find no rows, as on an empty database."""
     monkeypatch.setattr(service, "jurisdiction_rows", lambda db: [])
     monkeypatch.setattr(service, "source_rows", lambda db: [])
     monkeypatch.setattr(service, "sample_rows", lambda db: [])
     monkeypatch.setattr(service, "recent_runs", lambda db: [])
+    monkeypatch.setattr(service, "last_successful_refresh", lambda db, corpus_type: None)
 
 
 # --- Access: no database needed ------------------------------------------------------------------
@@ -346,6 +380,41 @@ def test_db_recent_runs_list_the_newest_statute_runs_with_counts_label_and_error
     assert len(runs) <= RECENT_RUN_COUNT
 
 
+def test_db_the_status_carries_the_last_successful_and_the_next_scheduled_refresh(
+    admin_client, session
+):
+    add_refresh_run(session, finished_at=FINISHED_AT)
+
+    body = admin_client.get(PATH).json()
+
+    assert body["last_succeeded_at"] == FINISHED_AT_WRITTEN
+    assert body["next_scheduled_at"] == empty_status_now()["next_scheduled_at"]
+    # With the clock fixed, the next date is the first of the next month at 08:00 UTC.
+    assert statute_status(session, now=NOW).next_scheduled_at == NEXT_REFRESH
+
+
+def test_db_an_ingestion_run_and_a_newer_failed_run_leave_the_last_success_as_it_was(
+    admin_client, session
+):
+    add_refresh_run(session, finished_at=FINISHED_AT)
+
+    # Newer than the refresh: an ingestion command's run, which counts no sections, and a
+    # refresh that failed.
+    add_refresh_run(session, finished_at=FINISHED_AT + timedelta(days=1), counted=False)
+    add_refresh_run(session, finished_at=FINISHED_AT + timedelta(days=2), status="failed")
+
+    assert admin_client.get(PATH).json()["last_succeeded_at"] == FINISHED_AT_WRITTEN
+
+
+def test_db_a_case_law_refresh_is_not_the_statutes_last_success(admin_client, session):
+    before = admin_client.get(PATH).json()["last_succeeded_at"]
+    case_law = add_refresh_run(session, finished_at=FINISHED_AT)
+    case_law.corpus_type = "case_law"
+    session.flush()
+
+    assert admin_client.get(PATH).json()["last_succeeded_at"] == before
+
+
 def test_db_the_real_guard_chain_admits_an_admin_and_refuses_everyone_else(session, monkeypatch):
     no_rows(monkeypatch)
 
@@ -375,7 +444,7 @@ def test_db_the_real_guard_chain_admits_an_admin_and_refuses_everyone_else(sessi
             session.flush()
             admitted = client.get(PATH)
             assert admitted.status_code == 200
-            assert admitted.json() == EMPTY_STATUS
+            assert admitted.json() == empty_status_now()
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(get_verified_identity, None)
@@ -391,7 +460,7 @@ def test_empty_corpus_gives_zero_counts_no_run_and_no_samples(monkeypatch):
         response = client.get(PATH)
 
     assert response.status_code == 200
-    assert response.json() == EMPTY_STATUS
+    assert response.json() == empty_status_now()
 
 
 def test_sources_are_grouped_by_jurisdiction_and_the_last_run_is_the_latest_finish(monkeypatch):
@@ -419,6 +488,7 @@ def test_sources_are_grouped_by_jurisdiction_and_the_last_run_is_the_latest_fini
     monkeypatch.setattr(service, "source_rows", lambda db: sources)
     monkeypatch.setattr(service, "sample_rows", lambda db: [])
     monkeypatch.setattr(service, "recent_runs", lambda db: [])
+    monkeypatch.setattr(service, "last_successful_refresh", lambda db, corpus_type: None)
 
     status = statute_status(db=None).model_dump(mode="json")
 
@@ -429,6 +499,21 @@ def test_sources_are_grouped_by_jurisdiction_and_the_last_run_is_the_latest_fini
         for entry in status["jurisdictions"]
     ] == [("US-FED", ["a"]), ("US-IN", ["b", "c"])]
     assert jurisdiction(status, "US-IN")["sources"][0]["last_run_at"] is None
+
+
+def test_a_clock_without_a_time_zone_is_refused(monkeypatch):
+    no_rows(monkeypatch)
+
+    with pytest.raises(ValueError, match="now must carry a time zone"):
+        statute_status(db=None, now=datetime(2026, 11, 16, 12, 0))  # noqa: DTZ001 (on purpose)
+
+
+def test_the_next_scheduled_refresh_is_counted_from_the_given_clock(monkeypatch):
+    no_rows(monkeypatch)
+
+    status = statute_status(db=None, now=NOW).model_dump(mode="json")
+
+    assert status == EMPTY_STATUS
 
 
 # --- Timestamps ----------------------------------------------------------------------------------

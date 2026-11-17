@@ -3,7 +3,8 @@
 statute_status runs three queries on law.statute_chunks, joined to law.corpus_runs for the
 sources, and one on law.corpus_runs, and builds the response from their rows: the totals, the
 counts and sources of each jurisdiction, a few sample sections, and the newest runs with what
-each added, removed and is current through (T-131).
+each added, removed and is current through (T-131). It also gives the last successful refresh
+and the next scheduled one (T-132, app/services/refresh_schedule.py).
 
 What a reader must know:
 - Every number is counted from law.statute_chunks when the page asks, never kept in a counter,
@@ -23,6 +24,7 @@ What a reader must know:
 
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from sqlalchemy import Row, distinct, func, select
 from sqlalchemy.orm import Session
@@ -36,6 +38,7 @@ from app.schemas.statute_status import (
     SourceStatus,
     StatuteStatusResponse,
 )
+from app.services.refresh_schedule import last_successful_refresh, next_scheduled_refresh
 
 # Enough to see that real law is stored, few enough to read.
 SAMPLE_COUNT = 5
@@ -43,8 +46,12 @@ SAMPLE_COUNT = 5
 RECENT_RUN_COUNT = 5
 
 
-def statute_status(db: Session) -> StatuteStatusResponse:
-    """The response of GET /admin/statute-status, counted from the database now."""
+def statute_status(db: Session, now: datetime | None = None) -> StatuteStatusResponse:
+    """The response of GET /admin/statute-status, counted from the database now.
+
+    `now` is the moment the next scheduled refresh is counted from; a test passes its own.
+    """
+    now = now or datetime.now(UTC)
     jurisdictions = jurisdiction_rows(db)
     sources = source_rows(db)
     samples = sample_rows(db)
@@ -64,6 +71,8 @@ def statute_status(db: Session) -> StatuteStatusResponse:
         section_count=sum(row.section_count for row in jurisdictions),
         chunk_count=sum(row.chunk_count for row in jurisdictions),
         last_run_at=max(finished, default=None),
+        last_succeeded_at=last_successful_refresh(db, STATUTE_CORPUS),
+        next_scheduled_at=next_scheduled_refresh(now),
         jurisdictions=[
             JurisdictionStatus(
                 jurisdiction=row.jurisdiction,
