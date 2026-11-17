@@ -118,6 +118,30 @@ function runCells(runId: number) {
   return Array.from(row!.querySelectorAll("td"), (cell) => cell.textContent);
 }
 
+// The refresh schedule as the API sends it since T-132. Midday UTC, so the dates read the same in
+// every time zone of the Americas, where the tests run.
+const SCHEDULE = {
+  next_scheduled_at: "2026-12-01T08:00:00Z",
+  last_succeeded_at: "2026-11-11T12:00:00Z",
+};
+const SCHEDULE_LINE =
+  "Next scheduled refresh: December 1, 2026. The refresh runs on the first day of each month. " +
+  "Last successful refresh: November 11, 2026.";
+
+// The paragraph whose whole text is `text` (the dates sit in their own <time> elements).
+function paragraph(text: string) {
+  return screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === text);
+}
+
+// Answers /auth/me with ADMIN and the status request with `status`.
+function answer(status: object) {
+  mocks.apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/auth/me") return ADMIN;
+    if (path === "/admin/statute-status") return status;
+    throw new Error(`Unexpected request: ${path}`);
+  });
+}
+
 // What GET /auth/me answers for an administrator (test data, not a real account).
 const ADMIN = {
   id: 1,
@@ -191,6 +215,39 @@ describe("statute status page", () => {
     // A succeeded run that never counted its sections shows a dash, not 0.
     expect(runCells(300).slice(3)).toEqual(["—", "—", "release point 119-102not101"]);
     expect(document.querySelector('time[datetime="2026-11-12T03:00:00Z"]')).not.toBeNull();
+  });
+
+  it("shows the next scheduled refresh and the last successful one above the runs table", async () => {
+    answer({ ...STATUS, ...SCHEDULE, recent_runs: RUNS });
+    render(<StatuteStatusPage />);
+    await screen.findByRole("heading", { name: "Refresh runs" });
+    const line = paragraph(SCHEDULE_LINE);
+    expect(line).not.toBeNull();
+    // Above the table, inside the runs section.
+    expect(line!.compareDocumentPosition(screen.getByRole("table"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(line!.querySelector('time[datetime="2026-12-01T08:00:00Z"]')).not.toBeNull();
+  });
+
+  it("says that no refresh has succeeded yet when there is no last success", async () => {
+    answer({ ...STATUS, ...SCHEDULE, last_succeeded_at: null });
+    render(<StatuteStatusPage />);
+    await screen.findByRole("heading", { name: "Refresh runs" });
+    expect(
+      paragraph(
+        "Next scheduled refresh: December 1, 2026. The refresh runs on the first day of each " +
+          "month. No refresh has succeeded yet.",
+      ),
+    ).not.toBeNull();
+  });
+
+  it("still renders a response without the refresh schedule, with no schedule line", async () => {
+    // STATUS has neither field, as the API answered before T-132.
+    render(<StatuteStatusPage />);
+    await screen.findByRole("heading", { name: "Refresh runs" });
+    expect(screen.queryByText(/Next scheduled refresh/)).toBeNull();
+    screen.getByText("126,863");
   });
 
   it("tells a signed-in user without the admin role, and never asks for the status", async () => {

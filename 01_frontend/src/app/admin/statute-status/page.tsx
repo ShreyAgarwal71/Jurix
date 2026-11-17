@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { type RefreshDates, RefreshSchedule } from "../../components/refresh-schedule";
 
 // The types below mirror the response of GET /admin/statute-status, whose schema is
 // 02_backend/app/schemas/statute_status.py. A time is a UTC string such as
@@ -48,8 +49,9 @@ type RefreshRun = {
   error: string | null; // why a failed run failed
 };
 
-// The whole response: the totals, one entry per jurisdiction, and the sample sections.
-type StatuteStatus = {
+// The whole response: the totals, one entry per jurisdiction, the sample sections, the runs and
+// the refresh schedule.
+type StatuteStatus = RefreshDates & {
   section_count: number;
   chunk_count: number;
   last_run_at: string | null; // the newest of the sources' last runs
@@ -155,7 +157,7 @@ export default function StatuteStatusPage() {
           {status && (
             <>
               <StatusReport status={status} />
-              <RefreshRuns runs={status.recent_runs ?? []} />
+              <RefreshRuns runs={status.recent_runs ?? []} dates={status} />
             </>
           )}
         </>
@@ -224,10 +226,11 @@ function StatusReport({ status }: { status: StatuteStatus }) {
 
 // The newest statute runs: when each started, what it added and removed, what its text is
 // current through, and why a failed run failed.
-function RefreshRuns({ runs }: { runs: RefreshRun[] }) {
+function RefreshRuns({ runs, dates }: { runs: RefreshRun[]; dates: RefreshDates }) {
   return (
     <section aria-labelledby="runs" className="space-y-2">
       <h2 id="runs" className="text-xl font-bold">Refresh runs</h2>
+      <RefreshSchedule dates={dates} />
       {runs.length === 0 ? (
         <p>No runs recorded yet.</p>
       ) : (
