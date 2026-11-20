@@ -274,6 +274,53 @@ def lock_owned_document(
         raise HTTPException(404, detail="document_not_found")
 
 
+def newest_classification_job(db: Session, user_id: str, document_id: str) -> Operation | None:
+    """The document's classification job that is queued or running, else the one made last.
+
+    Its jurisdiction is the scope the document's law is shown in (classification_progress), so
+    a document read and a new start must agree on which job that is.
+    """
+    return db.scalar(
+        select(Operation)
+        .where(
+            Operation.user_id == user_id,
+            Operation.resource_id == document_id,
+            Operation.operation == "classify_document",
+        )
+        .order_by(
+            Operation.status.in_(ACTIVE_STATUSES).desc(),
+            Operation.created_at.desc(),
+            Operation.id.asc(),
+        )
+        .limit(1)
+    )
+
+
+def record_finished_scope(
+    db: Session, user_id: str, document_id: str, jurisdiction: str, total: int
+) -> None:
+    """Store a completed classify_document job for a scope that needs no more work.
+
+    A document shows the scope and the state of its newest job (newest_classification_job).
+    Without this row the page could not go back to a scope that is already finished, nor leave
+    the "failed" state of a job that was stopped after its work was stored (contract section
+    21: "identify the selected scope in the response"). No model call or search is made for it.
+    """
+    db.add(
+        Operation(
+            user_id=user_id,
+            operation="classify_document",
+            resource_id=document_id,
+            status="completed",
+            completed=total,
+            total=total,
+            unit="clauses",
+            input_data={"jurisdiction": jurisdiction},
+            result={"kind": "document", "document_id": document_id},
+        )
+    )
+
+
 def start_classification(
     db: Session,
     user_id: str,
@@ -316,6 +363,13 @@ def start_classification(
     pending_law = pending_law_clause_ids(db, document_id, scope)
 
     if completed == len(clauses) and not pending_law:
+        # Nothing is left to do in this scope. Unless the document's newest job already says so
+        # (a completed job in this scope), record it; a repeat then stores nothing.
+        shown = newest_classification_job(db, user_id, document_id)
+        if shown is not None and (
+            shown.status != "completed" or shown.input_data.get("jurisdiction") != jurisdiction
+        ):
+            record_finished_scope(db, user_id, document_id, jurisdiction, total=len(clauses))
         db.commit()
         return None
 
@@ -353,20 +407,7 @@ def classification_progress(
     flagged: int,
 ) -> ClassificationProgress:
     """Read progress without starting or repeating any work."""
-    job = db.scalar(
-        select(Operation)
-        .where(
-            Operation.user_id == user_id,
-            Operation.resource_id == document_id,
-            Operation.operation == "classify_document",
-        )
-        .order_by(
-            Operation.status.in_(ACTIVE_STATUSES).desc(),
-            Operation.created_at.desc(),
-            Operation.id.asc(),
-        )
-        .limit(1)
-    )
+    job = newest_classification_job(db, user_id, document_id)
 
     jurisdiction = job.input_data.get("jurisdiction") if job else None
     law_completed = 0
