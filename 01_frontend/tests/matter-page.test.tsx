@@ -116,7 +116,8 @@ describe("matter page", () => {
 
     expect(await screen.findByRole("heading", { name: "Matter not found" })).toBeTruthy();
     expect(screen.queryByText("Deposit dispute")).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("Not found.");
+    expect(screen.queryByRole("button", {name: "Try again"})).toBeNull();
   });
 
   it("links to the terms when they are not accepted", async () => {
@@ -130,7 +131,7 @@ describe("matter page", () => {
   });
 
   it("offers Try again after a failed load, and loads on the click", async () => {
-    mocks.getMatter.mockRejectedValueOnce(new Error("The server is down."));
+    mocks.getMatter.mockRejectedValueOnce(new ApiError("The server is down.", 503, "model_unavailable", [], {retryable: true, requestId: "req-retry"}));
     render(<MatterPage />);
 
     expect((await screen.findByRole("alert")).textContent).toBe("The server is down.");
@@ -212,7 +213,7 @@ describe("matter edit form", () => {
     type("Name", "   ");
     saveChanges();
 
-    expect((await screen.findByRole("alert")).textContent).toBe("Enter a name for the matter.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Name is required.");
     expect(mocks.updateMatter).not.toHaveBeenCalled();
   });
 
@@ -228,7 +229,7 @@ describe("matter edit form", () => {
   });
 
   it("shows the server's message when saving fails", async () => {
-    mocks.updateMatter.mockRejectedValue(new Error("The server is down."));
+    mocks.updateMatter.mockRejectedValue(new ApiError("The server is down.", 503, "model_unavailable", [], {retryable: true, requestId: "req-retry"}));
     render(<MatterPage />);
     await screen.findByRole("heading", { name: "Deposit dispute" });
 

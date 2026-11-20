@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { noSources, type CannotAnswer } from "@/lib/cannot-answer";
+import { ErrorNotice } from "../../components/error-notice";
 import { ApiError, apiRequest } from "@/lib/api";
 import { CannotAnswerPanel } from "../../components/cannot-answer-panel";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
@@ -68,6 +69,7 @@ type Comparison = {
 };
 
 type Failure = {
+  error: Error;
   message: string;
   needsTerms: boolean;
 };
@@ -172,6 +174,7 @@ function Results({
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [running, setRunning] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [loadRetry, setLoadRetry] = useState(0);
 
   const retrieve = useCallback(
     async (token: string | null): Promise<Retrieval> => {
@@ -219,7 +222,12 @@ function Results({
     return () => {
       active = false;
     };
-  }, [getToken, retrieve, retrievalId, queryId]);
+  }, [getToken, retrieve, retrievalId, queryId, loadRetry]);
+
+  function retryLoading() {
+    setFailure(null);
+    setLoadRetry((previous) => previous + 1);
+  }
 
   async function runAgain() {
     if (running) return;
@@ -249,15 +257,8 @@ function Results({
 
     return (
       <>
-        <FailureAlert failure={failure} />
+        <FailureAlert failure={failure} onRetry={retryLoading} />
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className="rounded border px-3 py-1 font-semibold"
-            onClick={runAgain}
-          >
-            Try again
-          </button>
           <Link className="underline" href="/research/results">
             Your confirmed searches
           </Link>
@@ -270,7 +271,7 @@ function Results({
 
   return (
     <>
-      {failure && <FailureAlert failure={failure} />}
+      {failure && <FailureAlert failure={failure} onRetry={runAgain} retrying={running} />}
 
       <p className="text-lg">
         {SCOPES[retrieval.jurisdiction] ?? retrieval.jurisdiction} ·{" "}
@@ -447,26 +448,26 @@ function FoundBy({ hit }: { hit: Hit }) {
 }
 
 function toFailure(error: unknown, fallback: string): Failure {
+  const preserved = error instanceof Error ? error : new Error(fallback);
   return {
-    message: error instanceof Error ? error.message : fallback,
-    needsTerms:
-      error instanceof ApiError && error.code === "terms_acceptance_required",
+    error: preserved,
+    message: preserved.message,
+    needsTerms: preserved instanceof ApiError && preserved.code === "terms_acceptance_required",
   };
 }
 
-function FailureAlert({ failure }: { failure: Failure }) {
+function FailureAlert({failure, onRetry, retrying = false}: {
+  failure: Failure;
+  onRetry?: () => void;
+  retrying?: boolean;
+}) {
   return (
-    <p role="alert" className="text-red-700 dark:text-red-300">
-      {failure.message}
+    <div className="space-y-2">
+      <ErrorNotice error={failure.error} onRetry={onRetry} retrying={retrying} />
       {failure.needsTerms && (
-        <>
-          {" "}
-          <Link className="underline" href="/terms">
-            Open the research terms
-          </Link>
-        </>
+        <Link className="underline" href="/terms">Open the research terms</Link>
       )}
-    </p>
+    </div>
   );
 }
 
@@ -474,6 +475,7 @@ function QueryPicker() {
   const { getToken } = useAuth();
   const [queries, setQueries] = useState<ConfirmedQuery[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [loadRetry, setLoadRetry] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -498,9 +500,12 @@ function QueryPicker() {
     return () => {
       active = false;
     };
-  }, [getToken]);
+  }, [getToken, loadRetry]);
 
-  if (failure) return <FailureAlert failure={failure} />;
+  if (failure) return <FailureAlert failure={failure} onRetry={() => {
+    setFailure(null);
+    setLoadRetry((previous) => previous + 1);
+  }} />;
   if (!queries) return <p role="status">Loading your searches…</p>;
 
   if (queries.length === 0) {

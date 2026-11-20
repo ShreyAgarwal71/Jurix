@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import { useId, useState, type FormEvent } from "react";
 import {
@@ -33,21 +35,23 @@ export function AddToMatterButton({ itemType, itemId, label }: Props) {
   const [created, setCreated] = useState<Matter | null>(null);
   const [added, setAdded] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [failedAction, setFailedAction] = useState<"load" | "create" | Matter | null>(null);
+  const [error, setError] = useState<Error | string | null>(null);
 
-  async function run(task: () => Promise<void>) {
+  async function run(task: () => Promise<void>, action: "load" | "create" | Matter) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
       await task();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to add this to a matter.");
+      setFailedAction(action);
+      setError(e instanceof Error ? e : "Unable to add this to a matter. Reload the page or check your input.");
     } finally { setBusy(false); }
   }
 
   function load() {
-    return run(async () => setMatters(await getMatters(await getToken())));
+    return run(async () => setMatters(await getMatters(await getToken())), "load");
   }
 
   function toggle() {
@@ -74,13 +78,14 @@ export function AddToMatterButton({ itemType, itemId, label }: Props) {
         setMatters((current) => [matter, ...(current ?? [])]);
       }
       await attach(matter);
-    });
+    }, "create");
   }
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Enter a name for the matter.");
+      setError("Name is required.");
+      setFailedAction(null);
       return;
     }
     createThenAttach();
@@ -100,9 +105,6 @@ export function AddToMatterButton({ itemType, itemId, label }: Props) {
       {open && (
         <div role="group" aria-label="Add to matter" className="space-y-3 rounded border p-3">
           {!matters && !error && <p role="status">Loading your matters…</p>}
-          {!matters && error && !busy && (
-            <button type="button" className="underline" onClick={load}>Try again</button>
-          )}
           {matters && matters.length === 0 && !created && <p>You have no matters yet.</p>}
           {matters && matters.length > 0 && !created && (
             <ul className="space-y-1">
@@ -112,7 +114,7 @@ export function AddToMatterButton({ itemType, itemId, label }: Props) {
                     type="button"
                     className="text-left underline wrap-break-word disabled:opacity-50"
                     disabled={busy}
-                    onClick={() => run(() => attach(matter))}
+                    onClick={() => run(() => attach(matter), matter)}
                   >
                     {matter.name}
                     {matter.status === "archived" && " (Archived)"}
@@ -146,17 +148,14 @@ export function AddToMatterButton({ itemType, itemId, label }: Props) {
               <p className="wrap-break-word">
                 Created {created.name}, but the item wasn&apos;t added.
               </p>
-              <button
-                type="button"
-                className="rounded border px-3 py-1 font-semibold disabled:opacity-50"
-                disabled={busy}
-                onClick={createThenAttach}
-              >
-                {busy ? "Saving…" : "Try adding again"}
-              </button>
+
             </div>
           )}
-          {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+          {error && <ErrorNotice error={error} retrying={busy} onRetry={failedAction ? () => {
+            if (failedAction === "load") void load();
+            else if (failedAction === "create") void createThenAttach();
+            else void run(() => attach(failedAction), failedAction);
+          } : undefined} />}
         </div>
       )}
     </div>

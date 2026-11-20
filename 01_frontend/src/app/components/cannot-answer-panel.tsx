@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,7 +27,7 @@ export function CannotAnswerPanel({
   const titleId = useId();
 
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
 
   const inFlight = useRef(false);
   const widenedQuery = useRef<string | null>(null);
@@ -87,8 +89,8 @@ export function CannotAnswerPanel({
       if (active.current) {
         setError(
           error instanceof Error
-            ? error.message
-            : "Unable to run the wider search. Please try again.",
+            ? error
+            : "Unable to run the wider search. Please try again. Reload the page or check your input.",
         );
       }
     } finally {
@@ -110,7 +112,7 @@ export function CannotAnswerPanel({
       <p>{outcome.message}</p>
       <p>{outcome.reason}</p>
 
-      {error && <p role="alert">{error}</p>}
+      {error && <ErrorNotice error={error} onRetry={broaden} retrying={busy} />}
 
       <div className="flex flex-wrap gap-4">
         {outcome.actions.includes("broaden_scope") &&

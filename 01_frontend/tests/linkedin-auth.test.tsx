@@ -51,7 +51,8 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-vi.mock("../src/lib/api", () => ({
+vi.mock("../src/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/api")>()),
   API_URL: "http://api.test",
 }));
 

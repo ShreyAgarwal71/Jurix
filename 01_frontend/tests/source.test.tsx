@@ -99,3 +99,48 @@ describe("source page", () => {
     expect(header.textContent).toContain("Title 32 (PROPERTY) · Section 32-31-3-12");
   });
 });
+
+it("requests the snapshot and displays its passage after the source heading", async () => {
+  mocks.search = "retrieval_id=ret_saved";
+  mocks.apiRequest.mockResolvedValue({ ...STATUTE, cited_passage: "Exact saved wording." });
+  render(<SourcePage />);
+  const passage = await screen.findByRole("region", { name: "Cited passage" });
+  expect(passage.textContent).toContain("Exact saved wording.");
+  expect(mocks.apiRequest).toHaveBeenCalledWith("/sources/1637?retrieval_id=ret_saved", "test-token");
+  const heading = screen.getByRole("heading", { name: STATUTE.title });
+  expect(heading.compareDocumentPosition(passage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText("Test full text.")).toBeTruthy();
+});
+
+it("preserves the passage and explains when current full text is unavailable", async () => {
+  mocks.search = "retrieval_id=ret_saved";
+  mocks.apiRequest.mockResolvedValue({ ...STATUTE, cited_passage: "Preserved evidence.", full_text_available: false, full_text: "" });
+  render(<SourcePage />);
+  await screen.findByText("Preserved evidence.");
+  expect(screen.getByText(/The full text is no longer available/)).toBeTruthy();
+  expect(screen.queryByText("Full text · not AI-generated")).toBeNull();
+});
+
+
+it("returns clause-law evidence to its document instead of a research answer", async () => {
+  mocks.search = "retrieval_id=ret_law&document_id=doc-1";
+  mocks.apiRequest.mockResolvedValue({ ...STATUTE, cited_passage: "Saved clause evidence." });
+  render(<SourcePage />);
+  await screen.findByText("Saved clause evidence.");
+  expect(screen.getByRole("link", {name: "← Back to the document"}).getAttribute("href")).toBe("/documents/doc-1");
+  expect(screen.queryByRole("link", {name: "← Back to the answer"})).toBeNull();
+  expect(mocks.apiRequest).toHaveBeenCalledWith("/sources/1637?retrieval_id=ret_law", "test-token");
+});
+
+it("clears the previous snapshot when another retrieval cannot be opened", async () => {
+  mocks.search = "retrieval_id=ret_owned";
+  mocks.apiRequest.mockResolvedValueOnce({ ...STATUTE, cited_passage: "Previous private evidence." });
+  const view = render(<SourcePage />);
+  await screen.findByText("Previous private evidence.");
+  mocks.search = "retrieval_id=ret_unowned";
+  mocks.apiRequest.mockRejectedValueOnce(new ApiError("Source not found.", 404, "source_not_found"));
+  view.rerender(<SourcePage />);
+  await screen.findByRole("heading", {name: "Source not found"});
+  expect(screen.queryByText("Previous private evidence.")).toBeNull();
+  expect(screen.queryByText(STATUTE.title)).toBeNull();
+});

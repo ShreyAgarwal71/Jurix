@@ -14,9 +14,7 @@ def health(db: DbSession) -> dict[str, str]:
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         ).scalar()
     except SQLAlchemyError as exc:
-        raise HTTPException(status_code=503, detail="Database unreachable") from exc
+        raise HTTPException(status_code=503, detail="database_unavailable") from exc
     if pgvector_version is None:
-        raise HTTPException(
-            status_code=503, detail="pgvector extension missing; run `alembic upgrade head`"
-        )
+        raise HTTPException(status_code=503, detail="database_setup_required")
     return {"status": "ok", "database": "ok", "pgvector": pgvector_version}

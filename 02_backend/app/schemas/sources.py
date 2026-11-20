@@ -41,3 +41,6 @@ class SourceResponse(BaseModel):
     case_law: CaseLawDetails | None = None
     statute: StatuteDetails | None = None
     corpus: CorpusInfo
+    retrieval_id: str | None = None
+    cited_passage: str | None = None
+    full_text_available: bool = True

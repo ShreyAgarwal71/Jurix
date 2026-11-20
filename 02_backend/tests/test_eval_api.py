@@ -381,7 +381,7 @@ def test_db_an_unknown_run_is_404_evaluation_not_found(admin_client):
     assert response.status_code == 404
     assert response.json()["error"] == {
         "code": "evaluation_not_found",
-        "message": "Evaluation run not found.",
+        "message": "Evaluation run not found. Return to the evaluation list.",
         "retryable": False,
         "details": [],
     }

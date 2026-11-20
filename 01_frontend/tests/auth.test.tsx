@@ -65,7 +65,8 @@ vi.mock("next/link", () => ({
     <a {...props}>{children}</a>
   ),
 }));
-vi.mock("../src/lib/api", () => ({ API_URL: "http://api.test" }));
+vi.mock("../src/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/api")>()), API_URL: "http://localhost:8000" }));
 
 const ok = { error: null };
 // What Clerk 7 returns for a refused field: the field's code sits in `errors`, the
@@ -85,7 +86,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", mocks.fetch);
   mocks.signedIn = false;
   mocks.getToken.mockResolvedValue("test-token");
-  mocks.fetch.mockResolvedValue({ status: 200, ok: true });
+  mocks.fetch.mockResolvedValue({ status: 200, ok: true, json: async () => ({}) });
   Object.assign(mocks.signUp, {
     status: null,
     unverifiedFields: [],
@@ -116,11 +117,13 @@ const alertText = async () => (await screen.findByRole("alert")).textContent;
 
 function expectBackendCheck() {
   expect(mocks.fetch).toHaveBeenCalledWith(
-    "http://api.test/auth/me",
+    "http://localhost:8000/auth/me",
     expect.objectContaining({
-      headers: expect.objectContaining({ Authorization: "Bearer test-token" }),
+      headers: expect.any(Headers),
     }),
   );
+  const call = mocks.fetch.mock.calls.find(([url]) => url.endsWith("/auth/me"));
+  expect(call![1].headers.get("Authorization")).toBe("Bearer test-token");
 }
 
 describe("sign-up", () => {
@@ -128,7 +131,7 @@ describe("sign-up", () => {
     render(<SignUpPage />);
     fireEvent.click(screen.getByRole("checkbox"));
     for (const [email, password, message] of [
-      ["", "some-password", "Please enter your email address."],
+      ["", "some-password", "Email is required."],
       ["test@example.com", "", "Please enter a password."],
     ] as const) {
       change("Email address", email);
@@ -170,8 +173,8 @@ describe("sign-up", () => {
     mocks.fetch.mockImplementation(async (url: string) => {
       if (url.endsWith("/terms/current"))
         return { ok: true, status: 200, json: async () => ({ version: "2026-10-04" }) };
-      if (url.endsWith("/terms/accept")) return accept;
-      return { ok: true, status: 200 };
+      if (url.endsWith("/terms/accept")) return {json: async () => ({}), ...accept};
+      return { ok: true, status: 200, json: async () => ({}) };
     });
 
   // Fills the form, waits for the code step and submits a code: the steps every
@@ -205,11 +208,11 @@ describe("sign-up", () => {
   }
 
   it("records the terms acceptance after the code and opens the homepage", async () => {
-    termsApi({ ok: true, status: 200 });
+    termsApi({ ok: true, status: 200, json: async () => ({}) });
     await signUpThroughTheCode();
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/"));
     expect(mocks.fetch).toHaveBeenCalledWith(
-      "http://api.test/terms/accept",
+      "http://localhost:8000/terms/accept",
       expect.objectContaining({
         body: JSON.stringify({ version: "2026-10-04", accepted: true }),
       }),
@@ -229,7 +232,8 @@ describe("sign-up", () => {
     });
     await signUpThroughTheCode();
     expect(await alertText()).toContain("already linked to another Jurix profile");
-    screen.getByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("link", {name: "Return to sign in"})).toBeTruthy();
     expect(mocks.push).not.toHaveBeenCalled();
   });
 });
@@ -282,7 +286,7 @@ describe("email verification", () => {
           return ok;
         },
       );
-      mocks.fetch.mockResolvedValue({ status, ok: status === 200 });
+      mocks.fetch.mockResolvedValue({ status, ok: status === 200, json: async () => ({}) });
       enterCode();
       await waitFor(() => expect(mocks.push).toHaveBeenCalledWith(route));
       expect(mocks.signUp.finalize).toHaveBeenCalled();
@@ -320,8 +324,8 @@ describe("sign-in", () => {
   it("validates email and password before calling Clerk", async () => {
     render(<SignInPage />);
     for (const [email, password, message] of [
-      ["", "some-password", "Please enter your email address."],
-      ["test@example.com", "", "Please enter your password."],
+      ["", "some-password", "Email is required."],
+      ["test@example.com", "", "Password is required."],
     ] as const) {
       change("Email address", email);
       change("Password", password);
@@ -351,17 +355,17 @@ describe("sign-in", () => {
     });
 
     it("sends users who have not accepted the terms to /terms", async () => {
-      mocks.fetch.mockResolvedValue({ status: 403, ok: false });
+      mocks.fetch.mockResolvedValue({ status: 403, ok: false, json: async () => ({}) });
       signInWith("test@example.com", "some-password");
       await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/terms"));
     });
 
     it("offers Try again when the backend check fails", async () => {
-      mocks.fetch.mockResolvedValue({ status: 500, ok: false });
+      mocks.fetch.mockResolvedValue({ status: 503, ok: false, json: async () => ({error:{code:"model_unavailable", message:"Sign-in verification is unavailable. Try again.", retryable:true}}) });
       signInWith("test@example.com", "some-password");
       await screen.findByRole("button", { name: "Try again" });
       expect(await alertText()).toContain(
-        "Something went wrong while signing you in.",
+        "Sign-in verification is unavailable.",
       );
       expect(mocks.push).not.toHaveBeenCalled();
       fireEvent.click(button("Try again"));
@@ -465,7 +469,7 @@ describe("reset password", () => {
   it("requires an email before contacting Clerk", async () => {
     render(<ResetPasswordPage />);
     submitForm("Send reset code");
-    expect(await alertText()).toContain("Please enter your email address.");
+    expect(await alertText()).toContain("Email is required.");
     expect(mocks.signIn.create).not.toHaveBeenCalled();
   });
 

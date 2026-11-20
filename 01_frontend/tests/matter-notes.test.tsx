@@ -412,3 +412,33 @@ it("keeps the note visible when deletion fails and allows a retry", async () => 
     await screen.findByText("No notes in this matter yet."),
   ).toBeInTheDocument();
 });
+
+
+it("retries saving the same unsaved note without losing its text", async () => {
+  render(<MatterNotes matterId="matter-1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "New note" }));
+  fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Keep my draft" } });
+  mocks.api.mockRejectedValueOnce(new ApiError("Temporarily unavailable.", 503, "service_unavailable", [], { retryable: true, requestId: "note-retry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+  await screen.findByRole("alert");
+  expect(screen.getByLabelText("Note")).toHaveValue("Keep my draft");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("heading", { name: "Keep my draft" });
+  const writes = mocks.api.mock.calls.filter(([, , options]) => options?.method === "POST");
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(stored).toHaveLength(1);
+});
+
+it("removes the failed deletion retry when its confirmation is cancelled", async () => {
+  stored = [note("note-1", "Keep me")];
+  render(<MatterNotes matterId="matter-1" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete Keep me" }));
+  mocks.api.mockRejectedValueOnce(new ApiError("Temporarily unavailable.", 503, "service_unavailable", [], { retryable: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
+  await screen.findByRole("button", { name: "Try again" });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Keep me" })).toBeInTheDocument();
+  expect(mocks.api.mock.calls.filter(([, , options]) => options?.method === "DELETE")).toHaveLength(1);
+});

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../src/lib/api";
 import AnswerPage from "../src/app/research/answer/page";
 
 const mocks = vi.hoisted(() => ({
@@ -211,7 +212,7 @@ describe("answer page", () => {
 
   it("shows the API's message when generation fails, and tries again on a click", async () => {
     const message = "Answer generation timed out. Try again.";
-    mocks.apiRequest.mockRejectedValue(new Error(message));
+    mocks.apiRequest.mockRejectedValue(new ApiError(message, 504, "generation_timeout", [], {retryable:true,requestId:"req-answer"}));
     render(<AnswerPage />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(message);
@@ -223,6 +224,7 @@ describe("answer page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText(/within 45 days after the rental agreement ends/);
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(mocks.apiRequest.mock.calls[0][2]).toEqual(mocks.apiRequest.mock.calls[1][2]);
     // One POST on load and one for the click.
     expect(mocks.apiRequest.mock.calls.map(([path]) => path)).toEqual([
       "/research/generate",
@@ -445,5 +447,45 @@ describe("answer page: the validation report", () => {
     const { container } = render(<AnswerPage />);
     await screen.findByText("Checked: 1 of 1 sentence kept, 0 removed, 0 citations removed");
     expect(container.querySelector("details")).toBeNull();
+  });
+});
+
+
+describe("shared answer error handling", () => {
+  it("shows a stale retrieval reference without offering regeneration", async () => {
+    mocks.apiRequest.mockRejectedValue(new ApiError(
+      "Your reviewed facts changed. Run the search again before generating an answer.",
+      409,"stale_retrieval",[],{retryable:false,requestId:"req-stale"},
+    ));
+    render(<AnswerPage />);
+    await screen.findByRole("alert");
+    expect(screen.getByText("Reference: stale_retrieval, request req-stale")).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
+    expect(screen.getByRole("link",{name:"Your confirmed searches"})).toBeTruthy();
+  });
+
+  it("keeps the terms action and reference on an acceptance error", async () => {
+    mocks.apiRequest.mockRejectedValue(new ApiError(
+      "Accept the current research terms to continue.",403,"terms_acceptance_required",[],
+      {retryable:false,requestId:"req-terms"},
+    ));
+    render(<AnswerPage />);
+    await screen.findByRole("alert");
+    expect(screen.getByRole("link",{name:"Open the research terms"}).getAttribute("href")).toBe("/terms");
+    expect(screen.getByText("Reference: terms_acceptance_required, request req-terms")).toBeTruthy();
+    expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
+  });
+
+  it("preserves the held-back answer workflow and regeneration", async () => {
+    mocks.apiRequest.mockRejectedValueOnce(new ApiError(
+      "Draft withheld.",422,"advice_language_detected",["recommendation"],
+    )).mockResolvedValueOnce(ANSWER);
+    render(<AnswerPage />);
+    await screen.findByRole("heading",{name:"Answer held back"});
+    expect(screen.getByText(/Gives a personal recommendation/)).toBeTruthy();
+    expect(screen.queryByRole("heading",{name:"Sources"})).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"Generate again"}));
+    await screen.findByText(/within 45 days after the rental agreement ends/);
+    expect(screen.queryByRole("heading",{name:"Answer held back"})).toBeNull();
   });
 });

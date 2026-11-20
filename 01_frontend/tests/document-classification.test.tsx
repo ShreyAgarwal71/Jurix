@@ -99,3 +99,38 @@ it('shows saved risks, all category meanings and filters in document order', asy
   expect(mocks.start).not.toHaveBeenCalled();
   await act(async () => {});
 });
+
+it('keeps law progress visible after every clause is labelled', () => {
+  render(<ClassificationControls document={{...detail, classification_progress:{...progress,
+    status:'running',job_id:'job-1',jurisdiction:'US-IN',labelled:2,flagged:2,
+    law_completed:1,law_total:2}}} onChanged={vi.fn()}/>);
+  expect(screen.getByText('Labelled 2 of 2 clauses')).toBeTruthy();
+  expect(screen.getByText('Law lookups completed: 1 of 2 flagged clauses — Indiana + federal law')).toBeTruthy();
+  expect(screen.queryByText('All 2 clauses checked.')).toBeNull();
+});
+
+it('allows a completed document to search a different jurisdiction', async () => {
+  mocks.start.mockResolvedValue(job());
+  render(<ClassificationControls document={{...detail, classification_progress:{...progress,
+    status:'completed',job_id:'job-1',jurisdiction:'US-IN',labelled:2,flagged:1,
+    law_completed:1,law_total:1}}} onChanged={vi.fn()}/>);
+  const select = screen.getByRole('combobox') as HTMLSelectElement;
+  expect(select.disabled).toBe(false);
+  fireEvent.change(select,{target:{value:'US-FED'}});
+  expect(screen.queryByText('All 2 clauses checked.')).toBeNull();
+  expect(screen.getByText('Law lookups completed: 1 of 1 flagged clauses — Indiana + federal law')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Find law in selected jurisdiction'}));
+  await act(async () => {});
+  expect(mocks.start).toHaveBeenCalledWith('token','doc-1','US-FED');
+});
+
+it('offers resumption after a law failure with all labels already saved', async () => {
+  mocks.start.mockResolvedValue(job());
+  render(<ClassificationControls document={{...detail, classification_progress:{...progress,
+    status:'failed',job_id:'job-1',jurisdiction:'US-IN',labelled:2,flagged:2,
+    law_completed:1,law_total:2}}} onChanged={vi.fn()}/>);
+  expect(screen.queryByText('All 2 clauses checked.')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Label the rest'}));
+  await act(async () => {});
+  expect(mocks.start).toHaveBeenCalledWith('token','doc-1','US-IN');
+});

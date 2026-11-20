@@ -404,7 +404,7 @@ def test_vague_input_returns_questions_and_cannot_be_confirmed(client, monkeypat
             [ModelUnavailableError("PRIVATE_PROVIDER_DETAIL")],
             503,
             "model_unavailable",
-            "The model is temporarily unavailable. Try again later.",
+            "The model service is temporarily unavailable. Try again.",
             1,
         ),
     ],

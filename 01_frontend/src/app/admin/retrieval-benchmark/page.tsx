@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -51,7 +53,8 @@ export default function RetrievalBenchmarkPage() {
   const [running, setRunning] = useState(false);
   // the "Last evaluation" line's text, or null until the admin's questions have loaded
   const [lastEvaluation, setLastEvaluation] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [loadRetry, setLoadRetry] = useState(0);
+  const [error, setError] = useState<Error | string | null>(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -84,14 +87,14 @@ export default function RetrievalBenchmarkPage() {
           if (active) setLastEvaluation("unavailable");
         }
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load the benchmark.");
+        if (active) setError(e instanceof Error ? e : "Unable to load the benchmark. Reload the page or check your input.");
       }
     }
     load();
     return () => {
       active = false;
     };
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, loadRetry]);
 
   async function run() {
     if (running) return;
@@ -100,7 +103,7 @@ export default function RetrievalBenchmarkPage() {
     try {
       setReport(await apiRequest("/admin/retrieval-benchmark/run", await getToken()));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to run the benchmark.");
+      setError(e instanceof Error ? e : "Unable to run the benchmark. Reload the page or check your input.");
     } finally {
       setRunning(false);
     }
@@ -119,7 +122,7 @@ export default function RetrievalBenchmarkPage() {
       )}
       {isSignedIn && (
         <>
-          {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+          {error && <ErrorNotice error={error} onRetry={questions ? run : () => { setError(null); setLoadRetry(n => n + 1); }} retrying={running} />}
           {role === null && !error && <p role="status">Checking your account…</p>}
           {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
           {role === "admin" && !questions && !error && (

@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -39,9 +41,11 @@ export default function EvaluationPage() {
   const [role, setRole] = useState<string | null>(null);
   const [list, setList] = useState<RunList | null>(null);
   const [detail, setDetail] = useState<RunDetail | null>(null);
-  const [error, setError] = useState("");
+  const [failedRunId, setFailedRunId] = useState<string | null>(null);
+  const [loadRetry, setLoadRetry] = useState(0);
+  const [error, setError] = useState<Error | string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [moreError, setMoreError] = useState("");
+  const [moreError, setMoreError] = useState<Error | string | null>(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -63,7 +67,7 @@ export default function EvaluationPage() {
         if (active) setList(loaded);
       } catch (e) {
         if (active) {
-          setError(e instanceof Error ? e.message : "Unable to load the evaluation runs.");
+          setError(e instanceof Error ? e : "Unable to load the evaluation runs. Reload the page or check your input.");
         }
       }
     }
@@ -71,7 +75,7 @@ export default function EvaluationPage() {
     return () => {
       active = false;
     };
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, loadRetry]);
 
   // "Show older runs": the next page, added under the runs listed, as the documents page loads
   // more. A second click while one is loading does nothing, a run already listed is not added
@@ -101,7 +105,7 @@ export default function EvaluationPage() {
         };
       });
     } catch (e) {
-      setMoreError(e instanceof Error ? e.message : "Unable to load older runs.");
+      setMoreError(e instanceof Error ? e : "Unable to load older runs. Reload the page or check your input.");
     } finally {
       setLoadingMore(false);
     }
@@ -110,13 +114,14 @@ export default function EvaluationPage() {
   // "Open": one run's detail, shown under the list. A failure shows in the alert, as a failed
   // run does on the benchmark page.
   async function openRun(runId: string) {
+    setFailedRunId(runId);
     setError("");
     try {
       setDetail(
         await apiRequest(`/admin/evaluation/${encodeURIComponent(runId)}`, await getToken()),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to open the evaluation run.");
+      setError(e instanceof Error ? e : "Unable to open the evaluation run. Reload the page or check your input.");
     }
   }
 
@@ -133,7 +138,7 @@ export default function EvaluationPage() {
       )}
       {isSignedIn && (
         <>
-          {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+          {error && <ErrorNotice error={error} onRetry={() => { if (failedRunId) void openRun(failedRunId); else { setError(null); setLoadRetry(n => n + 1); } }} />}
           {role === null && !error && <p role="status">Checking your account…</p>}
           {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
           {role === "admin" && !list && !error && (
@@ -154,9 +159,9 @@ export default function EvaluationPage() {
               </p>
               {list.runs.length > 0 && <RunsTable runs={list.runs} onOpen={openRun} />}
               {moreError && (
-                <p role="alert" className="text-red-700 dark:text-red-300">{moreError}</p>
+                <ErrorNotice error={moreError} onRetry={loadMore} retrying={loadingMore} />
               )}
-              {list.next_cursor && (
+              {list.next_cursor && !moreError && (
                 <button
                   type="button"
                   className="rounded border px-4 py-2 font-semibold"
