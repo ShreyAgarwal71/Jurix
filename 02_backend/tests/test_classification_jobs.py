@@ -171,31 +171,42 @@ def test_failed_law_lookup_keeps_labels_and_resumes_only_missing_law(db, monkeyp
 def test_running_state_is_committed_before_search_and_failure_has_safe_error(db, monkeypatch):
     from sqlalchemy import select
 
+    from app.models.clause import Clause
     from app.models.clause_law_lookup import ClauseLawLookup
 
     doc = document(db, count=1)
+    # This document's lookups only: a database that is in use holds other documents' lookups.
+    own = (
+        select(ClauseLawLookup)
+        .join(Clause, Clause.id == ClauseLawLookup.clause_id)
+        .where(Clause.document_id == doc.id)
+    )
     monkeypatch.setattr(classifications, "classification_client", lambda: FakeClient("valid"))
     committed_running = []
     commit = db.commit
 
     def track_commit():
         commit()
-        rows = list(db.scalars(select(ClauseLawLookup)))
+        rows = list(db.scalars(own))
         committed_running.extend(row.id for row in rows if row.status == "running")
 
     monkeypatch.setattr(db, "commit", track_commit)
 
+    # What the search found, asserted after the run: classify_work catches whatever the search
+    # raises, a failed assertion included.
+    seen = []
+
     def failed_search(*args):
-        state = db.scalar(select(ClauseLawLookup))
-        assert state.status == "running"
-        assert state.id in committed_running
+        state = db.scalar(own)
+        seen.append((state.status, state.id in committed_running) if state else None)
         raise RuntimeError("Private provider diagnostics must not be returned")
 
     monkeypatch.setattr(clause_law, "find_clause_law", failed_search)
     job = start(db, doc)
     jobs.run_job(job.id, classifications.classify_work)
+    assert seen == [("running", True)]
     db.expire_all()
-    state = db.scalar(select(ClauseLawLookup))
+    state = db.scalar(own)
     assert state.status == "failed"
     assert state.error["code"] == "clause_law_lookup_failed"
     assert state.error["retryable"] is True
@@ -223,7 +234,11 @@ def test_interrupted_job_marks_running_lookup_failed_without_touching_other_scop
     db.commit()
     jobs.fail_interrupted_jobs(db)
     db.expire_all()
-    failed = db.scalar(select(ClauseLawLookup).where(ClauseLawLookup.jurisdiction == "US-IN"))
+    failed = db.scalar(
+        select(ClauseLawLookup).where(
+            ClauseLawLookup.clause_id == batch[0].id, ClauseLawLookup.jurisdiction == "US-IN"
+        )
+    )
     assert failed.status == "failed"
     assert failed.error["code"] == "job_interrupted"
     assert failed.error["retryable"] is True

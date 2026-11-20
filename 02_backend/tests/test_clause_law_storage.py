@@ -70,6 +70,14 @@ def source():
     )
 
 
+def own_lookups(clauses):
+    """The lookups of this test's clauses only: a database that is in use holds other
+    documents' lookups, which an unfiltered read would return."""
+    return select(ClauseLawLookup).where(
+        ClauseLawLookup.clause_id.in_([clause.id for clause in clauses])
+    )
+
+
 @pytest.mark.parametrize("hits", [[], [source()]])
 def test_completed_lookup_is_reused_after_reopening(db, clauses, monkeypatch, hits):
     search = Mock(return_value=hits)
@@ -101,7 +109,7 @@ def test_unflagged_clause_never_searches_or_stores(db, clauses, monkeypatch):
     with pytest.raises(ValueError, match="flagged clause"):
         clause_law.lookup_and_store_clause_law(db, clauses[1].id, "US-IN")
     search.assert_not_called()
-    assert db.scalar(select(ClauseLawLookup)) is None
+    assert db.scalar(own_lookups(clauses)) is None
 
 
 def test_caller_can_roll_back_saved_lookup(db, clauses, monkeypatch):
@@ -109,14 +117,14 @@ def test_caller_can_roll_back_saved_lookup(db, clauses, monkeypatch):
     with pytest.raises(RuntimeError), db.begin_nested():
         clause_law.lookup_and_store_clause_law(db, clauses[0].id, "US-IN")
         raise RuntimeError("Progress could not be saved")
-    assert db.scalar(select(ClauseLawLookup)) is None
+    assert db.scalar(own_lookups(clauses)) is None
 
 
 def test_failed_search_does_not_store_empty_success(db, clauses, monkeypatch):
     monkeypatch.setattr(clause_law, "find_clause_law", Mock(side_effect=RuntimeError("Offline")))
     with pytest.raises(RuntimeError, match="Offline"):
         clause_law.lookup_and_store_clause_law(db, clauses[0].id, "US-IN")
-    assert db.scalar(select(ClauseLawLookup)) is None
+    assert db.scalar(own_lookups(clauses)) is None
 
 
 def test_retry_replaces_failed_state_and_clears_error(db, clauses, monkeypatch):
