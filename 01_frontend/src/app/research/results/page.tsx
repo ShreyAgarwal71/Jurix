@@ -7,6 +7,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { noSources, type CannotAnswer } from "@/lib/cannot-answer";
 import { ErrorNotice } from "../../components/error-notice";
 import { ApiError, apiRequest } from "@/lib/api";
+import { sourceHref } from "@/lib/sources";
 import { CannotAnswerPanel } from "../../components/cannot-answer-panel";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { CorpusStamp } from "../../components/corpus-stamp";
@@ -302,6 +303,8 @@ function Results({
                 key={hit.source_id}
                 hit={hit}
                 moved={comparison?.moved.has(hit.source_id) ?? false}
+                retrievalId={retrieval.retrieval_id}
+                queryId={retrieval.query_id}
               />
             ))}
           </ol>
@@ -368,7 +371,19 @@ function ComparisonNote({ comparison }: { comparison: Comparison }) {
   );
 }
 
-function HitCard({ hit, moved }: { hit: Hit; moved: boolean }) {
+// The loaded search's ids come from the page's state, not its address: after a new search the
+// address names no search, and the source page needs this one to show the matched passage.
+function HitCard({
+  hit,
+  moved,
+  retrievalId,
+  queryId,
+}: {
+  hit: Hit;
+  moved: boolean;
+  retrievalId: string;
+  queryId: string;
+}) {
   const excerpt =
     hit.excerpt.length > EXCERPT_CHARACTERS
       ? `${hit.excerpt.slice(0, EXCERPT_CHARACTERS).trimEnd()}…`
@@ -405,7 +420,10 @@ function HitCard({ hit, moved }: { hit: Hit; moved: boolean }) {
         }}
       />
 
-      <Link className="text-sm underline" href={`/sources/${hit.source_id}`}>
+      <Link
+        className="text-sm underline"
+        href={sourceHref(hit.source_id, { retrievalId, queryId })}
+      >
         Open source →
       </Link>
 

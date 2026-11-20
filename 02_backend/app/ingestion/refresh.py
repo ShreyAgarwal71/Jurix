@@ -344,6 +344,9 @@ def refresh_uscode(
         )
     release_point = release.release_point
     source_name = USCODE_SOURCE_NAME.format(release_point=release_point.name)
+    # A run stopped by --limit reads only part of its titles. Its own name keeps titles_behind
+    # from taking those titles for current at this release point.
+    run_name = source_name if limit is None else f"{source_name} (limit {limit})"
     label = uscode_label(release_point.name, release.released)
     try:
         if titles is not None:
@@ -352,8 +355,12 @@ def refresh_uscode(
             chosen = titles_behind(session, source_name)
         skipped: Counter[str] = Counter()
         if not chosen:
-            # Every title is current: a succeeded run that wrote nothing, and nothing to count.
-            return run_ingestion(session, source_name, iter(()), skipped, current_through=label)
+            # Every title is current: a succeeded run that wrote nothing. Its counts are known
+            # (nothing added, nothing removed), so the status page shows 0 and 0, not dashes.
+            run = run_ingestion(session, run_name, iter(()), skipped, current_through=label)
+            run.sections_added = run.sections_removed = 0
+            session.commit()
+            return run
         sections = uscode_sections(
             chosen,
             release_point,
@@ -364,7 +371,7 @@ def refresh_uscode(
         scope_titles = [str(title) for title in chosen]  # code_title is text
         return refresh_statutes(
             session,
-            source_name,
+            run_name,
             JURISDICTION,
             scope_titles,
             sections,
@@ -374,7 +381,7 @@ def refresh_uscode(
         )
     except Exception as error:  # noqa: BLE001 (recorded on a failed run; the next step runs)
         return record_failure(
-            session, STATUTE_CORPUS_TYPE, source_name, STAGE_USCODE, error, before_id
+            session, STATUTE_CORPUS_TYPE, run_name, STAGE_USCODE, error, before_id
         )
 
 

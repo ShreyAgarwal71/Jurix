@@ -8,9 +8,11 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
 import { sourceItemType } from "@/lib/matters";
+import { sourceHref } from "@/lib/sources";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { CorpusStamp, type Corpus } from "../../components/corpus-stamp";
+import { FullText, PassageSection, type PassageLocation } from "./cited-passage";
 
 type Source = {
   id: number;
@@ -34,6 +36,9 @@ type Source = {
   retrieval_id?: string | null;
   cited_passage?: string | null;
   full_text_available?: boolean;
+  // The passage the search or clause question named in the address holds for this source.
+  source_excerpt?: string | null;
+  passage_location?: PassageLocation | null;
 };
 
 const JURISDICTIONS: Record<string, string> = {
@@ -45,10 +50,15 @@ const JURISDICTIONS: Record<string, string> = {
 
 export default function SourcePage() {
   const { id } = useParams<{ id: string }>();
-  // Set only when an answer's citation link opened this page.
-  const searchParams = useSearchParams();
-  const retrievalId = searchParams.get("retrieval_id");
-  const documentId = searchParams.get("document_id");
+  // Where the link came from (lib/sources.ts builds it). Read as strings, so the effect below
+  // runs again only when they change; a page opened directly has none of them.
+  const search = useSearchParams();
+  const retrievalId = search.get("retrieval_id");
+  const queryId = search.get("query_id");
+  const questionId = search.get("question_id");
+  const documentId = search.get("document_id");
+  const cited = search.get("cited") === "1";
+  const [jumps, setJumps] = useState(0);
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [source, setSource] = useState<Source | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -65,12 +75,11 @@ export default function SourcePage() {
       setError("");
       setNotFound(false);
       try {
-        const query = retrievalId
-          ? `?retrieval_id=${encodeURIComponent(retrievalId)}`
-          : "";
-
+        // The API's address has this page's shape: /sources/<id> with the stored search's id
+        // and the clause question's. The API picks the passage (the search's when both are
+        // given); without either id the request is /sources/<id>, as before.
         const data = await apiRequest(
-          `/sources/${encodeURIComponent(id)}${query}`,
+          sourceHref(id, { retrievalId, questionId }),
           await getToken(),
         );
         if (active) setSource(data);
@@ -94,28 +103,18 @@ export default function SourcePage() {
     return () => {
       active = false;
     };
-  }, [getToken, id, isLoaded, isSignedIn, loadRetry, retrievalId]);
+  }, [getToken, id, isLoaded, isSignedIn, loadRetry, retrievalId, questionId]);
 
   const dateLabel =
     source?.date_kind === "decision_date" ? "Decided" : "Effective";
 
   return (
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      {documentId ? (
-        <Link
-          className="underline"
-          href={`/documents/${encodeURIComponent(documentId)}`}
-        >
-          ← Back to the document
-        </Link>
-      ) : retrievalId ? (
-        <Link
-          className="underline"
-          href={`/research/answer?retrieval_id=${encodeURIComponent(retrievalId)}`}
-        >
-          ← Back to the answer
-        </Link>
-      ) : null}
+      <BackLink
+        retrievalId={retrievalId}
+        queryId={queryId}
+        documentId={documentId}
+      />
       <DisclaimerBanner />
       {error && (
         <ErrorNotice
@@ -186,31 +185,22 @@ export default function SourcePage() {
             />
           </header>
 
-          {source.cited_passage && (
-            <section aria-label="Cited passage" className="space-y-2">
-              <h2 className="font-semibold">Cited passage</h2>
-              <blockquote className="whitespace-pre-wrap border-l-4 border-amber-600 p-5 font-serif">
-                {source.cited_passage}
-              </blockquote>
-            </section>
+          {(source.source_excerpt || source.cited_passage) && (
+            <PassageSection
+              excerpt={source.source_excerpt || source.cited_passage!}
+              location={source.passage_location ?? null}
+              cited={cited || Boolean(source.cited_passage)}
+              onJump={() => setJumps((count) => count + 1)}
+            />
           )}
-
           {source.full_text_available !== false ? (
             <>
-              <p className="text-xs font-bold uppercase tracking-wide">
-                Full text · not AI-generated
-              </p>
-              <blockquote className="whitespace-pre-wrap border-l-4 border-amber-600 bg-amber-50 p-5 font-serif text-base leading-relaxed text-amber-950 dark:bg-amber-950/30 dark:text-amber-50">
-                {source.full_text}
-              </blockquote>
+              <p className="text-xs font-bold uppercase tracking-wide">Full text · not AI-generated</p>
+              <FullText text={source.full_text} location={source.passage_location ?? null} jumps={jumps} />
             </>
           ) : (
-            <p>
-              The full text is no longer available in the corpus. The saved
-              cited passage is shown above.
-            </p>
+            <p>The full text is no longer available in the corpus. The saved cited passage is shown above.</p>
           )}
-
           <p className="text-sm">
             <a
               href={source.source_url}
@@ -234,4 +224,44 @@ export default function SourcePage() {
       )}
     </main>
   );
+}
+
+// Back to the page the link came from: the document, the stored results, or the answer.
+function BackLink({
+  retrievalId,
+  queryId,
+  documentId,
+}: {
+  retrievalId: string | null;
+  queryId: string | null;
+  documentId: string | null;
+}) {
+  if (documentId) {
+    return (
+      <Link className="underline" href={`/documents/${encodeURIComponent(documentId)}`}>
+        ← Back to the document
+      </Link>
+    );
+  }
+  if (queryId) {
+    // The stored search, not a new one: retrieval_id names it when the link carries it.
+    const results = new URLSearchParams({ query_id: queryId });
+    if (retrievalId) results.set("retrieval_id", retrievalId);
+    return (
+      <Link className="underline" href={`/research/results?${results}`}>
+        ← Back to the results
+      </Link>
+    );
+  }
+  if (retrievalId) {
+    return (
+      <Link
+        className="underline"
+        href={`/research/answer?retrieval_id=${encodeURIComponent(retrievalId)}`}
+      >
+        ← Back to the answer
+      </Link>
+    );
+  }
+  return null;
 }

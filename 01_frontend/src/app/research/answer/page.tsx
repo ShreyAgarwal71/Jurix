@@ -10,6 +10,8 @@ import {
   type AvailableSource,
 } from "@/lib/cannot-answer";
 import { apiRequest, ApiError } from "@/lib/api";
+import { sourceHref } from "@/lib/sources";
+import { AnswerSentences } from "../../components/answer-sentences";
 import { CannotAnswerPanel } from "../../components/cannot-answer-panel";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
@@ -272,10 +274,6 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
   );
 }
 
-function sourceHref(citation: Citation, retrievalId: string) {
-  return `/sources/${citation.source_id}?retrieval_id=${encodeURIComponent(retrievalId)}`;
-}
-
 type ListedSource = Citation & {
   twoChecks: boolean;
 };
@@ -327,25 +325,19 @@ function AnswerReport({ answer }: { answer: Answer }) {
     );
   }
 
+  // Every link to a source carries this answer's search and says that the answer cited it.
+  const hrefFor = (sourceId: string) =>
+    sourceHref(sourceId, { retrievalId: answer.retrieval_id, cited: true });
+
   return (
     <>
-      <p className="text-lg leading-relaxed">
-        {answer.sentences.map((sentence) => (
-          <span key={sentence.sentence_id}>
-            {sentence.text}
-            {sentence.citations.map((citation) => (
-              <Link
-                key={citation.citation_number}
-                href={sourceHref(citation, answer.retrieval_id)}
-                className="ml-1 align-super text-sm underline"
-                aria-label={`Source ${citation.citation_number}: ${citation.citation}`}
-              >
-                [{citation.citation_number}]
-              </Link>
-            ))}{" "}
-          </span>
-        ))}
-      </p>
+      {/* An answered answer comes with the stored hits it cites; one whose search is not
+          stored comes with none, and its markers stay plain links. */}
+      <AnswerSentences
+        sentences={answer.sentences}
+        sources={answer.available_sources ?? []}
+        hrefFor={hrefFor}
+      />
 
       <p className="text-sm text-right">{answer.word_count} words</p>
 
@@ -369,7 +361,7 @@ function AnswerReport({ answer }: { answer: Answer }) {
           {sources(answer).map((citation) => (
             <li key={citation.citation_number}>
               <Link
-                href={sourceHref(citation, answer.retrieval_id)}
+                href={hrefFor(citation.source_id)}
                 className="underline"
               >
                 {citation.citation}

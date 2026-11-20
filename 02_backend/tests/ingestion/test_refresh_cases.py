@@ -1,6 +1,8 @@
-"""T-133 part 1: three of the refresh cases of user story US-03-D, run through the command.
+"""T-133: the refresh cases of user story US-03-D, run through the command.
 
-Each test calls refresh.main, as `python -m app.ingestion.refresh` does, with every source
+Part 1 holds three of them, part 2 the fifth, "the next date" (the next scheduled refresh that
+the status pages show, app/services/refresh_schedule.py). Each test of a refresh calls
+refresh.main, as `python -m app.ingestion.refresh` does, with every source
 faked: the release point, the title downloads, CourtListener and the embedding model. The
 command's session is the test's own, inside a transaction that is rolled back at the end, so
 the database is left as it was. The retries are the real ones, with a pause that only records.
@@ -12,15 +14,21 @@ source's sections "(a) New text of section N.", so a row shows which of the two 
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.db import engine
+from app.core.auth import get_current_user
+from app.core.db import engine, get_db
 from app.ingestion import refresh
+from app.main import app
+from app.models import User
 from app.models.statute_chunk import StatuteChunk as StatuteChunkRow
+from app.schemas.statute_status import contract_timestamp
+from app.services.refresh_schedule import next_scheduled_refresh
 from tests.ingestion.test_refresh import (
     CURRENT_RELEASE,
     Pauses,
@@ -207,3 +215,88 @@ def test_db_a_failed_step_leaves_the_previous_rows_and_its_row_reads_failed(
         f" (refreshing the U.S. Code: OSError: Could not fetch {TITLE_URL}: timed out)\n"
         f"Case law: run {case_law_run.id} succeeded, sections added 1, removed 0\n"
     )
+
+
+# --- T-133: "the next date" ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("now", "next_refresh"),
+    [
+        pytest.param(
+            datetime(2026, 11, 16, 12, 0, tzinfo=UTC),
+            datetime(2026, 12, 1, 8, 0, tzinfo=UTC),
+            id="mid-month-gives-the-1st-of-the-next-month",
+        ),
+        pytest.param(
+            datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
+            datetime(2027, 1, 1, 8, 0, tzinfo=UTC),
+            id="december-gives-january-of-the-next-year",
+        ),
+        pytest.param(
+            datetime(2026, 12, 1, 7, 59, tzinfo=UTC),
+            datetime(2026, 12, 1, 8, 0, tzinfo=UTC),
+            id="the-1st-before-08-utc-gives-the-same-day",
+        ),
+        pytest.param(
+            datetime(2026, 12, 1, 8, 1, tzinfo=UTC),
+            datetime(2027, 1, 1, 8, 0, tzinfo=UTC),
+            id="the-1st-after-08-utc-gives-the-next-month",
+        ),
+        pytest.param(
+            datetime(2026, 12, 1, 8, 0, tzinfo=UTC),
+            datetime(2027, 1, 1, 8, 0, tzinfo=UTC),
+            id="the-1st-at-08-utc-exactly-gives-the-next-month",
+        ),
+        pytest.param(
+            # 22:00 on November 30 at UTC-5 is 03:00 UTC on December 1: the same UTC day's run.
+            datetime(2026, 11, 30, 22, 0, tzinfo=timezone(timedelta(hours=-5))),
+            datetime(2026, 12, 1, 8, 0, tzinfo=UTC),
+            id="a-clock-in-another-zone-is-read-in-utc",
+        ),
+    ],
+)
+def test_the_next_date_is_the_first_of_a_month_at_08_utc(now, next_refresh):
+    assert next_scheduled_refresh(now) == next_refresh
+
+
+@pytest.fixture
+def admin_client(session) -> Iterator[TestClient]:
+    """A client signed in as an admin, whose requests read through the test's session."""
+    app.dependency_overrides[get_db] = lambda: session
+    # Made in memory only, never saved: require_admin reads its role alone.
+    app.dependency_overrides[get_current_user] = lambda: User(
+        clerk_user_id="test-refresh-admin", role="admin"
+    )
+    try:
+        with TestClient(app) as client:
+            yield client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_db_a_failed_run_after_a_succeeded_one_leaves_the_next_date_and_the_last_success(
+    session, command, admin_client, monkeypatch
+):
+    older = make_run(session, "uscode.house.gov 119-102not101")  # so Title 901 is behind
+    store_sections(session, older, [1], code_title=TITLE)
+    serve_title(monkeypatch, [1])
+    before_id = highest_id(session)
+    assert refresh.main(["--source", "uscode", "--titles", TITLE]) == 0
+    [succeeded] = new_runs(session, before_id)
+    after_success = admin_client.get("/admin/statute-status").json()
+
+    serve_title(monkeypatch, [1], download_error=OSError(f"Could not fetch {TITLE_URL}: timed out"))
+    assert refresh.main(["--source", "uscode", "--titles", TITLE]) == 1
+    after_failure = admin_client.get("/admin/statute-status").json()
+
+    # The refresh that succeeded is the last success, and the failure after it changes nothing.
+    assert after_success["last_succeeded_at"] == contract_timestamp(succeeded.finished_at)
+    assert after_failure["last_succeeded_at"] == after_success["last_succeeded_at"]
+    # The entry runs on its day whatever a run did: the first of the next month at 08:00 UTC.
+    assert after_success["next_scheduled_at"] == contract_timestamp(
+        next_scheduled_refresh(datetime.now(UTC))
+    )
+    assert after_failure["next_scheduled_at"] == after_success["next_scheduled_at"]
+    assert after_failure["recent_runs"][0]["status"] == "failed"  # the failure was recorded

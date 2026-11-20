@@ -4,9 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.auth import get_current_user
 from app.core.db import DbSession
+from app.models.clause_law_lookup import ClauseLawLookup
 from app.models.user import User
 from app.schemas.sources import SourceResponse
-from app.services.sources import get_source, saved_source_hit
+from app.services.sources import cited_excerpt, get_source, saved_source_hit
 
 router = APIRouter(prefix="/sources", tags=["sources"])
 
@@ -20,9 +21,14 @@ def read_source(
         str | None,
         Query(min_length=1, max_length=64),
     ] = None,
+    question_id: str | None = None,
 ):
     hit = None
-    if retrieval_id is not None:
+    if (
+        retrieval_id is not None
+        and "\x00" not in retrieval_id
+        and db.get(ClauseLawLookup, retrieval_id) is not None
+    ):
         hit = saved_source_hit(
             db,
             user.clerk_user_id,
@@ -30,7 +36,12 @@ def read_source(
             str(source_id),
         )
 
-    source = get_source(db, source_id)
+    excerpt = (
+        hit.excerpt
+        if hit
+        else cited_excerpt(db, user.clerk_user_id, source_id, retrieval_id, question_id)
+    )
+    source = get_source(db, source_id, excerpt)
     if hit is None:
         if source is None:
             raise HTTPException(404, detail="source_not_found")
@@ -59,5 +70,6 @@ def read_source(
         },
         retrieval_id=retrieval_id,
         cited_passage=hit.excerpt,
+        source_excerpt=hit.excerpt,
     )
     return source

@@ -327,7 +327,7 @@ describe("research results page", () => {
     expect(screen.queryByText(/Same order/)).toBeNull();
   });
 
-  it("links to the answer with the retrieval id, and to each source without it", async () => {
+  it("links to the answer with the retrieval id, and to each source with the search's ids", async () => {
     render(<ResultsPage />);
 
     const answer = await screen.findByRole("link", {
@@ -342,7 +342,11 @@ describe("research results page", () => {
       name: "Open source →",
     });
 
-    expect(sources[0].getAttribute("href")).toBe("/sources/1637");
+    // Since T-135 a source link carries the loaded search, so the source page can show the
+    // passage this search matched and link back to these results.
+    expect(sources[0].getAttribute("href")).toBe(
+      "/sources/1637?retrieval_id=ret_1&query_id=qry_1",
+    );
   });
 
   it("shows the API's message when retrieval fails", async () => {

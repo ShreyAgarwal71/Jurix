@@ -8,6 +8,7 @@ from app.core.db import DbSession
 from app.models.terms import TermsAcceptance
 from app.models.user import User
 from app.schemas.terms import AcceptTermsRequest
+from app.services.account_access import require_active_account
 from app.services.terms import accepted_current_terms, current_terms
 
 router = APIRouter(prefix="/terms", tags=["terms"])
@@ -26,6 +27,7 @@ def get_terms(db: DbSession):
 
 @router.get("/status")
 def get_status(identity: Identity, db: DbSession):
+    require_active_account(db, identity["sub"])
     terms = current_terms(db)
     return {
         "version": terms.version,
@@ -36,6 +38,7 @@ def get_status(identity: Identity, db: DbSession):
 
 @router.post("/accept")
 def accept_terms(request: AcceptTermsRequest, identity: Identity, db: DbSession):
+    require_active_account(db, identity["sub"])
     terms = current_terms(db)
     if request.version != terms.version:
         raise HTTPException(409, detail="terms_version_changed")

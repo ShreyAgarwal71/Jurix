@@ -334,3 +334,14 @@ def test_state_updates_never_replace_completed_evidence(db, clauses, monkeypatch
     clause_law.set_clause_law_state(db, clauses[0].id, "US-IN", "running")
     assert saved.status == original
     assert saved.hits == [hit.model_dump(mode="json") for hit in hits]
+
+
+def test_lookup_writes_are_fenced_while_account_deletion_is_pending(db, clauses):
+    from sqlalchemy.exc import DBAPIError
+
+    from app.models.account_deletion import AccountDeletion
+
+    db.add(AccountDeletion(clerk_user_id="test-clause-law-storage", status="provider_pending"))
+    db.commit()
+    with pytest.raises(DBAPIError, match="account_deletion_pending"), db.begin_nested():
+        clause_law.set_clause_law_state(db, clauses[0].id, "US-IN", "running")

@@ -13,6 +13,7 @@ import {
   type SettingsUpdate,
   type Theme,
 } from "@/lib/settings";
+import { DeleteAccount } from "./delete-account";
 import { THEME_CHANGED } from "../components/theme-sync";
 import { ErrorNotice } from "../components/error-notice";
 
@@ -252,6 +253,7 @@ export default function SettingsPage() {
           <ErrorNotice error={tourError} onRetry={showTour} retrying={restarting} />
         </section>
       )}
+      <DeleteAccount />
     </main>
   );
 }

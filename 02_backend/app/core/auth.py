@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.db import DbSession
 from app.models.user import User
+from app.services.account_access import require_active_account
 from app.services.terms import current_terms, has_current_acceptance
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
@@ -36,6 +37,7 @@ def get_verified_identity(token: Annotated[str, Depends(oauth2_scheme)]) -> dict
 def get_current_user(
     identity: Annotated[dict, Depends(get_verified_identity)], db: DbSession
 ) -> User:
+    require_active_account(db, identity["sub"])
     user = db.scalar(select(User).where(User.clerk_user_id == identity["sub"]))
     terms = current_terms(db)
     if user is None or not has_current_acceptance(db, user.id, terms.version):

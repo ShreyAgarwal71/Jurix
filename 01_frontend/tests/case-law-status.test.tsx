@@ -124,10 +124,19 @@ const STATUS = {
       records_skipped: 1,
     },
   ],
+  // The refresh schedule (T-132). Midday UTC, so the dates read the same in every time zone of
+  // the Americas, where the tests run.
+  next_scheduled_at: "2026-12-01T08:00:00Z",
+  last_succeeded_at: "2026-11-11T12:00:00Z",
   disclaimer: "Research, not legal advice.",
   case_treatment_notice:
     "Jurix does not verify whether a cited case has been overruled or superseded.",
 };
+
+// The paragraph whose whole text is `text` (the dates sit in their own <time> elements).
+function paragraph(text: string) {
+  return screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === text);
+}
 
 // The same response when nothing has been ingested yet.
 const EMPTY_STATUS = {
@@ -339,6 +348,41 @@ describe("case-law status page", () => {
     expect(failed.slice(-3)).toEqual(["—", "—", "—"]);
     // A run listed without the new fields still renders, with dashes.
     expect(cellsOf(300).slice(-3)).toEqual(["—", "—", "—"]);
+  });
+
+  it("shows the next scheduled refresh and the last successful one above the runs table", async () => {
+    render(<CaseLawStatusPage />);
+    await screen.findByRole("heading", { name: "Recent ingestion runs" });
+    const line = paragraph(
+      "Next scheduled refresh: December 1, 2026. The refresh runs on the first day of each " +
+        "month. Last successful refresh: November 11, 2026.",
+    );
+    expect(line).not.toBeNull();
+    // Above the runs table, the first table of the page.
+    expect(line!.compareDocumentPosition(screen.getAllByRole("table")[0])).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("says that no refresh has succeeded yet when there is no last success", async () => {
+    answer({ ...EMPTY_STATUS, last_succeeded_at: null });
+    render(<CaseLawStatusPage />);
+    await screen.findByRole("heading", { name: "Recent ingestion runs" });
+    expect(
+      paragraph(
+        "Next scheduled refresh: December 1, 2026. The refresh runs on the first day of each " +
+          "month. No refresh has succeeded yet.",
+      ),
+    ).not.toBeNull();
+  });
+
+  it("still renders a response without the refresh schedule, with no schedule line", async () => {
+    // As the API answered before T-132: undefined is what the page reads for a field left out.
+    answer({ ...STATUS, next_scheduled_at: undefined, last_succeeded_at: undefined });
+    render(<CaseLawStatusPage />);
+    await screen.findByRole("heading", { name: "Recent ingestion runs" });
+    expect(screen.queryByText(/Next scheduled refresh/)).toBeNull();
+    screen.getByText("#331");
   });
 
   it("runs the test query on the case law and lists what it found", async () => {

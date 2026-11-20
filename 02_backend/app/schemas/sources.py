@@ -25,6 +25,12 @@ class CorpusInfo(BaseModel):
     current_through: str | None
 
 
+class PassageLocation(BaseModel):
+    # Code-point offsets into full_text: full_text[start_char:end_char] is the passage.
+    start_char: int
+    end_char: int
+
+
 class SourceResponse(BaseModel):
     id: int
     source_type: Literal["statute", "case_law"]
@@ -44,3 +50,8 @@ class SourceResponse(BaseModel):
     retrieval_id: str | None = None
     cited_passage: str | None = None
     full_text_available: bool = True
+    # The passage that the stored search or clause question named in the request holds for
+    # this source (T-135), and where it sits in full_text; None without such a context, and the
+    # location None when today's text no longer holds the passage word for word.
+    source_excerpt: str | None = None
+    passage_location: PassageLocation | None = None

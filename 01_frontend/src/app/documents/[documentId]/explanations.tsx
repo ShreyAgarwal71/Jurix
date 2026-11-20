@@ -6,6 +6,7 @@ import { ErrorNotice } from "@/app/components/error-notice";
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useRef, useState } from "react";
 import { ClassificationControls } from "./classification-controls";
+import { ClauseQuestions, useClauseQuestions } from "./clause-questions";
 import { RiskLabel, RiskLegend } from "./risk-labels";
 import { ClauseLaw } from "./clause-law";
 
@@ -48,6 +49,8 @@ export function ClauseList({ document, progress, onChanged }: Props) {
   const [selectedClause, setSelectedClause] = useState<Clause | null>(null);
 
   const [flaggedOnly, setFlaggedOnly] = useState(false);
+  // Held here, not in a card, so that a question under way survives the cards leaving.
+  const clauseQuestions = useClauseQuestions(document.document_id);
 
   const visibleClauses = flaggedOnly
     ? document.clauses.filter((clause) => Boolean(clause.risk))
@@ -163,6 +166,8 @@ export function ClauseList({ document, progress, onChanged }: Props) {
                 )}
 
                 <ClauseExplanation clause={clause} progress={progress} />
+
+                <ClauseQuestions clause={clause} state={clauseQuestions} />
               </article>
             ))}
           </div>
