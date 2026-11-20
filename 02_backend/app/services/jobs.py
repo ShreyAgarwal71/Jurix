@@ -34,7 +34,9 @@ from sqlalchemy.orm import Session
 from app.ai.client import ModelTimeoutError, ModelUnavailableError
 from app.ai.pacing import PACER
 from app.core.db import SessionLocal
-from app.core.errors import ERROR_MESSAGES
+from app.core.errors import ERROR_MESSAGES, ERROR_RETRYABLE
+from app.models.clause import Clause
+from app.models.clause_law_lookup import ClauseLawLookup
 from app.models.operation import Operation
 from app.schemas.operations import JobError, JobProgress, JobResponse
 from app.services.account_access import deletion_status
@@ -65,7 +67,7 @@ class JobFailure(Exception):
         super().__init__(code)
         self.code = code
         self.message = ERROR_MESSAGES[code] if message is None else message
-        self.retryable = retryable
+        self.retryable = ERROR_RETRYABLE.get(code, retryable)
 
 
 def start_job(
@@ -185,9 +187,24 @@ def mark_failed(
     job.status = "failed"
     job.result = None
     error = JobError(
-        code=code, message=ERROR_MESSAGES[code] if message is None else message, retryable=retryable
+        code=code,
+        message=ERROR_MESSAGES[code] if message is None else message,
+        retryable=ERROR_RETRYABLE.get(code, retryable),
     )
     job.error = error.model_dump()
+    if job.operation == "classify_document":
+        # Also close an in-flight lookup when startup detects an interrupted
+        # worker, or when a failure happens outside the search itself.
+        clause_ids = select(Clause.id).where(Clause.document_id == job.resource_id)
+        db.execute(
+            update(ClauseLawLookup)
+            .where(
+                ClauseLawLookup.clause_id.in_(clause_ids),
+                ClauseLawLookup.jurisdiction == job.input_data.get("jurisdiction"),
+                ClauseLawLookup.status == "running",
+            )
+            .values(status="failed", error=error.model_dump())
+        )
     db.commit()
 
 

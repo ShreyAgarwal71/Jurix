@@ -1,7 +1,9 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { Jurisdiction } from "@/lib/settings";
 import {
   JURISDICTIONS,
@@ -20,6 +22,7 @@ type Props = {
 };
 
 export function EditMatterForm({ matter, onSaved }: Props) {
+  const formRef = useRef<HTMLFormElement>(null);
   const { getToken } = useAuth();
   const [name, setName] = useState(matter.name);
   const [description, setDescription] = useState(matter.description ?? "");
@@ -28,7 +31,7 @@ export function EditMatterForm({ matter, onSaved }: Props) {
   const [tags, setTags] = useState(matter.tags.join(", "));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
 
   // Any change hides "Saved" until the next save.
   function edited<T>(set: (value: T) => void) {
@@ -64,14 +67,14 @@ export function EditMatterForm({ matter, onSaved }: Props) {
       setSaved(true);
       onSaved(stored);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save your matter.");
+      setError(e instanceof Error ? e : "Unable to save your matter. Reload the page or check your input.");
     } finally { setSaving(false); }
   }
 
   return (
     <section aria-labelledby="edit-matter" className="space-y-4 rounded-lg border p-4">
       <h2 id="edit-matter" className="text-xl font-semibold">Edit matter</h2>
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         <fieldset disabled={saving} className="space-y-4">
           <div>
             <label htmlFor="edit-matter-name" className="block font-semibold">Name</label>
@@ -134,7 +137,7 @@ export function EditMatterForm({ matter, onSaved }: Props) {
               className="mt-2 w-full rounded-lg border p-3"
             />
           </div>
-          {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+          {error && <ErrorNotice error={error} onRetry={() => formRef.current?.requestSubmit()} retrying={saving} />}
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"

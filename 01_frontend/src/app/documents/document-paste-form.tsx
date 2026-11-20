@@ -1,7 +1,9 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { useState, type FormEvent } from "react";
+
+import { useRef, useState, type FormEvent } from "react";
+import { ErrorNotice } from "../components/error-notice";
 
 import { pasteDocument } from "@/lib/documents";
 
@@ -15,9 +17,9 @@ export function DocumentPasteForm({ onSaved }: Props) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | null>(null);
   const [saved, setSaved] = useState(false);
-
+  const formRef = useRef<HTMLFormElement>(null);
   const characterCount = Array.from(text).length;
   const tooLong = characterCount > 100_000;
 
@@ -26,21 +28,21 @@ export function DocumentPasteForm({ onSaved }: Props) {
 
     if (saving) return;
 
-    setError("");
+    setError(null);
     setSaved(false);
 
     if (!text.trim()) {
-      setError("Paste some document text before saving.");
+      setError(new Error("Document text is required."));
       return;
     }
 
     if (tooLong) {
-      setError("Pasted text must contain at most 100,000 characters.");
+      setError(new Error("Document text must be at most 100,000 characters."));
       return;
     }
 
     if (Array.from(title.trim()).length > 120) {
-      setError("The title must contain at most 120 characters.");
+      setError(new Error("Title must be at most 120 characters."));
       return;
     }
 
@@ -62,8 +64,10 @@ export function DocumentPasteForm({ onSaved }: Props) {
     } catch (error) {
       setError(
         error instanceof Error
-          ? error.message
-          : "Unable to save your document.",
+          ? error
+          : new Error(
+              "Your document could not be saved. Check the text and submit again.",
+            ),
       );
     } finally {
       setSaving(false);
@@ -76,7 +80,7 @@ export function DocumentPasteForm({ onSaved }: Props) {
         Paste a document
       </h2>
 
-      <form onSubmit={submit} className="space-y-4">
+      <form ref={formRef} onSubmit={submit} className="space-y-4">
         <fieldset disabled={saving} className="space-y-4">
           <div>
             <label htmlFor="paste-title" className="block font-semibold">
@@ -126,11 +130,11 @@ export function DocumentPasteForm({ onSaved }: Props) {
           </button>
         </fieldset>
 
-        {error && (
-          <p role="alert" className="text-red-700 dark:text-red-300">
-            {error}
-          </p>
-        )}
+        <ErrorNotice
+          error={error}
+          onRetry={() => formRef.current?.requestSubmit()}
+          retrying={saving}
+        />
 
         {saved && <p role="status">Document saved.</p>}
       </form>

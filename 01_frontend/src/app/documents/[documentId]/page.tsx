@@ -11,10 +11,12 @@ import { ApiError } from "@/lib/api";
 import { getDocument, type DocumentDetail } from "@/lib/documents";
 import { ClauseList, NOT_STARTED } from "./explanations";
 
+import { ErrorNotice } from "../../components/error-notice";
+
 type LoadResult = {
   id: string;
   document?: DocumentDetail;
-  error?: string;
+  error?: Error;
   needsTerms?: boolean;
   notFound?: boolean;
 };
@@ -49,6 +51,7 @@ export default function DocumentPage() {
           setResult({
             id: documentId,
             notFound: true,
+            error,
           });
         } else if (
           error instanceof ApiError &&
@@ -57,14 +60,17 @@ export default function DocumentPage() {
           setResult({
             id: documentId,
             needsTerms: true,
+            error,
           });
         } else {
           setResult({
             id: documentId,
             error:
               error instanceof Error
-                ? error.message
-                : "Unable to load this document.",
+                ? error
+                : new Error(
+                    "This document could not be loaded. Return to your documents list.",
+                  ),
           });
         }
       }
@@ -119,20 +125,7 @@ export default function DocumentPage() {
         </p>
       )}
 
-      {current?.error && (
-        <div className="space-y-2">
-          <p role="alert" className="text-red-700 dark:text-red-300">
-            {current.error}
-          </p>
-          <button
-            type="button"
-            onClick={retryLoading}
-            className="rounded-lg border px-4 py-2"
-          >
-            Try again
-          </button>
-        </div>
-      )}
+      <ErrorNotice error={current?.error} onRetry={retryLoading} />
 
       {document && isSignedIn && (
         <>

@@ -45,6 +45,8 @@ export type ClassificationProgress = {
   labelled: number;
   flagged: number;
   total: number;
+  law_completed?: number;
+  law_total?: number;
 };
 
 export type Clause = {
@@ -61,6 +63,7 @@ export type Clause = {
   // always sends them since T-72: older test fixtures do not have them.
   explanation?: Explanation | null; // null until the clause is explained
   risk?: ClauseRisk | null;
+  law_lookup?: ClauseLawLookup | null;
 };
 
 // How far a document's explanations are: `explained` of its `total` clauses have one.
@@ -200,3 +203,20 @@ export async function startClassification(
     },
   );
 }
+
+export type ClauseLawLookup = {
+  retrieval_id: string | null;
+  jurisdiction: Jurisdiction;
+  status:
+    | "pending"
+    | "running"
+    | "results_found"
+    | "no_relevant_results"
+    | "failed";
+  sources: {
+    source_id: string;
+    title: string;
+    citation: string;
+    excerpt: string;
+  }[];
+};

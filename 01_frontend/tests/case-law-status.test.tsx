@@ -17,7 +17,8 @@ vi.mock("@clerk/nextjs", () => ({
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
-vi.mock("../src/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+vi.mock("../src/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/api")>()), apiRequest: mocks.apiRequest }));
 
 // What GET /admin/case-law-status answered on the local dev database, with a second court added
 // so the page has more than one court to list.

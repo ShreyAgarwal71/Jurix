@@ -11,13 +11,14 @@ from app.core.db import engine, get_db
 from app.main import app
 from app.models.operation import Operation
 from app.routers import classifications as route
-from app.services import classifications, jobs
+from app.services import classifications, clause_law, jobs
 from tests.test_classification_jobs import OWNER, FakeClient
 from tests.test_classification_storage import document
 
 
 @pytest.fixture
 def db(monkeypatch):
+    monkeypatch.setattr(clause_law, "find_clause_law", lambda *args: [])
     with engine.connect() as connection:
         transaction = connection.begin()
         with Session(
@@ -135,6 +136,8 @@ def test_document_reads_initial_queued_and_saved_labels(db, client, monkeypatch)
         "labelled": 0,
         "flagged": 0,
         "total": 12,
+        "law_completed": 0,
+        "law_total": 0,
     }
     assert all(c["risk"] is None for c in before["clauses"])
     scheduled = []
@@ -153,6 +156,8 @@ def test_document_reads_initial_queued_and_saved_labels(db, client, monkeypatch)
     assert progress["status"] == "completed"
     assert progress["labelled"] == 12
     assert progress["flagged"] == 1
+    assert progress["law_completed"] == 1
+    assert progress["law_total"] == 1
     assert saved["clauses"][0]["risk"]["category"] == "auto_renewal"
     assert saved["clauses"][0]["risk"]["created_at"]
     assert all(c["risk"] is None for c in saved["clauses"][1:])
@@ -173,3 +178,27 @@ def test_failed_document_read_preserves_partial_labels(db, client, monkeypatch):
     assert progress["labelled"] == progress["flagged"] == 10
     assert all(c["risk"] is not None for c in saved["clauses"][:10])
     assert all(c["risk"] is None for c in saved["clauses"][10:])
+
+
+def test_document_returns_saved_law_without_searching_again(db, client, monkeypatch):
+    from unittest.mock import Mock
+
+    from tests.test_clause_law_storage import source
+
+    doc = document(db, count=2)
+    monkeypatch.setattr(classifications, "classification_client", lambda: FakeClient("valid"))
+    search = Mock(return_value=[source()])
+    monkeypatch.setattr(clause_law, "find_clause_law", search)
+    client.post(f"/documents/{doc.id}/classify", json={"jurisdiction": "US-IN"})
+    search.reset_mock()
+    response = client.get(f"/documents/{doc.id}")
+    assert response.status_code == 200
+    data = response.json()
+    for clause in data["clauses"]:
+        lookup = clause["law_lookup"]
+        assert lookup["jurisdiction"] == "US-IN"
+        assert lookup["status"] == "results_found"
+        assert lookup["retrieval_id"].startswith("ret_")
+        assert lookup["sources"][0]["excerpt"] == "Exact saved passage."
+    assert client.get(f"/documents/{doc.id}").json() == data
+    search.assert_not_called()

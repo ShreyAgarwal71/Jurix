@@ -1,5 +1,8 @@
 "use client";
 
+import { ApiError } from "@/lib/api";
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useRef, useState } from "react";
 
@@ -30,7 +33,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
   const [job, setJob] = useState<JobEnvelope | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pollPaused, setPollPaused] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<Error | string | null>(null);
   const [settingsError, setSettingsError] = useState("");
   const touched = useRef(false);
   const starting = useRef(false);
@@ -41,7 +44,17 @@ export function ClassificationControls({ document, onChanged }: Props) {
   const followedJobId = processing && !pollPaused ? jobId : null;
   const labelled = job?.progress?.completed ?? progress?.labelled ?? 0;
   const total = progress?.total ?? document.clause_count;
-  const complete = total > 0 && labelled === total && !processing;
+  const lawCompleted = progress?.law_completed ?? 0;
+  const lawTotal = progress?.law_total ?? 0;
+  const scopeChanged = Boolean(
+    progress?.jurisdiction && jurisdiction !== progress.jurisdiction,
+  );
+  const complete =
+    total > 0 &&
+    labelled === total &&
+    lawCompleted === lawTotal &&
+    status === "completed" &&
+    !scopeChanged;
   const explaining =
     document.explanation_progress?.status === "queued" ||
     document.explanation_progress?.status === "running";
@@ -90,7 +103,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
 
         setMessage(
           error instanceof Error
-            ? error.message
+            ? error
             : "Labelling progress could not be checked. Try again.",
         );
         setPollPaused(true);
@@ -129,7 +142,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
     } catch (error) {
       setMessage(
         error instanceof Error
-          ? error.message
+          ? error
           : "Clause labelling could not start. Try again.",
       );
     } finally {
@@ -140,7 +153,11 @@ export function ClassificationControls({ document, onChanged }: Props) {
 
   const error =
     message ||
-    job?.error?.message ||
+    (job?.error
+      ? new ApiError(job.error.message, 0, job.error.code, [], {
+          retryable: job.error.retryable,
+        })
+      : null) ||
     (status === "failed"
       ? "Clause labelling did not finish. Label the rest to continue."
       : "");
@@ -163,7 +180,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
           <select
             id="risk-jurisdiction"
             value={jurisdiction}
-            disabled={processing || submitting || complete}
+            disabled={processing || submitting}
             onChange={(event) => {
               touched.current = true;
               setJurisdiction(event.target.value as Jurisdiction | "");
@@ -190,11 +207,13 @@ export function ClassificationControls({ document, onChanged }: Props) {
           >
             {submitting
               ? "Starting…"
-              : pollPaused
-                ? "Resume checking progress"
-                : status === "failed"
-                  ? "Label the rest"
-                  : "Label risky clauses"}
+              : scopeChanged
+                ? "Find law in selected jurisdiction"
+                : pollPaused
+                  ? "Resume checking progress"
+                  : status === "failed"
+                    ? "Label the rest"
+                    : "Label risky clauses"}
           </button>
         )}
       </div>
@@ -209,6 +228,15 @@ export function ClassificationControls({ document, onChanged }: Props) {
         </p>
       )}
 
+      {lawTotal > 0 && (
+        <p role="status">
+          Law lookups completed: {lawCompleted} of {lawTotal} flagged clauses
+          {progress?.jurisdiction === "US-IN"
+            ? " — Indiana + federal law"
+            : " — Federal law only"}
+        </p>
+      )}
+
       {(job?.wait_seconds ?? 0) > 0 && (
         <p>
           Waiting for the shared AI service — about {job?.wait_seconds} seconds.
@@ -217,11 +245,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
 
       {complete && <p role="status">All {total} clauses checked.</p>}
 
-      {error && (
-        <p role="alert" className="text-red-700 dark:text-red-300">
-          {error}
-        </p>
-      )}
+      {error && <ErrorNotice error={error} onRetry={start} />}
     </section>
   );
 }

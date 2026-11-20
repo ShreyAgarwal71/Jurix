@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -8,6 +9,7 @@ from app.models.clause_question import ClauseQuestion
 from app.models.corpus_run import CASE_LAW_CORPUS, STATUTE_CORPUS, SUCCEEDED, CorpusRun
 from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
+from app.schemas.retrieval import RetrievalHit
 
 # The code a statute comes from, by jurisdiction, as pages name its source; a case names its court.
 STATUTE_SOURCE_NAMES = {"US-IN": "Indiana Code", "US-FED": "United States Code"}
@@ -202,3 +204,28 @@ def current_through(db: Session, corpus_run_id: int) -> str | None:
         .order_by(CorpusRun.id.desc())
         .limit(1)
     )
+
+
+def saved_source_hit(
+    db: Session,
+    user_id: str,
+    retrieval_id: str,
+    source_id: str,
+) -> RetrievalHit:
+    """Resolve evidence from an owned research or clause-law snapshot."""
+    from app.services.clause_law import saved_law_source
+
+    snapshot = db.scalar(
+        select(Retrieval).where(
+            Retrieval.id == retrieval_id,
+            Retrieval.user_id == user_id,
+        )
+    )
+
+    if snapshot is not None:
+        for hit in snapshot.hits:
+            if hit["source_id"] == source_id:
+                return RetrievalHit.model_validate(hit)
+        raise HTTPException(404, detail="source_not_found")
+
+    return saved_law_source(db, user_id, retrieval_id, source_id)

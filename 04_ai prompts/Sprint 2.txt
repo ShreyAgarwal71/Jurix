@@ -2,7 +2,7 @@ SPRINT 2 PROMPTS
 
 ***********************************************************************
 
-Total Count: 319 (Rachel 156, Noah 105, Shrey 0, Khue 58)
+Total Count: 489 (Rachel 156, Noah 105, Shrey 170, Khue 58)
 
 ***********************************************************************
 
@@ -759,4 +759,288 @@ FIRST MOVE: verify, a summary of 5 lines at most, then stop and wait for my word
 ***********************************************************************
 
 SHREY:
+1) Let us resume with a new chat. You do have access to the other chat’s memories and conversation, yes?
+2) It doesn’t matter much. Do you have the codebase and all the docs?
+3) How does Git work? Isn’t there cloud storage, like a central repository, like a shared Google Doc between me and my teammates? How do they pull the code and push?
+4) I was told there was no such thing as a central repository.
+5) So if we didn’t have GitHub, would we still be able to work collaboratively?
+6) Cool, okay, thanks. I am uploading the Sprint 2 planning document. Read it and let me know what’s on the agenda for Week 1 of Sprint 2.
+7) What do I really need to add for the new version of the API contract?
+8) We’re doing Google and LinkedIn; Google is already done. We can add clauses too. I have no idea what email thing you’re talking about. We already did the retrieval benchmark in Week 1, I think. I understand approving the explicit changes. Help make the new API contract thorough and make sure to include all the detail
+9) Okay, makes sense, thanks. I’ve read it over; it looks good. What are my remaining tasks for this week?
+10) Can you guide me, teach me, through implementing T-65?
+11) A mix of both. I will need guidance on how to write the code while you explain it.
+12) Done.
+13) Done. Should filenames and things like format be indexed so they are searchable?
+14) Perfect, done.
+15) Done.
+16) Whoops, we’re good now, I think.
+17) Done.
+18) Cool, done.
+19) Done. Some of these can be longer instructions.
+20) Done.
+21) Done.
+22) Done.
+23) I have a couple of questions:
+   The POST documents endpoint can only accept pasted documents. How will it distinguish the types and create other uploaded documents through another path?
+   Why do we return so much information about the document and the whole document?
+   All `AwareDatetime` does is check that the field is a datetime, right?
+   And how does `ResearchUser` get the user ID and everything?
+   Also, I don’t know if you can see it, but there are several red underlines in `documents.py` and `main.py` that indicate an error. Given that I just went through a whole demo of the app up to now and faced no errors, I’m a little confused about how such severe errors went under the radar.
+24) Sorry, I forgot to save. It’s done.
+25) Yeah, I’m not doing that. Let’s just move on to the next thing.
+26) Done, let’s move on.
+27) Cool, good, done. I made some other edits as well, fixing errors my way. Look them over and see if you can work with that.
+28)
+```text
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend % .venv/bin/ruff check --fix app/main.py app/models/documents.py app/routers/documents.py app/services/documents.py app/services/document_extraction.py
+.venv/bin/ruff format app/main.py app/models/documents.py app/routers/documents.py app/services/documents.py app/services/document_extraction.py
+BLE001 Do not catch blind exception: `Exception`
+  --> app/services/document_extraction.py:40:12
+   |
+38 |     except HTTPException:
+39 |         raise
+40 |     except Exception:
+   |            ^^^^^^^^^
+41 |         raise HTTPException(
+42 |             status_code=422,
+   |
+
+BLE001 Do not catch blind exception: `Exception`
+  --> app/services/document_extraction.py:87:12
+   |
+85 |             detail="document_unreadable",
+86 |         ) from None
+87 |     except Exception:
+   |            ^^^^^^^^^
+88 |         raise HTTPException(
+89 |             status_code=422,
+   |
+
+Found 7 errors (5 fixed, 2 remaining).
+3 files reformatted, 2 files left unchanged
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend %
+```
+29) Done. How much more work do we have left for this task?
+30) Okay, let’s continue.
+31) Alright, done.
+32) Done.
+33) Done.
+34) Done.
+35) Done.
+36) Done.
+37) Let’s do it.
+38) Done. Side note: did we just do all of this on the main branch?
+39) Nah, we can just commit everything when the time comes. I made the new branch and switched. Let’s move forward.
+40) Yeah, why don’t you do steps 3, 4, and 5 for me this time?
+41) Okay then, let’s move on.
+42) Okay, first let’s commit the work and push so my teammates can work off my work.
+43) How the fuck does that work? We published the branch, but I still have to push the changes into main and make a pull request too, right?
+44) I actually did do the push already, whoops.
+45) Alright, cool, it seems done now. What’s left for just this week?
+46) Cool. Before we proceed, I haven’t really understood everything in these ten or so messages. Can you quickly simplify some of the stuff and re-explain it to me?
+47) Okay, thanks. Let’s proceed now.
+48) Done. Next.
+49) Sounds good. Good work recognizing the limitation. Do these regex searches only apply to the description, or also to the evidence uploads? Answer that, and we’ll also proceed afterward because I am done.
+50) Done. Next. Also, I don’t understand this part: “but don’t resolve negation or timing.” That remains an explicit limitation to handle before treating the results as current urgency.
+51) Do 2 and 3 for me. I did 1.
+52) Good, let’s move on.
+53) Done.
+54) Do all of that for me, please.
+55) Okay, good, let’s move on.
+56) Okay, go over all the changes you just made in that last work and tell me how it works.
+57) Okay, thank you. Let’s do one more short task, and then I think we can call it done for this week.
+58) Sorry, when I meant let’s continue, I was talking about the same manner as before. Something to keep in mind for next time. I do need you to go over everything you just changed and added.
+59) Okay, cool. To be clear, are we all done with Week 1? If so, give me the Git commands I need to fully wrap this up.
+60) I just pulled. Do I need to run `uv run alembic upgrade head` or do any migrations or anything?
+61) We should probably merge the migrations ourselves.
+62) Hey, I got two emails about this:
+```text
+[ShreyAgarwal71/Jurix] PR run failed: Jurix gates - Merge matters and urgency migration heads (03d7604)
+Jurix gates: Some jobs were not successful
+Jurix gates / Frontend gates
+Succeeded in 1 minute and 3 seconds
+Jurix gates / Backend gates
+Failed in 33 seconds
+Is it important or something to be worried about?
+63) Okay, let’s do that, please.
+64) What are you talking about? I don’t see anything. Double-check all the work you just did.
+65) Okay then, merge them, please, and I’ll approve the PR at the very end.
+66) If I had to add these last few things to my weekly report, what lines would I have to add?
+67) Okay, let’s start with Week 2. I believe one of my tasks is blocking Noah. We should probably prioritize that one.
+68) Before we get into it, could you lay out exactly what our goals and tasks are this week? I mean explain the tasks too, how they fit in and what they’re for. In a simple manner, please; my brain is a bit fried.
+69) Okay, let’s get started, the same kind of thing as last time. Let’s do this!
+70) Okay, I understand. Let’s move forward. We can change Noah’s part to be right too.
+71) Okay, done. Let’s move on, but before that, also explain this a little: “`first_content` and `last_content_end` help avoid creating empty clauses from leading or trailing blank lines.” I understand why we have `first_content` and `last_content_end`; I just don’t understand how they avoid empty clauses, like three paragraph breaks or something.
+72) Nah, you can run that. It’s probably fine. If it runs well, let’s just move on.
+73) Done. Next.
+74) Done. Next.
+75) Okay, done.
+76) Done. Next.
+77) Done, everything. Double-check everything, though.
+78) Okay, let’s keep going.
+79) Done. Next.
+80) I implemented it, but I am having trouble resolving an error in that file. Resolve it for me, check everything, and let’s move on.
+81) Okay, good. Let’s move forward.
+82) There shouldn’t be any documents that need this, but okay.
+83) Yeah, I added it, but we’ll deal with it later. Just to be sure, there might actually be some documents that need backfilling, now that I’m thinking about it.
+84) Okay, let’s move forward.
+85) Okay, done.
+86) Okay, do the tests part for me. The documents that need backfilling might be difficult because I probably don’t have any, but I don’t think we all share a database right now, so we should fully implement it just in case.
+87) Good, let’s move on. What’s left?
+88) Small conflict while merging:
+```text
+            "Try again after the extraction worker is available."
+        ),
+        "document_processing_failed": ("Document processing failed unexpectedly."),
+        "document_not_found": "Document not found.",
+    }
+    if isinstance(exc.detail, str) and exc.detail in messages:
+    =======
+    if isinstance(exc.detail, str) and exc.detail in ERROR_MESSAGES:
+    >>>>>>> main
+        response = error_response(
+            exc.status_code, exc.detail, ERROR_MESSAGES[exc.detail], headers=exc.headers
+        )
+        return response
+```
+89) No, no, this was during a PR. Fuck, wait, I was resolving it in the web editor. Undo the changes you made locally and give me the fixed version.
+90) Pull request successfully merged and closed.
+   You’re all set—the [shrey-t68-clause-splitting](https://github.com/ShreyAgarwal71/Jurix/tree/shrey-t68-clause-splitting) branch can be safely deleted.
+   But:
+```text
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 Jurix % git switch main
+git pull --ff-only origin main
+fatal: cannot switch branch while merging
+Consider "git merge --quit" or "git worktree add".
+error: Pulling is not possible because you have unmerged files.
+hint: Fix them up in the work tree, and then use 'git add/rm <file>'
+hint: as appropriate to mark resolution and make a commit.
+fatal: Exiting because of an unresolved conflict.
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 Jurix %
+```
+91) Okay, cool. Everything is resolved except for the one small fact that one of the backend gates failed, I think.
+92) Okay, let’s do that.
+93) Done. Let’s move to the next task.
+94) Okay, done. Next.
+95) Done. Next.
+96) Okay, re-explain to me in depth but simply the code from these past two messages.
+97) Sorry, what does cursor apply to in this case?
+98) Thank you. Let’s proceed now.
+99) Low-key, I screwed up the implementation of what you instructed. Help.
+100) Okay, let’s start with that too.
+101) Done. Next.
+102) Done. Next.
+103) I did everything but this:
+```javascript
+{isLoaded && isSignedIn && !needsTerms && (
+  <DocumentPasteForm onSaved={retryLoading} />
+)}
+```
+I’m going to need you to put that in for me.
+104) Good, let’s move on now.
+105) I screwed up `page.tsx`. Fix it again, please.
+106) Okay, next.
+107) Done. Next.
+108) Done.
+109) Yeah, okay, proceed with tests for T-67.
+110) Okay, let’s do that.
+111) I just opened it manually in my browser. I’ll do the walkthrough; just tell me what to do.
+112) It straight-up won’t let me upload a PNG, so it’s fine. Also, the text looks good, but I uploaded a PDF called “mud” and it did separate into 14 clauses. I just don’t know if 14 was exactly right for it, but to be fair, the PDF is ill-made. Take a look at it.
+113) It didn’t properly recognize the paragraph breaks either, or maybe I’m misremembering. There were a lot more paragraphs. I need something better. I tried this too, and it only found one clause.
+114) Yeah, go through and fix it for me, please.
+115) It’s better-ish. I think some section titles are being misattributed, but it’s better. Do you have any other ideas? I need this to be the best it can be.
+116) Sounds good. Let’s do that.
+117) Not bad. I think it’s good.
+118) Okay, let’s do that.
+119) Done. Remind me in depth what’s left?
+120) Sorry, once again, what is left for this week?
+121) I finished the current PR. Can you see it?
+122) Alright, good. Let’s move on to the last task.
+123) Done.
+124) Good, okay. Give me the commands to run it, and I’ll test out how it looks.
+125) I think this shows the clauses twice:
+```tsx
+            <h2 id="document-clauses" className="text-xl font-semibold">
+              Clauses ({document.clause_count})
+            </h2>
+
+            {document.clauses.length > 0 ? (
+              <ol className="space-y-4">
+                {document.clauses.map((clause) => (
+                  <li key={clause.clause_id} className="rounded-lg border p-4">
+                    <article className="space-y-3">
+                      <h3 className="font-semibold">
+                        Clause {clause.position}
+                      </h3>
+
+                      {clause.heading && (
+                        <p className="font-medium">{clause.heading}</p>
+                      )}
+
+                      <p className="whitespace-pre-wrap break-words">
+                        {clause.text}
+                      </p>
+                    </article>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>No saved clauses are available for this document.</p>
+            )}
+```
+126) There’s definitely something wrong with the page. It’s way too long, and at the very least it is duplicated.
+127) Okay, I changed it. Are we good now?
+128) First, we commit and everything.
+129) Done. Are we all good for Week 2 now?
+130) Jesus, one of the gate tests failed. Fix it, for the love of God.
+131) Done.
+132) Alright, good. Let’s get started for Week 3.
+133) Actually, before we do that, I want you to explain to me, line by line, all the frontend code we wrote this past week.
+134) Okay, thanks for that. Now again, let’s do this. Let’s finish Week 3.
+135) Done.
+136) Okay. Next.
+137) Cool, done.
+138) Yeah, I ran the frontend and backend. It works well.
+139) Alright, I’m done. But a quick note: how are we going to make a directory of all the legal-aid organizations there are? I mean, that could be anything from law firms to advocate offices, and there’s not exactly one central repository for all of those.
+140) Right, okay, makes sense. Let’s move forward.
+141) Done.
+142) Next.
+143) Done.
+144) Do this one for me, please.
+145) Okay, next.
+146) Yes, okay, let’s start.
+147) Done.
+148) Sorry, give me a high-level but still in-depth, simple explanation of what we just did for T-94.
+149) Okay, let’s do that. To be clear, you emphasized that dismissing the banner and dismissing legal aid are not the same. One is more like swiping away the notification; the other is denying the urgency or the need for help, yes?
+150) Okay, let’s proceed.
+151) Done.
+152) There seems to be an issue. Resolve it and then give me my next tasks.
+153) Done. Check everything, please. Then let’s move on.
+154) Done. Next, please.
+155) Done. Next. When explaining these frontend pages, it might be more helpful to teach me what they do and how they do it.
+156) Done.
+157) Done. Real quick, why did we make such a big deal out of dismissal? I feel like couldn’t we just have something where, when the backend sends the urgency banner, we flip the switch to true, and then when they dismiss it, it flips back to false? We don’t even have to communicate about the dismissal of the banner because that wasn’t sent or anything, and the backend doesn’t need to be alerted that a frontend notification was dismissed.
+158) I still think even after refreshing it would have already been set to false, but give me a quick response, and let’s just move on.
+159) Done, but there seems to be an issue in `page.tsx`. Fix it, please.
+160) Good, do that, please.
+161) Can you give me an example description, or exactly what I should submit?
+162) Small issue:
+   **Legal-aid resources**
+   The request could not be completed.
+   Retry loading contacts.
+163) Somehow it’s already running, but I didn’t run it. It’s some background process that I can’t even find:
+```text
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend % uv run uvicorn app.main:app --reload --port 8000
+INFO:     Will watch for changes in these directories: ['/Users/home/Jurix/02_backend']
+ERROR:    [Errno 48] Address already in use
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend %
+```
+164) Okay, everything looks good. I tested all of it. What’s left?
+165) I don’t really understand. Fix that. I have no way to test it because the laws and opinions are all on Noah’s database; I can’t actually get to the answer page. Just do your best to ensure correctness.
+166) So, sorry, what exactly was the API contract gap that you fixed?
+167) Okay, go through all of our work for this week, make sure it looks good, then give me all the Git commands I need to finish this week up.
+168) To be clear, with this, all my work for Sprint 2 is complete, yes?
+169) What are the commands to run all the test cases?
+170) Turn on my Docker again.
 

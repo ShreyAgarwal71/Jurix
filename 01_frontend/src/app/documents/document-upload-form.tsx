@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import { useRef, useState, type FormEvent } from "react";
 
 import { uploadDocument } from "@/lib/documents";
+import { ErrorNotice } from "../components/error-notice";
 
 type Props = {
   onSaved: () => void;
@@ -15,10 +16,11 @@ const ALLOWED_EXTENSIONS = new Set(["pdf", "docx", "txt"]);
 export function DocumentUploadForm({ onSaved }: Props) {
   const { getToken } = useAuth();
   const fileInput = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const [title, setTitle] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | null>(null);
   const [saved, setSaved] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -26,35 +28,35 @@ export function DocumentUploadForm({ onSaved }: Props) {
 
     if (saving) return;
 
-    setError("");
+    setError(null);
     setSaved(false);
 
     const file = fileInput.current?.files?.[0];
 
     if (!file) {
-      setError("Choose a PDF, DOCX, or TXT file.");
+      setError(new Error("Choose a PDF, DOCX, or TXT file."));
       return;
     }
 
     const extension = file.name.split(".").pop()?.toLowerCase();
 
     if (!extension || !ALLOWED_EXTENSIONS.has(extension)) {
-      setError("Choose a PDF, DOCX, or TXT file.");
+      setError(new Error("Choose a PDF, DOCX, or TXT file."));
       return;
     }
 
     if (file.size > MAX_FILE_BYTES) {
-      setError("The file exceeds the 20 MB limit. Choose a smaller file.");
+      setError(new Error("The file exceeds the 20 MB limit. Choose a smaller file."));
       return;
     }
 
     if (file.size === 0) {
-      setError("The selected file is empty.");
+      setError(new Error("The selected file is empty. Choose another file."));
       return;
     }
 
     if (Array.from(title.trim()).length > 120) {
-      setError("The title must contain at most 120 characters.");
+      setError(new Error("Title must be at most 120 characters."));
       return;
     }
 
@@ -80,8 +82,10 @@ export function DocumentUploadForm({ onSaved }: Props) {
     } catch (error) {
       setError(
         error instanceof Error
-          ? error.message
-          : "Unable to upload your document.",
+          ? error
+          : new Error(
+              "Your document could not be uploaded. Choose the file again and submit.",
+            ),
       );
     } finally {
       setSaving(false);
@@ -94,7 +98,7 @@ export function DocumentUploadForm({ onSaved }: Props) {
         Upload a document
       </h2>
 
-      <form onSubmit={submit} className="space-y-4">
+      <form ref={formRef} onSubmit={submit} className="space-y-4">
         <fieldset disabled={saving} className="space-y-4">
           <div>
             <label htmlFor="upload-title" className="block font-semibold">
@@ -126,7 +130,7 @@ export function DocumentUploadForm({ onSaved }: Props) {
               aria-describedby="file-limits"
               onChange={() => {
                 setSaved(false);
-                setError("");
+                setError(null);
               }}
               className="mt-2 block w-full rounded-lg border p-3"
             />
@@ -140,11 +144,11 @@ export function DocumentUploadForm({ onSaved }: Props) {
           </button>
         </fieldset>
 
-        {error && (
-          <p role="alert" className="text-red-700 dark:text-red-300">
-            {error}
-          </p>
-        )}
+        <ErrorNotice
+          error={error}
+          onRetry={() => formRef.current?.requestSubmit()}
+          retrying={saving}
+        />
 
         {saved && <p role="status">Document uploaded.</p>}
       </form>

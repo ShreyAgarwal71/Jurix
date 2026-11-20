@@ -166,7 +166,7 @@ def test_db_polling_a_failed_job_is_200_with_its_safe_error(client, session):
     assert body["result"] is None
     assert body["error"] == {
         "code": "model_unavailable",
-        "message": "The model is temporarily unavailable. Try again later.",
+        "message": "The model service is temporarily unavailable. Try again.",
         "retryable": True,
         "details": [],
     }
@@ -180,7 +180,10 @@ def test_db_another_users_job_and_an_unknown_id_are_the_same_404(client, session
         # The same answer for both, so a 404 never tells that an id exists.
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "job_not_found"
-        assert response.json()["error"]["message"] == "Job not found."
+        assert (
+            response.json()["error"]["message"]
+            == "Processing job not found. Reopen the item to check its current status."
+        )
 
 
 def test_unverified_request_is_denied_before_database_access():
@@ -440,7 +443,7 @@ def test_db_fail_interrupted_jobs_fails_queued_and_running_jobs_only(session):
         assert job.result is None
         assert job.error == {
             "code": "job_interrupted",
-            "message": "The server restarted while this job was running. Start it again.",
+            "message": "Processing stopped because the server restarted. Try again.",
             "retryable": True,
             "details": [],
         }

@@ -47,6 +47,9 @@ class SourceResponse(BaseModel):
     case_law: CaseLawDetails | None = None
     statute: StatuteDetails | None = None
     corpus: CorpusInfo
+    retrieval_id: str | None = None
+    cited_passage: str | None = None
+    full_text_available: bool = True
     # The passage that the stored search or clause question named in the request holds for
     # this source (T-135), and where it sits in full_text; None without such a context, and the
     # location None when today's text no longer holds the passage word for word.

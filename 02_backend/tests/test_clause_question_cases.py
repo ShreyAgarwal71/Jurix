@@ -314,9 +314,9 @@ def test_db_a_question_outside_the_limits_is_422_before_any_search(
     error = response.json()["error"]
     assert error["code"] == code
     assert error["message"] == (
-        "Choose a supported jurisdiction."
+        "The selected jurisdiction is not supported. Choose Indiana + federal law or Federal law only."
         if code == "unsupported_jurisdiction"
-        else "Check the submitted fields."
+        else "The submitted fields are invalid. Check them and submit again."
     )
     assert [detail["field"] for detail in error["details"]] == [field]
     assert (searches, fake.prompts) == ([], [])
@@ -360,7 +360,10 @@ def test_db_another_users_document_is_404_on_the_post_and_the_get(
     for response in (posted, listed):
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "document_not_found"
-        assert response.json()["error"]["message"] == "Document not found."
+        assert (
+            response.json()["error"]["message"]
+            == "Document not found. Return to your documents list."
+        )
     assert (searches, fake.prompts) == ([], [])
     assert stored(session, document_id) == []
 

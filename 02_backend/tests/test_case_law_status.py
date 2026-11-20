@@ -433,4 +433,7 @@ def test_db_an_unknown_sample_has_its_own_code_and_message(admin_client):
 
     assert response.status_code == 404
     error = response.json()["error"]
-    assert (error["code"], error["message"]) == ("sample_not_found", "Sample opinion not found.")
+    assert (error["code"], error["message"]) == (
+        "sample_not_found",
+        "Sample opinion not found. Return to the case-law status page.",
+    )

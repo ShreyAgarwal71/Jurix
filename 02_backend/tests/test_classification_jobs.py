@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.client import ModelTimeoutError
 from app.core.db import engine
-from app.services import classifications, jobs
+from app.services import classifications, clause_law, jobs
 from tests.test_classification_storage import document
 
 OWNER = "test-classification-storage"
@@ -16,6 +16,7 @@ OWNER = "test-classification-storage"
 
 @pytest.fixture
 def db(monkeypatch):
+    monkeypatch.setattr(clause_law, "find_clause_law", lambda *args: [])
     with engine.connect() as connection:
         transaction = connection.begin()
         with Session(
@@ -60,6 +61,7 @@ def start(db, doc):
         total=12,
         unit="clauses",
         completed=classifications.classified_count(db, doc.id),
+        input_data={"jurisdiction": "US-IN"},
     )
 
 
@@ -115,3 +117,115 @@ def test_timeout_has_classification_error_and_no_completion(db, monkeypatch):
     assert job.error["code"] == "classification_timeout"
     assert classifications.classified_count(db, doc.id) == 0
     assert len(client.positions) == 1
+
+
+def test_failed_law_lookup_keeps_labels_and_resumes_only_missing_law(db, monkeypatch):
+    from unittest.mock import Mock
+
+    doc = document(db, count=2)
+    model = FakeClient("valid")
+    monkeypatch.setattr(classifications, "classification_client", lambda: model)
+    search = Mock(side_effect=[[], RuntimeError("Search unavailable")])
+    monkeypatch.setattr(clause_law, "find_clause_law", search)
+    first = start(db, doc)
+    jobs.run_job(first.id, classifications.classify_work)
+    db.refresh(first)
+    assert first.status == "failed"
+    assert first.error["code"] == "clause_law_lookup_failed"
+    assert first.error["retryable"] is True
+    assert classifications.classified_count(db, doc.id) == 2
+    assert len(clause_law.pending_law_clause_ids(db, doc.id, "US-IN")) == 1
+    progress = classifications.classification_progress(db, OWNER, doc.id, 2, 2)
+    assert progress.labelled == 2
+    assert progress.law_completed == 1
+    assert progress.law_total == 2
+
+    search.reset_mock(side_effect=True)
+    search.return_value = []
+    client_factory = Mock(side_effect=AssertionError("Saved labels must not require a model"))
+    monkeypatch.setattr(classifications, "classification_client", client_factory)
+    retry, created = classifications.start_classification(db, OWNER, doc.id, "US-IN")
+    assert created
+    jobs.run_job(retry.id, classifications.classify_work)
+    db.refresh(retry)
+    assert retry.status == "completed"
+    search.assert_called_once()
+    assert model.positions == [["1", "2"]]
+    assert clause_law.pending_law_clause_ids(db, doc.id, "US-IN") == []
+    assert classifications.start_classification(db, OWNER, doc.id, "US-IN") is None
+
+    other, created = classifications.start_classification(db, OWNER, doc.id, "US-FED")
+    assert created
+    progress = classifications.classification_progress(db, OWNER, doc.id, 2, 2)
+    assert progress.jurisdiction == "US-FED"
+    assert progress.law_completed == 0
+    assert progress.law_total == 2
+    jobs.run_job(other.id, classifications.classify_work)
+    db.refresh(other)
+    assert other.status == "completed"
+    assert model.positions == [["1", "2"]]
+    assert search.call_count == 3
+    client_factory.assert_not_called()
+
+
+def test_running_state_is_committed_before_search_and_failure_has_safe_error(db, monkeypatch):
+    from sqlalchemy import select
+
+    from app.models.clause_law_lookup import ClauseLawLookup
+
+    doc = document(db, count=1)
+    monkeypatch.setattr(classifications, "classification_client", lambda: FakeClient("valid"))
+    committed_running = []
+    commit = db.commit
+
+    def track_commit():
+        commit()
+        rows = list(db.scalars(select(ClauseLawLookup)))
+        committed_running.extend(row.id for row in rows if row.status == "running")
+
+    monkeypatch.setattr(db, "commit", track_commit)
+
+    def failed_search(*args):
+        state = db.scalar(select(ClauseLawLookup))
+        assert state.status == "running"
+        assert state.id in committed_running
+        raise RuntimeError("Private provider diagnostics must not be returned")
+
+    monkeypatch.setattr(clause_law, "find_clause_law", failed_search)
+    job = start(db, doc)
+    jobs.run_job(job.id, classifications.classify_work)
+    db.expire_all()
+    state = db.scalar(select(ClauseLawLookup))
+    assert state.status == "failed"
+    assert state.error["code"] == "clause_law_lookup_failed"
+    assert state.error["retryable"] is True
+    assert "Private provider" not in state.error["message"]
+    response = clause_law.law_lookups_by_clause(db, doc.id, "US-IN")[state.clause_id]
+    assert response.status == "failed"
+    assert response.error.code == "clause_law_lookup_failed"
+
+
+def test_interrupted_job_marks_running_lookup_failed_without_touching_other_scope(db, monkeypatch):
+    from sqlalchemy import select
+
+    from app.models.clause_law_lookup import ClauseLawLookup
+    from app.services.classifications import pending_clauses, store_batch
+    from tests.test_classification_storage import labels
+
+    doc = document(db, count=1)
+    batch = pending_clauses(db, doc.id)
+    store_batch(db, doc.id, batch, labels(batch), None)
+    job, _ = classifications.start_classification(db, OWNER, doc.id, "US-IN")
+    jobs.claim_job(db, job.id)
+    clause_law.set_clause_law_state(db, batch[0].id, "US-IN", "running")
+    monkeypatch.setattr(clause_law, "find_clause_law", lambda *args: [])
+    completed = clause_law.lookup_and_store_clause_law(db, batch[0].id, "US-FED")
+    db.commit()
+    jobs.fail_interrupted_jobs(db)
+    db.expire_all()
+    failed = db.scalar(select(ClauseLawLookup).where(ClauseLawLookup.jurisdiction == "US-IN"))
+    assert failed.status == "failed"
+    assert failed.error["code"] == "job_interrupted"
+    assert failed.error["retryable"] is True
+    assert db.get(ClauseLawLookup, completed.id).status == "no_relevant_results"
+    assert clause_law.pending_law_clause_ids(db, doc.id, "US-IN") == [batch[0].id]

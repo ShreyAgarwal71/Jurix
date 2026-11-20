@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.classification import RiskResponse
+from app.schemas.clause_law import ClauseLawResponse
 from app.schemas.explanations import ExplanationResponse
 
 
@@ -20,3 +21,4 @@ class ClauseResponse(BaseModel):
     is_continuation: bool = False
     explanation: ExplanationResponse | None = None
     risk: RiskResponse | None = None
+    law_lookup: ClauseLawResponse | None = None

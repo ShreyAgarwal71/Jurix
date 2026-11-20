@@ -21,6 +21,7 @@ from app.services.classifications import (
     classification_progress,
     risks_by_clause,
 )
+from app.services.clause_law import law_lookups_by_clause
 from app.services.documents import (
     MAX_FILE_BYTES,
     create_pasted_document,
@@ -54,6 +55,13 @@ def build_document_response(
         total=len(clauses),
         flagged=len(risks),
     )
+    law_lookups = {}
+    if risk_progress.jurisdiction is not None:
+        law_lookups = law_lookups_by_clause(
+            db,
+            document.id,
+            risk_progress.jurisdiction,
+        )
     found = explanations_by_clause(db, document.id)
     progress = explanation_progress(
         db, user_id, document.id, total=len(clauses), explained=len(found)
@@ -86,6 +94,7 @@ def build_document_response(
                 **(clause.structure or {}),
                 explanation=found.get(clause.id),
                 risk=risks.get(clause.id),
+                law_lookup=law_lookups.get(clause.id),
             )
             for clause in clauses
         ],

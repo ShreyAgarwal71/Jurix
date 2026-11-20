@@ -76,12 +76,19 @@ it("appends another page without duplicate documents and hides the finished curs
 });
 
 it("keeps existing documents when the next page fails", async () => {
-  mocks.getDocuments.mockResolvedValueOnce(page([summary()], "doc-1")).mockRejectedValueOnce(new Error("Connection lost"));
+  mocks.getDocuments.mockResolvedValueOnce(page([summary()], "doc-1")).mockRejectedValueOnce(new ApiError("Connection lost", 0, "network_error", [], { retryable: true, requestId: "req-retry" }));
   render(<DocumentsPage />);
   fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Connection lost");
   expect(screen.getByRole("link", { name: "Open Lease" })).toBeTruthy();
-  expect((screen.getByRole("button", { name: "Load more" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(screen.getByText("Reference: network_error, request req-retry")).toBeTruthy();
+  mocks.getDocuments.mockResolvedValueOnce(page([summary("doc-2", "Terms")]));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("link", { name: "Open Terms" })).toBeTruthy();
+  expect(mocks.getDocuments).toHaveBeenLastCalledWith("token", "doc-1");
+  expect(screen.getByRole("link", { name: "Open Lease" })).toBeTruthy();
 });
 
 it("links to terms and hides forms when acceptance is required", async () => {
@@ -92,7 +99,7 @@ it("links to terms and hides forms when acceptance is required", async () => {
 });
 
 it("retries a failed initial load", async () => {
-  mocks.getDocuments.mockRejectedValueOnce(new Error("Connection lost")).mockResolvedValueOnce(page());
+  mocks.getDocuments.mockRejectedValueOnce(new ApiError("Connection lost", 0, "network_error", [], { retryable: true, requestId: "req-retry" })).mockResolvedValueOnce(page());
   render(<DocumentsPage />);
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("link", { name: "Open Lease" })).toBeTruthy();
@@ -173,8 +180,98 @@ it("shows the same not-found UI for an inaccessible document", async () => {
 });
 
 it("retries document loading after a transient failure", async () => {
-  mocks.getDocument.mockRejectedValueOnce(new Error("Connection lost")).mockResolvedValueOnce(detail);
+  mocks.getDocument.mockRejectedValueOnce(new ApiError("Connection lost", 0, "network_error", [], { retryable: true, requestId: "req-retry" })).mockResolvedValueOnce(detail);
   render(<DocumentPage />);
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.getByRole("heading", { name: "Lease" })).toBeTruthy());
+});
+
+
+it("shows a nonretryable initial error with its reference and no retry button", async () => {
+  mocks.getDocuments.mockRejectedValueOnce(new ApiError(
+    "This list position is invalid. Reload the list.", 422, "invalid_cursor", [],
+    { retryable: false, requestId: "req-invalid" },
+  ));
+  render(<DocumentsPage />);
+  expect(await screen.findByRole("alert")).toHaveProperty(
+    "textContent", "This list position is invalid. Reload the list.",
+  );
+  expect(screen.getByText("Reference: invalid_cursor, request req-invalid")).toBeTruthy();
+  expect(screen.queryByRole("button", {name: "Try again"})).toBeNull();
+});
+
+it("keeps the document-not-found heading and server reference without a retry", async () => {
+  mocks.getDocument.mockRejectedValue(new ApiError(
+    "Document not found. Return to your documents list.", 404, "document_not_found", [],
+    {retryable: false, requestId: "req-missing"},
+  ));
+  render(<DocumentPage />);
+  expect(await screen.findByRole("heading", {name: "Document not found"})).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("Return to your documents list.");
+  expect(screen.getByText("Reference: document_not_found, request req-missing")).toBeTruthy();
+  expect(screen.queryByRole("button", {name: "Try again"})).toBeNull();
+});
+
+it("keeps the terms link and server reference without retrying", async () => {
+  mocks.getDocument.mockRejectedValue(new ApiError(
+    "Accept the current research terms to continue.", 403, "terms_acceptance_required", [],
+    {retryable: false, requestId: "req-terms"},
+  ));
+  render(<DocumentPage />);
+  expect(await screen.findByRole("link", {name: "current research terms"})).toHaveProperty("pathname", "/terms");
+  expect(screen.getByText("Reference: terms_acceptance_required, request req-terms")).toBeTruthy();
+  expect(screen.queryByRole("button", {name: "Try again"})).toBeNull();
+});
+
+
+it("retries pasted text through the real form with its title preserved", async () => {
+  mocks.pasteDocument.mockRejectedValueOnce(new ApiError(
+    "Saving failed. Try again.", 503, "model_unavailable", [],
+    {retryable: true, requestId: "req-paste"},
+  )).mockResolvedValueOnce(detail);
+  const saved = vi.fn();
+  const {container} = render(<DocumentPasteForm onSaved={saved} />);
+  expect(container.querySelectorAll("form")).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText("Title (optional)"), {target:{value:"My lease"}});
+  fireEvent.change(screen.getByLabelText("Document text"), {target:{value:"Original contract text"}});
+  fireEvent.click(screen.getByRole("button", {name:"Save pasted document"}));
+  expect(await screen.findByText("Reference: model_unavailable, request req-paste")).toBeTruthy();
+  expect((screen.getByLabelText("Document text") as HTMLTextAreaElement).value).toBe("Original contract text");
+  fireEvent.click(screen.getByRole("button", {name:"Try again"}));
+  await screen.findByText("Document saved.");
+  expect(mocks.pasteDocument).toHaveBeenLastCalledWith("token", "Original contract text", "My lease");
+  expect(mocks.pasteDocument).toHaveBeenCalledTimes(2);
+  expect(saved).toHaveBeenCalledTimes(1);
+});
+
+
+it("retries the selected upload with its title and reference preserved", async () => {
+  mocks.uploadDocument.mockRejectedValueOnce(new ApiError(
+    "Upload processing is unavailable. Try again.", 503, "document_worker_unavailable", [],
+    {retryable: true, requestId: "req-upload"},
+  )).mockResolvedValueOnce(detail);
+  const saved = vi.fn();
+  const {container} = render(<DocumentUploadForm onSaved={saved} />);
+  expect(container.querySelectorAll("form")).toHaveLength(1);
+  const file = new File(["Contract text"], "lease.txt", {type:"text/plain"});
+  fireEvent.change(screen.getByLabelText("Contract file"), {target:{files:[file]}});
+  fireEvent.change(screen.getByLabelText("Title (optional)"), {target:{value:"My uploaded lease"}});
+  fireEvent.click(screen.getByRole("button", {name:"Upload document"}));
+  await screen.findByText("Reference: document_worker_unavailable, request req-upload");
+  expect((screen.getByLabelText("Contract file") as HTMLInputElement).files?.[0]).toBe(file);
+  fireEvent.click(screen.getByRole("button", {name:"Try again"}));
+  await screen.findByText("Document uploaded.");
+  expect(mocks.uploadDocument).toHaveBeenCalledTimes(2);
+  expect(mocks.uploadDocument).toHaveBeenLastCalledWith("token",file,"My uploaded lease");
+  expect(saved).toHaveBeenCalledTimes(1);
+});
+
+it("does not offer a retry for an unsupported upload", async () => {
+  render(<DocumentUploadForm onSaved={vi.fn()} />);
+  const file=new File(["image"], "image.png", {type:"image/png"});
+  fireEvent.change(screen.getByLabelText("Contract file"),{target:{files:[file]}});
+  fireEvent.click(screen.getByRole("button",{name:"Upload document"}));
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent","Choose a PDF, DOCX, or TXT file.");
+  expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
+  expect(mocks.uploadDocument).not.toHaveBeenCalled();
 });

@@ -33,5 +33,5 @@ it("preserves structured API errors", async () => {
 
 it("handles non-JSON failure responses", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 502, json: async () => { throw new SyntaxError(); } }));
-  await expect(apiRequest("/documents")).rejects.toMatchObject({ status: 502, message: "The request failed. Please try again." });
+  await expect(apiRequest("/documents")).rejects.toMatchObject({ status: 502, message: "The request could not be completed. Try again." });
 });

@@ -1,10 +1,12 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth, useSignIn } from "@clerk/nextjs";
 import { OAuthStrategy } from "@clerk/nextjs/types";
 import { useRouter } from "next/navigation";
 import React from "react";
-import { API_URL } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import { clerkErrorCode } from "@/lib/clerk-errors";
 import Link from "next/link";
 
@@ -15,7 +17,7 @@ export default function Page() {
 
   const [emailAddress, setEmailAddress] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [errorMessage, setErrorMessage] = React.useState("");
+  const [errorMessage, setErrorMessage] = React.useState<Error | string>("");
   const [postAuth, setPostAuth] = React.useState<"idle" | "working" | "failed">(
     "idle",
   );
@@ -46,33 +48,19 @@ export default function Page() {
         return;
       }
 
-      const response = await fetch(`${API_URL}/auth/me`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-type": "application/json",
-        },
-      });
-
-      if (response.status === 403) {
-        router.push("/terms");
-        return;
-      }
-
-      if (!response.ok) {
-        setErrorMessage(
-          "Something went wrong while signing you in. Please try again.",
-        );
-        setPostAuth("failed");
-
-        return;
+      try {
+        await apiRequest("/auth/me", token);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) {
+          router.push("/terms");
+          return;
+        }
+        throw error;
       }
 
       router.push("/research");
-    } catch {
-      setErrorMessage(
-        "We couldn't reach the server. Check your connection and try again.",
-      );
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error : "The account check failed. Sign in again.");
       setPostAuth("failed");
     }
   };
@@ -82,12 +70,12 @@ export default function Page() {
     setErrorMessage("");
 
     if (!emailAddress.trim()) {
-      setErrorMessage("Please enter your email address.");
+      setErrorMessage("Email is required.");
       return;
     }
 
     if (!password) {
-      setErrorMessage("Please enter your password.");
+      setErrorMessage("Password is required.");
       return;
     }
 
@@ -178,21 +166,10 @@ export default function Page() {
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
         <div className="w-full max-w-xl space-y-6">
           {errorMessage && (
-            <div
-              role="alert"
-              className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-            >
-              <p>{errorMessage}</p>
-            </div>
+            <ErrorNotice messageClassName="text-red-300" error={errorMessage} onRetry={finishSignIn} />
           )}
 
-          <button
-            type="button"
-            onClick={finishSignIn}
-            className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99]"
-          >
-            <span>Try again</span>
-          </button>
+          <Link href="/authentication/sign-in" className="underline">Return to sign in</Link>
         </div>
       </main>
     );
@@ -203,12 +180,7 @@ export default function Page() {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
         {errorMessage && (
-          <div
-            role="alert"
-            className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-          >
-            <p>{errorMessage}</p>
-          </div>
+          <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
         )}
 
         <p className="text-neutral-400">You&apos;re already signed in.</p>
@@ -306,12 +278,7 @@ export default function Page() {
               </div>
 
               {errorMessage && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-                >
-                  <p>{errorMessage}</p>
-                </div>
+                <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
               )}
 
               {/* Forgot / Create account */}

@@ -94,3 +94,5 @@ class ClassificationProgress(BaseModel):
     labelled: int = Field(ge=0)
     flagged: int = Field(ge=0)
     total: int = Field(ge=0)
+    law_completed: int = Field(ge=0)
+    law_total: int = Field(ge=0)

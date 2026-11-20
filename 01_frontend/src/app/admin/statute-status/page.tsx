@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -101,7 +103,8 @@ export default function StatuteStatusPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [role, setRole] = useState<string | null>(null); // from /auth/me, once signed in
   const [status, setStatus] = useState<StatuteStatus | null>(null);
-  const [error, setError] = useState("");
+  const [loadRetry, setLoadRetry] = useState(0);
+  const [error, setError] = useState<Error | string | null>(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -124,14 +127,14 @@ export default function StatuteStatusPage() {
         const loaded: StatuteStatus = await apiRequest("/admin/statute-status", token);
         if (active) setStatus(loaded);
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load the statute status.");
+        if (active) setError(e instanceof Error ? e : "Unable to load the statute status. Reload the page or check your input.");
       }
     }
     load();
     return () => {
       active = false;
     };
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, loadRetry]);
 
   // Everything after sign-in is shown only while signed in: Clerk ends the session in every
   // tab at once, and a stale report must not stay next to the sign-in link.
@@ -148,7 +151,7 @@ export default function StatuteStatusPage() {
       )}
       {isSignedIn && (
         <>
-          {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+          {error && <ErrorNotice error={error} onRetry={() => { setError(null); setLoadRetry(n => n + 1); }} />}
           {role === null && !error && <p role="status">Checking your account…</p>}
           {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
           {role === "admin" && !status && !error && (

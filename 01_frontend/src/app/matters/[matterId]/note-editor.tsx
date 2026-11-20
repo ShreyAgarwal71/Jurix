@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { ErrorNotice } from "@/app/components/error-notice";
+
+import { useRef, useState, type FormEvent } from "react";
 import { renderMarkdown } from "@/lib/markdown";
 import { NOTE_CHARACTERS } from "@/lib/notes";
 
@@ -16,20 +18,21 @@ type Props = {
 };
 
 export function NoteEditor({ id, initial = "", saveLabel, onSave, onCancel }: Props) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [body, setBody] = useState(initial);
   const [previewing, setPreviewing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (saving) return;
     if (!body.trim()) {
-      setError("Write something before saving the note.");
+      setError("Note is required.");
       return;
     }
     if (Array.from(body).length > NOTE_CHARACTERS) {
-      setError(`A note can contain at most ${NOTE_CHARACTERS.toLocaleString()} characters.`);
+      setError(`Note must be at most ${NOTE_CHARACTERS.toLocaleString()} characters.`);
       return;
     }
     setError("");
@@ -37,13 +40,13 @@ export function NoteEditor({ id, initial = "", saveLabel, onSave, onCancel }: Pr
     try {
       await onSave(body);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save this note.");
+      setError(e instanceof Error ? e : "Unable to save this note. Reload the page or check your input.");
       setSaving(false);
     }
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-3 rounded-lg border p-4">
+    <form ref={formRef} onSubmit={submit} noValidate className="space-y-3 rounded-lg border p-4">
       <fieldset disabled={saving} className="space-y-3">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Note view">
           <button
@@ -84,7 +87,7 @@ export function NoteEditor({ id, initial = "", saveLabel, onSave, onCancel }: Pr
             </p>
           </div>
         )}
-        {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+        {error && <ErrorNotice error={error} onRetry={() => formRef.current?.requestSubmit()} retrying={saving} />}
         <div className="flex flex-wrap gap-3">
           <button
             type="submit"

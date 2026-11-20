@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -31,6 +33,9 @@ type Source = {
     history: string;
   } | null;
   corpus?: Corpus | null;
+  retrieval_id?: string | null;
+  cited_passage?: string | null;
+  full_text_available?: boolean;
   // The passage the search or clause question named in the address holds for this source.
   source_excerpt?: string | null;
   passage_location?: PassageLocation | null;
@@ -58,13 +63,15 @@ export default function SourcePage() {
   const [source, setSource] = useState<Source | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
+  const [loadRetry, setLoadRetry] = useState(0);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
     let active = true;
     async function load() {
       setLoading(true);
+      setSource(null);
       setError("");
       setNotFound(false);
       try {
@@ -79,11 +86,14 @@ export default function SourcePage() {
       } catch (e) {
         if (!active) return;
         // 404: no such source. 422: the id isn't a number. Both mean "not found" to the reader.
-        if (e instanceof ApiError && (e.status === 404 || e.status === 422))
+        if (e instanceof ApiError && (e.status === 404 || e.status === 422)) {
           setNotFound(true);
-        else
+          setError(e);
+        } else
           setError(
-            e instanceof Error ? e.message : "Unable to load this source.",
+            e instanceof Error
+              ? e
+              : "Unable to load this source. Reload the page or check your input.",
           );
       } finally {
         if (active) setLoading(false);
@@ -93,7 +103,7 @@ export default function SourcePage() {
     return () => {
       active = false;
     };
-  }, [getToken, id, isLoaded, isSignedIn, retrievalId, questionId]);
+  }, [getToken, id, isLoaded, isSignedIn, loadRetry, retrievalId, questionId]);
 
   const dateLabel =
     source?.date_kind === "decision_date" ? "Decided" : "Effective";
@@ -107,9 +117,13 @@ export default function SourcePage() {
       />
       <DisclaimerBanner />
       {error && (
-        <p role="alert" className="text-red-700 dark:text-red-300">
-          {error}
-        </p>
+        <ErrorNotice
+          error={error}
+          onRetry={() => {
+            setError(null);
+            setLoadRetry((n) => n + 1);
+          }}
+        />
       )}
       {!isLoaded && <p role="status">Loading…</p>}
       {isLoaded && !isSignedIn && (
@@ -123,11 +137,11 @@ export default function SourcePage() {
       {isSignedIn && loading && !error && <p role="status">Loading source…</p>}
 
       {notFound && (
-        <section role="alert" className="space-y-3 rounded-lg border p-5">
+        <section className="space-y-3 rounded-lg border p-5">
           <h1 className="text-2xl font-bold">Source not found</h1>
           <p>
-            We couldn&apos;t find a source with this ID. The link may be wrong, or
-            the source may have been removed from the corpus.
+            We couldn&apos;t find a source with this ID. The link may be wrong,
+            or the source may have been removed from the corpus.
           </p>
           <Link href="/research" className="underline">
             Back to research
@@ -154,7 +168,12 @@ export default function SourcePage() {
                   ·{" "}
                 </>
               )}
-              {source.statute && <>Title {source.statute.code_title} ({source.statute.title_name}) · Section {source.statute.section} · </>}
+              {source.statute && (
+                <>
+                  Title {source.statute.code_title} ({source.statute.title_name}
+                  ) · Section {source.statute.section} ·{" "}
+                </>
+              )}
               {source.date
                 ? `${dateLabel} ${source.date}`
                 : "No effective date stated by the source"}
@@ -166,23 +185,22 @@ export default function SourcePage() {
             />
           </header>
 
-          {source.source_excerpt && (
+          {(source.source_excerpt || source.cited_passage) && (
             <PassageSection
-              excerpt={source.source_excerpt}
+              excerpt={source.source_excerpt || source.cited_passage!}
               location={source.passage_location ?? null}
-              cited={cited}
+              cited={cited || Boolean(source.cited_passage)}
               onJump={() => setJumps((count) => count + 1)}
             />
           )}
-
-          <p className="text-xs font-bold uppercase tracking-wide">
-            Full text · not AI-generated
-          </p>
-          <FullText
-            text={source.full_text}
-            location={source.passage_location ?? null}
-            jumps={jumps}
-          />
+          {source.full_text_available !== false ? (
+            <>
+              <p className="text-xs font-bold uppercase tracking-wide">Full text · not AI-generated</p>
+              <FullText text={source.full_text} location={source.passage_location ?? null} jumps={jumps} />
+            </>
+          ) : (
+            <p>The full text is no longer available in the corpus. The saved cited passage is shown above.</p>
+          )}
           <p className="text-sm">
             <a
               href={source.source_url}
