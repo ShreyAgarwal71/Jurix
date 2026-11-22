@@ -73,9 +73,7 @@ def list_searches(
     conditions = [ResearchQuery.user_id == user_id, recorded_only()]
 
     if cursor is not None:
-        anchor = db.scalar(
-            select(ResearchQuery).where(*conditions, ResearchQuery.id == cursor)
-        )
+        anchor = db.scalar(select(ResearchQuery).where(*conditions, ResearchQuery.id == cursor))
         if anchor is None:
             raise HTTPException(422, detail="invalid_cursor")
 
@@ -128,9 +126,7 @@ def list_searches(
                 issue_category=row.issue_category,
                 description=row.description,
                 created_at=row.created_at,
-                description_first_line=(
-                    row.description.splitlines()[0] if row.description else ""
-                ),
+                description_first_line=(row.description.splitlines()[0] if row.description else ""),
                 facts_status=row.facts_status,
                 outcome=outcome,
                 saved_in_matters=saved_matters(db, user_id, row.id),
@@ -188,11 +184,9 @@ def compare_retrievals(
                 )
             )
 
-    unchanged = (
-        original is not None
-        and [(hit.source_id, hit.excerpt) for hit in old_hits]
-        == [(hit.source_id, hit.excerpt) for hit in current.hits]
-    )
+    unchanged = original is not None and [(hit.source_id, hit.excerpt) for hit in old_hits] == [
+        (hit.source_id, hit.excerpt) for hit in current.hits
+    ]
 
     return RetrievalComparison(unchanged=unchanged, changes=changes)
 
@@ -229,9 +223,7 @@ def rerun_search(
     )
 
     # Protect current facts until retrieve commits its new snapshot.
-    query = db.scalar(
-        owned.with_for_update().execution_options(populate_existing=True)
-    )
+    query = db.scalar(owned.with_for_update().execution_options(populate_existing=True))
     if query is None:
         raise HTTPException(404, detail="query_not_found")
 
