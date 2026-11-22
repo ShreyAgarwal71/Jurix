@@ -146,9 +146,9 @@ describe("answer page", () => {
     screen.getByRole("link", { name: "Source 3: Ind. Code § 32-31-3-15" });
     screen.getByText(/within 45 days after the rental agreement ends/);
     screen.getByText("62 words");
-    const items = screen
+    const items = within(screen.getByRole("region", { name: "Sources" }))
       .getAllByRole("listitem")
-      .map((item) => item.textContent?.replace("Add to matter", ""));
+      .map((item) => item.textContent?.replace("Add to matter", "").replace("Copy citation", ""));
     expect(items).toEqual([
       `Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability ${CHECKED}`,
       `Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits ${CHECKED}`,
@@ -171,9 +171,9 @@ describe("answer page", () => {
     });
     render(<AnswerPage />);
     await screen.findByRole("heading", { name: "Sources" });
-    const items = screen
+    const items = within(screen.getByRole("region", { name: "Sources" }))
       .getAllByRole("listitem")
-      .map((item) => item.textContent?.replace("Add to matter", ""));
+      .map((item) => item.textContent?.replace("Add to matter", "").replace("Copy citation", ""));
     expect(items).toEqual([
       "Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability",
       `Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits ${CHECKED}`,
@@ -350,7 +350,7 @@ describe("answer page: the validation report", () => {
     const sources = await screen.findByRole("region", { name: "Sources" });
     const items = within(sources)
       .getAllByRole("listitem")
-      .map((item) => item.textContent?.replace("Add to matter", ""));
+      .map((item) => item.textContent?.replace("Add to matter", "").replace("Copy citation", ""));
     expect(items).toEqual([
       `Ind. Code § 32-31-3-12 · Return of deposits; deductions; liability ${CHECKED_TWICE}`,
       `Ind. Code § 32-31-3-14 · Notice of damages; refund of remaining deposits ${CHECKED_TWICE}`,
@@ -423,7 +423,8 @@ describe("answer page: the validation report", () => {
     await screen.findByText(NO_SUPPORT);
     screen.getByText("Checked: 0 of 2 sentences kept, 2 removed, 0 citations removed");
     screen.getByText("What was removed and why");
-    const items = screen.getAllByRole("listitem").map((item) => item.textContent);
+    const removed = screen.getByText("What was removed and why").closest("details")!;
+    const items = within(removed).getAllByRole("listitem").map((item) => item.textContent);
     expect(items).toEqual([
       "Draft sentence 1: “A landlord may keep the whole deposit for any damage to the unit.” — " +
         "The cited sources do not support the sentence.",
