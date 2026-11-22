@@ -16,7 +16,7 @@ export const SignOutButton = () => {
         clearLastFailure();
         void signOut({ redirectUrl: "/" });
       }}
-      className="whitespace-nowrap rounded-lg border px-2 py-2 font-semibold sm:px-4"
+      className="jx-btn whitespace-nowrap sm:px-4"
     >
       Sign out
     </button>

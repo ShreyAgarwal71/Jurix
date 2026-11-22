@@ -14,6 +14,9 @@ import { EditMatterForm } from "./edit-matter-form";
 import { MatterItems } from "./matter-items";
 import { MatterNotes } from "./matter-notes";
 import { SavedRequest } from "./saved-request";
+import { LoadAndCopyAllSources } from "../../components/source-citations";
+import { Loading } from "../../components/ui";
+import { loadMatterCitations } from "@/lib/matter-export";
 
 // One matter's page (US-01-F, US-04-F and US-03-F): its details from GET /matters/{id}, the edit
 // form, the request it was saved from, its saved items and its notes, or "Matter not found" for a
@@ -72,65 +75,96 @@ export default function MatterPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-6 px-6 py-10">
-      <Link className="font-semibold underline" href="/matters">Back to matters</Link>
-      <DisclaimerBanner />
-      {!current && <p role="status">Loading your matter…</p>}
+    <div className="jx-stack">
+      <nav aria-label="Breadcrumb" className="jx-breadcrumb mb-0">
+        <span aria-hidden="true">← </span>
+        <Link href="/matters">Back to matters</Link>
+      </nav>
+      {!current && <Loading label="Loading your matter…" />}
       {current?.notFound && (
-        <div className="space-y-2">
-          <h1 className="text-3xl font-bold">Matter not found</h1>
-          <p>This matter is unavailable or isn&apos;t accessible to your account.</p>
-        </div>
+        <section className="jx-card jx-stack-sm">
+          <h1>Matter not found</h1>
+          <p className="jx-small jx-muted">
+            This matter is unavailable or isn&apos;t accessible to your account.
+          </p>
+          <Link className="jx-btn jx-btn-primary self-start" href="/matters">
+            Your matters
+          </Link>
+        </section>
       )}
       {current?.needsTerms && (
-        <p>
-          Accept the <Link className="underline" href="/terms">current research terms</Link> to
+        <p className="jx-callout">
+          Accept the <Link className="jx-link" href="/terms">current research terms</Link> to
           see this matter.
         </p>
       )}
       {current?.error && (
-        <div className="space-y-2">
+        <div className="jx-stack-sm">
           <ErrorNotice error={current.error} onRetry={retry} />
         </div>
       )}
       {current?.matter && (
         <>
           <MatterDetails matter={current.matter} />
-          <EditMatterForm key={current.matter.id} matter={current.matter} onSaved={saved} />
-          {current.matter.research_query_id && (
-            <SavedRequest
-              key={current.matter.research_query_id}
-              queryId={current.matter.research_query_id}
-            />
-          )}
-          <MatterItems key={`items-${current.matter.id}`} matterId={current.matter.id} />
-          <MatterNotes key={`notes-${current.matter.id}`} matterId={current.matter.id} />
+          <DisclaimerBanner />
+          <div className="jx-grid jx-split items-start">
+            <div className="jx-stack">
+              {current.matter.research_query_id && (
+                <SavedRequest
+                  key={current.matter.research_query_id}
+                  queryId={current.matter.research_query_id}
+                />
+              )}
+              <MatterItems key={`items-${current.matter.id}`} matterId={current.matter.id} />
+            </div>
+            <div className="jx-stack">
+              <EditMatterForm key={current.matter.id} matter={current.matter} onSaved={saved} />
+              <MatterNotes key={`notes-${current.matter.id}`} matterId={current.matter.id} />
+            </div>
+          </div>
         </>
       )}
-    </main>
+      {!current?.matter && <DisclaimerBanner />}
+    </div>
   );
 }
 
 function MatterDetails({ matter }: { matter: Matter }) {
+  const { getToken } = useAuth();
   return (
-    <section className="space-y-3">
-      <h1 className="text-3xl font-bold wrap-break-word">{matter.name}</h1>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Badge>{matter.status === "open" ? "Open" : "Archived"}</Badge>
-        {matter.jurisdiction && <Badge>{JURISDICTIONS[matter.jurisdiction]}</Badge>}
-        {matter.tags.map((tag) => (
-          <Badge key={tag}>{tag}</Badge>
-        ))}
+    <section className="jx-page-head mb-0">
+      <div className="jx-stack-sm min-w-0">
+        <span className="jx-eyebrow">
+          {matter.status === "open" ? "Open matter" : "Archived matter"}
+        </span>
+        <h1 className="wrap-break-word">{matter.name}</h1>
+        <div className="jx-row">
+          <Badge tone={matter.status === "open" ? "success" : "neutral"}>
+            {matter.status === "open" ? "Open" : "Archived"}
+          </Badge>
+          {matter.jurisdiction && <Badge>{JURISDICTIONS[matter.jurisdiction]}</Badge>}
+          {matter.tags.map((tag) => (
+            <Badge key={tag}>{tag}</Badge>
+          ))}
+        </div>
+        {matter.description && (
+          <p className="whitespace-pre-wrap wrap-break-word">{matter.description}</p>
+        )}
+        <p className="jx-xs jx-muted">
+          Last updated{" "}
+          <time dateTime={matter.updated_at}>
+            {new Date(matter.updated_at).toLocaleDateString()}
+          </time>
+        </p>
       </div>
-      {matter.description && (
-        <p className="whitespace-pre-wrap wrap-break-word">{matter.description}</p>
-      )}
-      <p className="text-sm">
-        Last updated{" "}
-        <time dateTime={matter.updated_at}>
-          {new Date(matter.updated_at).toLocaleDateString()}
-        </time>
-      </p>
+      <div className="jx-actions items-start">
+        <LoadAndCopyAllSources
+          load={async () => loadMatterCitations(await getToken(), matter.id)}
+        />
+        <Link className="jx-btn jx-btn-primary" href={`/matters/${encodeURIComponent(matter.id)}/export`}>
+          Export
+        </Link>
+      </div>
     </section>
   );
 }

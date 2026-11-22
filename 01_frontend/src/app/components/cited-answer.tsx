@@ -23,9 +23,9 @@ export function CitedAnswer({
   const parts = answer.split(/(\[\d+\])/);
 
   return (
-    <div className="space-y-6">
+    <div className="jx-stack">
       <DisclaimerBanner />
-      <p className="whitespace-pre-wrap">
+      <p className="jx-answer whitespace-pre-wrap">
         {parts.map((part, i) => {
           const match = part.match(/^\[(\d+)\]$/);
           const cite = match ? byMarker.get(Number(match[1])) : undefined;
@@ -35,7 +35,7 @@ export function CitedAnswer({
               <Link
                 href={`/sources/${cite.source_id}`}
                 aria-label={`Source ${cite.marker}: ${cite.citation}`}
-                className="px-0.5 font-bold underline"
+                className="jx-marker"
               >
                 [{cite.marker}]
               </Link>
@@ -43,7 +43,7 @@ export function CitedAnswer({
           );
         })}
       </p>
-      <section aria-label="Sources" className="space-y-5">
+      <section aria-label="Sources" className="jx-stack">
         {citations.map((c) => (
           <SourceQuote
             key={c.marker}

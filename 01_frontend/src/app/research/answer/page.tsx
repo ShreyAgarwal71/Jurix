@@ -24,6 +24,15 @@ import {
 } from "../../components/validation-report";
 import { SavedUrgencyBanner } from "../../components/urgency-banner";
 import { ErrorNotice } from "../../components/error-notice";
+import { CitationCopy, CopyAllSources } from "../../components/source-citations";
+import { displayCitation, hitCitation, type CitableHit } from "@/lib/citations";
+import {
+  AiWritten,
+  EmptyState,
+  Loading,
+  PageHead,
+  ResearchSteps,
+} from "@/app/components/ui";
 
 type Citation = {
   citation_number: number;
@@ -82,11 +91,13 @@ export default function AnswerPage() {
 
 function AnswerLoading() {
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">What the law says</h1>
-      <DisclaimerBanner />
-      <p role="status">Loading…</p>
-    </main>
+    <div className="jx-read mx-auto">
+      <PageHead title="What the law says" />
+      <div className="jx-stack">
+        <DisclaimerBanner />
+        <Loading label="Loading…" />
+      </div>
+    </div>
   );
 }
 
@@ -101,17 +112,11 @@ function AnswerForRetrieval() {
 
 function AdviceBadge({ status }: { status: "passed" | "held_back" }) {
   return status === "passed" ? (
-    <p
-      role="status"
-      className="inline-block rounded-lg border border-green-700 px-3 py-1 text-sm text-green-800 dark:text-green-300"
-    >
+    <p role="status" className="jx-badge jx-badge-success self-start">
       ✓ Advice check: not flagged
     </p>
   ) : (
-    <p
-      role="status"
-      className="inline-block rounded-lg border border-amber-600 px-3 py-1 text-sm text-amber-900 dark:text-amber-200"
-    >
+    <p role="status" className="jx-badge jx-badge-warning self-start">
       ⚠ Advice check: flagged and held back
     </p>
   );
@@ -177,100 +182,103 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">What the law says</h1>
-      <DisclaimerBanner />
+    <div className="jx-read mx-auto">
+      {isSignedIn && retrievalId && <ResearchSteps current={3} />}
+      <PageHead
+        eyebrow={isSignedIn && retrievalId ? "Step 4 of 4" : undefined}
+        title="What the law says"
+        description="A plain-language answer written only from your sources. Every sentence is cited: open a marker to read the passage it came from."
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
 
-      {isSignedIn && answer && (
-        <SavedUrgencyBanner key={answer.query_id} queryId={answer.query_id} />
-      )}
+        {isSignedIn && answer && (
+          <SavedUrgencyBanner key={answer.query_id} queryId={answer.query_id} />
+        )}
 
-      {!isLoaded && <p role="status">Loading…</p>}
+        {!isLoaded && <Loading label="Loading…" />}
 
-      {isLoaded && !isSignedIn && (
-        <p>
-          <Link className="underline" href="/authentication/sign-in">
-            Sign in
-          </Link>{" "}
-          to see your answer.
-        </p>
-      )}
+        {isLoaded && !isSignedIn && (
+          <EmptyState sentence="Sign in to see your answer." action="Sign in" href="/authentication/sign-in" />
+        )}
 
-      {isSignedIn && !retrievalId && (
-        <p>
-          This page shows the answer for one search. Open it from your results,
-          with a retrieval_id in the address.
-        </p>
-      )}
+        {isSignedIn && !retrievalId && (
+          <EmptyState
+            sentence="This page shows the answer for one search. Open it from your results, with a retrieval_id in the address."
+            action="Your confirmed searches"
+            href="/research/results"
+          />
+        )}
 
-      {isSignedIn && flagged && (
-        <section
-          aria-labelledby="flagged-title"
-          className="space-y-3 rounded-lg border-2 border-amber-600 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950 dark:text-amber-50"
-        >
-          <AdviceBadge status="held_back" />
-          <ErrorNotice error={flagged.error} />
+        {isSignedIn && flagged && (
+          <section
+            aria-labelledby="flagged-title"
+            className="jx-callout jx-callout-warning"
+          >
+            <div className="jx-stack-sm">
+              <AdviceBadge status="held_back" />
+              <ErrorNotice error={flagged.error} />
 
-          <h2 id="flagged-title" className="text-xl font-bold">
-            Answer held back
-          </h2>
+              <h2 id="flagged-title">Answer held back</h2>
 
-          <p>
-            The draft answer used advice-style wording, so it was not shown.
-            This tool explains what the law says; it does not tell you what to
-            do.
-          </p>
+              <p>
+                The draft answer used advice-style wording, so it was not shown.
+                This tool explains what the law says; it does not tell you what to
+                do.
+              </p>
 
-          {flagged.rules.length > 0 && (
-            <div>
-              <p className="font-semibold">Why it was flagged:</p>
-              <ul className="list-disc pl-5">
-                {flagged.rules.map((rule) => (
-                  <li key={rule}>{RULE_LABELS[rule] ?? rule}</li>
-                ))}
-              </ul>
+              {flagged.rules.length > 0 && (
+                <div>
+                  <p className="jx-label">Why it was flagged:</p>
+                  <ul className="jx-bullets">
+                    {flagged.rules.map((rule) => (
+                      <li key={rule}>{RULE_LABELS[rule] ?? rule}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="jx-actions">
+                <Link className="jx-btn jx-btn-ghost" href="/research/results">
+                  Your confirmed searches
+                </Link>
+                <button type="button" className="jx-btn jx-btn-primary" onClick={retry}>
+                  Generate again
+                </button>
             </div>
-          )}
+            </div>
+          </section>
+        )}
 
-          <div className="flex gap-4">
-            <button type="button" className="underline" onClick={retry}>
-              Generate again
-            </button>
+        {isSignedIn && error && (
+          <div className="jx-stack-sm">
+            <ErrorNotice error={error} onRetry={retry} />
 
-            <Link className="underline" href="/research/results">
-              Your confirmed searches
-            </Link>
-          </div>
-        </section>
-      )}
-
-      {isSignedIn && error && (
-        <div className="space-y-3">
-          <ErrorNotice error={error} onRetry={retry} />
-
-          {error instanceof ApiError &&
-            error.code === "terms_acceptance_required" && (
-              <Link className="underline" href="/terms">
-                Open the research terms
+            <div className="jx-actions">
+              <Link className="jx-btn jx-btn-ghost" href="/research/results">
+                Your confirmed searches
               </Link>
-            )}
+              {error instanceof ApiError &&
+                error.code === "terms_acceptance_required" && (
+                  <Link className="jx-btn jx-btn-primary" href="/terms">
+                    Open the research terms
+                  </Link>
+                )}
+            </div>
+          </div>
+        )}
 
-          <Link className="underline" href="/research/results">
-            Your confirmed searches
-          </Link>
-        </div>
-      )}
+        {isSignedIn && retrievalId && !answer && !error && !flagged && (
+          <Loading label="Writing your answer…" />
+        )}
 
-      {isSignedIn && retrievalId && !answer && !error && !flagged && (
-        <p role="status">Writing your answer…</p>
-      )}
+        {isSignedIn && answer && answer.status === "answered" && (
+          <AdviceBadge status="passed" />
+        )}
 
-      {isSignedIn && answer && answer.status === "answered" && (
-        <AdviceBadge status="passed" />
-      )}
-
-      {isSignedIn && answer && <AnswerReport answer={answer} />}
-    </main>
+        {isSignedIn && answer && <AnswerReport answer={answer} />}
+      </div>
+    </div>
   );
 }
 
@@ -331,64 +339,98 @@ function AnswerReport({ answer }: { answer: Answer }) {
 
   return (
     <>
-      {/* An answered answer comes with the stored hits it cites; one whose search is not
-          stored comes with none, and its markers stay plain links. */}
-      <AnswerSentences
-        sentences={answer.sentences}
-        sources={answer.available_sources ?? []}
-        hrefFor={hrefFor}
-      />
+      <AiWritten label="Answer (AI-written, every sentence cited)">
+        {/* An answered answer comes with the stored hits it cites; one whose search is not
+            stored comes with none, and its markers stay plain links. */}
+        <AnswerSentences
+          sentences={answer.sentences}
+          sources={answer.available_sources ?? []}
+          hrefFor={hrefFor}
+        />
+      </AiWritten>
 
-      <p className="text-sm text-right">{answer.word_count} words</p>
+      <div className="jx-spread">
+        <div className="jx-stack-sm">{checks}</div>
+        <p className="jx-xs jx-muted">{answer.word_count} words</p>
+      </div>
 
-      {checks}
+      <AnswerSources answer={answer} hrefFor={hrefFor} />
 
-      <div className="flex flex-wrap items-start gap-3">
-        <SaveAsMatterButton queryId={answer.query_id} />
+      <div className="jx-form-actions">
+        <Link
+          className="jx-btn jx-btn-ghost"
+          href={`/research/results?query_id=${encodeURIComponent(answer.query_id)}&retrieval_id=${encodeURIComponent(answer.retrieval_id)}`}
+        >
+          Back to results
+        </Link>
+        <Link className="jx-btn" href="/research">
+          New research
+        </Link>
         <AddToMatterButton
           itemType="answer"
           itemId={answer.answer_id}
           label="this answer"
+          small={false}
         />
+        <SaveAsMatterButton queryId={answer.query_id} primary />
+      </div>
+    </>
+  );
+}
+
+function AnswerSources({
+  answer,
+  hrefFor,
+}: {
+  answer: Answer;
+  hrefFor: (sourceId: string) => string;
+}) {
+  const listed = sources(answer);
+  const hits = new Map(
+    (answer.available_sources ?? []).map((hit) => [hit.source_id, hit] as const),
+  );
+  const citationOf = (citation: ListedSource) => {
+    const hit = hits.get(citation.source_id);
+    return hit && "source_type" in hit
+      ? hitCitation(hit as unknown as CitableHit)
+      : displayCitation(citation.citation);
+  };
+
+  return (
+    <section aria-labelledby="sources" className="jx-section jx-stack-sm">
+      <div className="jx-spread">
+        <h2 id="sources">Sources</h2>
+        <CopyAllSources citations={listed.map(citationOf)} />
       </div>
 
-      <section aria-labelledby="sources" className="space-y-2">
-        <h2 id="sources" className="text-xl font-bold">
-          Sources
-        </h2>
-
-        <ol className="list-decimal pl-6">
-          {sources(answer).map((citation) => (
-            <li key={citation.citation_number}>
-              <Link
-                href={hrefFor(citation.source_id)}
-                className="underline"
-              >
+      <ol className="jx-list jx-numbered">
+        {listed.map((citation) => (
+          <li key={citation.citation_number} data-n={citation.citation_number} className="jx-stack-sm">
+            <div>
+              <Link href={hrefFor(citation.source_id)} className="jx-link font-semibold">
                 {citation.citation}
               </Link>{" "}
               · {citation.title}
               {(citation.twoChecks || citation.validated) && (
                 <>
                   {" "}
-                  <span className="text-sm text-green-700 dark:text-green-300">
+                  <span className="jx-xs" style={{ color: "var(--jx-success)" }}>
                     {citation.twoChecks
                       ? "Checked by two independent checks: supports the cited sentence"
                       : "Checked: supports the cited sentence"}
                   </span>
                 </>
               )}
-              <div className="mt-1">
-                <AddToMatterButton
-                  itemId={citation.source_id}
-                  label={citation.citation}
-                />
-              </div>
-            </li>
-          ))}
-        </ol>
+            </div>
+            <div className="jx-row">
+              <CitationCopy citation={citationOf(citation)} />
+              <AddToMatterButton itemId={citation.source_id} label={citation.citation} />
+            </div>
+          </li>
+        ))}
+      </ol>
 
-        <p className="text-sm">{answer.case_treatment_notice}</p>
-      </section>
-    </>
+      <p className="jx-xs jx-muted">{answer.case_treatment_notice}</p>
+    </section>
   );
 }

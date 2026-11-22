@@ -13,6 +13,9 @@ import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { CorpusStamp, type Corpus } from "../../components/corpus-stamp";
 import { FullText, PassageSection, type PassageLocation } from "./cited-passage";
+import { CitationCopy } from "../../components/source-citations";
+import { EmptyState, Loading } from "@/app/components/ui";
+import { sourceCitation } from "@/lib/citations";
 
 type Source = {
   id: number;
@@ -109,7 +112,7 @@ export default function SourcePage() {
     source?.date_kind === "decision_date" ? "Decided" : "Effective";
 
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
+    <div className="jx-read mx-auto jx-stack">
       <BackLink
         retrievalId={retrievalId}
         queryId={queryId}
@@ -125,64 +128,64 @@ export default function SourcePage() {
           }}
         />
       )}
-      {!isLoaded && <p role="status">Loading…</p>}
+      {!isLoaded && <Loading label="Loading…" />}
       {isLoaded && !isSignedIn && (
-        <p>
-          <Link className="underline" href="/authentication/sign-in">
-            Sign in
-          </Link>{" "}
-          to read this source.
-        </p>
+        <EmptyState sentence="Sign in to read this source." action="Sign in" href="/authentication/sign-in" />
       )}
-      {isSignedIn && loading && !error && <p role="status">Loading source…</p>}
+      {isSignedIn && loading && !error && <Loading label="Loading source…" />}
 
       {notFound && (
-        <section className="space-y-3 rounded-lg border p-5">
-          <h1 className="text-2xl font-bold">Source not found</h1>
-          <p>
+        <section className="jx-card jx-stack-sm">
+          <h1>Source not found</h1>
+          <p className="jx-small jx-muted">
             We couldn&apos;t find a source with this ID. The link may be wrong,
             or the source may have been removed from the corpus.
           </p>
-          <Link href="/research" className="underline">
+          <Link href="/research" className="jx-btn jx-btn-primary self-start">
             Back to research
           </Link>
         </section>
       )}
 
       {source && (
-        <article className="space-y-5">
-          <header className="space-y-2">
-            <p className="text-sm font-bold uppercase tracking-wide">
-              {source.source_type === "statute" ? "Statute" : "Court opinion"} ·{" "}
-              {JURISDICTIONS[source.jurisdiction] ?? source.jurisdiction}
-            </p>
-            <h1 className="text-3xl font-bold">{source.title}</h1>
-            <p className="text-lg font-semibold">{source.citation}</p>
-            <p className="text-sm">
-              {source.case_law && (
-                <>
-                  {source.case_law.court_name}
-                  {source.case_law.docket_number && (
-                    <> · No. {source.case_law.docket_number}</>
-                  )}{" "}
-                  ·{" "}
-                </>
-              )}
-              {source.statute && (
-                <>
-                  Title {source.statute.code_title} ({source.statute.title_name}
-                  ) · Section {source.statute.section} ·{" "}
-                </>
-              )}
-              {source.date
-                ? `${dateLabel} ${source.date}`
-                : "No effective date stated by the source"}
-            </p>
-            <CorpusStamp corpus={source.corpus} />
-            <AddToMatterButton
-              itemType={sourceItemType(source.source_type)}
-              itemId={String(source.id)}
-            />
+        <article className="jx-stack">
+          <header className="jx-page-head mb-0">
+            <div className="jx-stack-sm">
+              <span className="jx-eyebrow">
+                {source.source_type === "statute" ? "Statute" : "Court opinion"} ·{" "}
+                {JURISDICTIONS[source.jurisdiction] ?? source.jurisdiction}
+              </span>
+              <h1>{source.title}</h1>
+              <p className="jx-label">{source.citation}</p>
+              <p className="jx-small jx-muted">
+                {source.case_law && (
+                  <>
+                    {source.case_law.court_name}
+                    {source.case_law.docket_number && (
+                      <> · No. {source.case_law.docket_number}</>
+                    )}{" "}
+                    ·{" "}
+                  </>
+                )}
+                {source.statute && (
+                  <>
+                    Title {source.statute.code_title} ({source.statute.title_name}
+                    ) · Section {source.statute.section} ·{" "}
+                  </>
+                )}
+                {source.date
+                  ? `${dateLabel} ${source.date}`
+                  : "No effective date stated by the source"}
+              </p>
+              <CorpusStamp corpus={source.corpus} />
+            </div>
+            <div className="jx-actions items-start">
+              <CitationCopy citation={sourceCitation(source)} />
+              <AddToMatterButton
+                itemType={sourceItemType(source.source_type)}
+                itemId={String(source.id)}
+              />
+            </div>
           </header>
 
           {(source.source_excerpt || source.cited_passage) && (
@@ -195,18 +198,18 @@ export default function SourcePage() {
           )}
           {source.full_text_available !== false ? (
             <>
-              <p className="text-xs font-bold uppercase tracking-wide">Full text · not AI-generated</p>
+              <p className="jx-eyebrow">Full text · not AI-generated</p>
               <FullText text={source.full_text} location={source.passage_location ?? null} jumps={jumps} />
             </>
           ) : (
-            <p>The full text is no longer available in the corpus. The saved cited passage is shown above.</p>
+            <p className="jx-callout">The full text is no longer available in the corpus. The saved cited passage is shown above.</p>
           )}
-          <p className="text-sm">
+          <p className="jx-small">
             <a
               href={source.source_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="underline"
+              className="jx-link"
             >
               Open the full{" "}
               {source.source_type === "statute" ? "statute section" : "opinion"}{" "}
@@ -215,14 +218,14 @@ export default function SourcePage() {
           </p>
 
           {source.statute?.history && (
-            <section className="space-y-1">
-              <h2 className="font-semibold">History</h2>
-              <p className="text-sm">{source.statute.history}</p>
+            <section className="jx-card jx-stack-sm">
+              <h2>History</h2>
+              <p className="jx-small jx-muted">{source.statute.history}</p>
             </section>
           )}
         </article>
       )}
-    </main>
+    </div>
   );
 }
 
@@ -238,7 +241,7 @@ function BackLink({
 }) {
   if (documentId) {
     return (
-      <Link className="underline" href={`/documents/${encodeURIComponent(documentId)}`}>
+      <Link className="jx-link jx-small self-start" href={`/documents/${encodeURIComponent(documentId)}`}>
         ← Back to the document
       </Link>
     );
@@ -248,7 +251,7 @@ function BackLink({
     const results = new URLSearchParams({ query_id: queryId });
     if (retrievalId) results.set("retrieval_id", retrievalId);
     return (
-      <Link className="underline" href={`/research/results?${results}`}>
+      <Link className="jx-link jx-small self-start" href={`/research/results?${results}`}>
         ← Back to the results
       </Link>
     );
@@ -256,7 +259,7 @@ function BackLink({
   if (retrievalId) {
     return (
       <Link
-        className="underline"
+        className="jx-link jx-small self-start"
         href={`/research/answer?retrieval_id=${encodeURIComponent(retrievalId)}`}
       >
         ← Back to the answer

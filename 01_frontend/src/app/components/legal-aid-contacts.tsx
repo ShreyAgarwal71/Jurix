@@ -4,6 +4,7 @@ import { ErrorNotice } from "@/app/components/error-notice";
 
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useState } from "react";
+import { Loading } from "@/app/components/ui";
 
 import {
   getLegalAid,
@@ -70,13 +71,13 @@ export function LegalAidContacts({ jurisdiction }: Props) {
   }
 
   return (
-    <div className="space-y-3">
-      <h3 className="font-semibold">Legal-aid resources</h3>
+    <div className="jx-stack-sm">
+      <h3>Legal-aid resources</h3>
 
-      {!current && <p role="status">Loading legal-aid resources…</p>}
+      {!current && <Loading label="Loading legal-aid resources…" />}
 
       {current?.error && (
-        <div className="space-y-2">
+        <div>
           <ErrorNotice error={current.error} onRetry={retryLoading} />
         </div>
       )}
@@ -84,33 +85,33 @@ export function LegalAidContacts({ jurisdiction }: Props) {
       {current?.directory && (
         <>
           {current.directory.organizations.length === 0 ? (
-            <p>No resources are currently listed for this jurisdiction.</p>
+            <p className="jx-small jx-muted">No resources are currently listed for this jurisdiction.</p>
           ) : (
-            <ul className="space-y-3">
+            <ul className="jx-list">
               {current.directory.organizations.map((organization) => (
-                <li key={organization.organization_id} className="space-y-1">
+                <li key={organization.organization_id} className="jx-stack-sm">
                   <a
                     href={organization.website}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-semibold underline"
+                    className="jx-link font-semibold"
                   >
                     {organization.name} (opens in a new tab)
                   </a>
 
                   {organization.phone && (
-                    <p>
+                    <p className="jx-small">
                       Phone:{" "}
                       <a
                         href={`tel:${organization.phone}`}
-                        className="underline"
+                        className="jx-link"
                       >
                         {organization.phone}
                       </a>
                     </p>
                   )}
 
-                  {organization.notes && <p>{organization.notes}</p>}
+                  {organization.notes && <p className="jx-small jx-muted">{organization.notes}</p>}
                 </li>
               ))}
             </ul>

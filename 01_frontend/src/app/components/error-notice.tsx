@@ -13,7 +13,7 @@ export function ErrorNotice({
   error,
   onRetry,
   retrying = false,
-  messageClassName = "text-red-700 dark:text-red-300",
+  messageClassName = "",
 }: Props) {
   if (error === null || error === undefined || error === "") return null;
 
@@ -27,28 +27,30 @@ export function ErrorNotice({
         : "The action could not be completed. Return to the page and try again.";
 
   return (
-    <div className="space-y-2 rounded-lg border p-4">
-      <p role="alert" className={messageClassName}>
-        {message}
-      </p>
-
-      {apiError?.retryable && onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          disabled={retrying}
-          className="min-h-11 rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
-        >
-          {retrying ? "Retrying…" : "Try again"}
-        </button>
-      )}
-
-      {apiError && (
-        <p className="break-words text-sm">
-          Reference: {apiError.code ?? "unavailable"}, request{" "}
-          {apiError.requestId ?? "unavailable"}
+    <div className="jx-callout jx-callout-danger">
+      <div>
+        <p role="alert" className={`jx-callout-title ${messageClassName}`.trim()}>
+          {message}
         </p>
-      )}
+
+        {apiError?.retryable && onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={retrying}
+            className="jx-btn jx-btn-sm"
+          >
+            {retrying ? "Retrying…" : "Try again"}
+          </button>
+        )}
+
+        {apiError && (
+          <p className="jx-reference wrap-break-word">
+            Reference: {apiError.code ?? "unavailable"}, request{" "}
+            {apiError.requestId ?? "unavailable"}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/api";
@@ -10,6 +9,19 @@ import { DisclaimerBanner } from "../components/disclaimer-banner";
 import type { Jurisdiction, Urgency } from "@/lib/urgency";
 import { UrgencyBanner } from "../components/urgency-banner";
 import { ErrorNotice } from "../components/error-notice";
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  EmptyState,
+  Field,
+  Loading,
+  PageHead,
+  ResearchSteps,
+  Select,
+  Textarea,
+} from "@/app/components/ui";
 
 type Intake = {
   query_id: string;
@@ -284,263 +296,253 @@ export default function ResearchPage() {
     }
   }
 
+  const scope =
+    saved &&
+    `${saved.jurisdiction === "US-IN" ? "Indiana + federal law" : "Federal law only"} · ${
+      CATEGORIES[saved.issue_category] ?? saved.issue_category
+    }`;
+
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Start your research</h1>
-      <DisclaimerBanner />
-      <ErrorNotice
-        error={error}
-        onRetry={failedStep ? retryFailedStep : undefined}
-        retrying={busy}
+    <div className="jx-read mx-auto">
+      {ready && <ResearchSteps current={saved ? 1 : 0} />}
+      <PageHead
+        eyebrow={ready ? `Step ${saved ? 2 : 1} of 4` : undefined}
+        title={saved ? "Review extracted facts" : "Start your research"}
+        description={
+          saved
+            ? "Jurix read your description and pulled out these facts. Correct anything that's wrong; the search uses only what you confirm."
+            : "Tell Jurix where you are and what happened. You'll check the facts before any law is searched."
+        }
       />
-      {!isLoaded && <p role="status">Loading…</p>}
-      {isLoaded && !isSignedIn && (
-        <p>
-          <Link className="underline" href="/authentication/sign-in">
-            Sign in
-          </Link>{" "}
-          to save a research request.
-        </p>
-      )}
-      {isSignedIn && !ready && !error && (
-        <p role="status">Checking your research terms…</p>
-      )}
-      {ready && !saved && (
-        <form ref={formRef} onSubmit={submit} className="space-y-5">
-          {!category && !description.trim() && (
-            <section aria-labelledby="examples" className="space-y-2">
-              <h2 id="examples" className="font-semibold">
-                Not sure where to start? Try an example
-              </h2>
-              <ul className="flex flex-col gap-2">
-                {EXAMPLES.map((example) => (
-                  <li key={example.label}>
-                    <button
-                      type="button"
-                      className="w-full rounded-lg border px-4 py-3 text-left"
-                      onClick={() => {
-                        setJurisdiction(example.jurisdiction);
-                        setCategory(example.category);
-                        setDescription(example.description);
-                      }}
-                    >
-                      {example.label}
-                    </button>
-                  </li>
+      <div className="jx-stack">
+        <DisclaimerBanner />
+        <ErrorNotice
+          error={error}
+          onRetry={failedStep ? retryFailedStep : undefined}
+          retrying={busy}
+        />
+        {!isLoaded && <Loading label="Loading…" />}
+        {isLoaded && !isSignedIn && (
+          <EmptyState
+            sentence="Sign in to save a research request."
+            action="Sign in"
+            href="/authentication/sign-in"
+          />
+        )}
+        {isSignedIn && !ready && !error && (
+          <Loading label="Checking your research terms…" />
+        )}
+        {ready && !saved && (
+          <form ref={formRef} onSubmit={submit} className="jx-stack">
+            <Field id="jurisdiction" label="Jurisdiction" hint={jurisdiction ? undefined : "Choose a jurisdiction to continue."}>
+              <Select
+                id="jurisdiction"
+                required
+                value={jurisdiction}
+                onChange={(e) => setJurisdiction(e.target.value)}
+              >
+                <option value="">Choose a jurisdiction</option>
+                <option value="US-IN">Indiana + federal law</option>
+                <option value="US-FED">Federal law only</option>
+              </Select>
+            </Field>
+            <Field id="category" label="Issue category" hint={category ? undefined : "Choose an issue category to continue."}>
+              <Select
+                id="category"
+                required
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="">Choose an issue category</option>
+                {Object.entries(CATEGORIES).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
                 ))}
-              </ul>
-            </section>
-          )}
-          <div>
-            <label htmlFor="jurisdiction" className="block font-semibold">
-              Jurisdiction
-            </label>
-            <select
-              id="jurisdiction"
-              required
-              value={jurisdiction}
-              onChange={(e) => setJurisdiction(e.target.value)}
-              className="mt-2 w-full rounded-lg border p-3 bg-background"
-            >
-              <option value="">Choose a jurisdiction</option>
-              <option value="US-IN">Indiana + federal law</option>
-              <option value="US-FED">Federal law only</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="category" className="block font-semibold">
-              Issue category
-            </label>
-            <select
-              id="category"
-              required
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="mt-2 w-full rounded-lg border p-3 bg-background"
-            >
-              <option value="">Choose an issue category</option>
-              {Object.entries(CATEGORIES).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="description" className="block font-semibold">
-              Describe your situation
-            </label>
-            <textarea
-              id="description"
-              required
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={6}
-              aria-describedby="description-help"
-              className="mt-2 w-full rounded-lg border p-3"
-            />
-            <p id="description-help" className="text-sm">
-              {length}/2,000 characters. Use at least 20 characters; surrounding
-              spaces do not count.
-            </p>
-          </div>
-          {!jurisdiction && (
-            <p className="text-sm">Choose a jurisdiction to continue.</p>
-          )}
-          {!category && (
-            <p className="text-sm">Choose an issue category to continue.</p>
-          )}
-          <button
-            disabled={!valid || saving}
-            className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
-          >
-            {saving ? "Saving…" : "Save research request"}
-          </button>
-        </form>
-      )}
-      {saved && (
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold">Research request saved</h2>
-          <p>
-            Scope:{" "}
-            {saved.jurisdiction === "US-IN"
-              ? "Indiana + federal law"
-              : "Federal law only"}{" "}
-            · {CATEGORIES[saved.issue_category] ?? saved.issue_category}
-          </p>
-          <p>{saved.description}</p>
-          {urgency && (
-            <UrgencyBanner
-              key={saved.query_id}
-              queryId={saved.query_id}
-              jurisdiction={saved.jurisdiction}
-              urgency={urgency}
-              onChanged={setUrgency}
-            />
-          )}
-          {!needsDetail && (
-            <>
-              <h3 className="text-lg font-semibold">Review extracted facts</h3>
-              <p>
+              </Select>
+            </Field>
+            <div className="jx-field">
+              <label htmlFor="description" className="jx-label">
+                Describe your situation
+              </label>
+              <Textarea
+                id="description"
+                required
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={6}
+                aria-describedby="description-help"
+              />
+              <span id="description-help" className="jx-hint">
+                {length}/2,000 characters. Use at least 20 characters; surrounding
+                spaces do not count. Leave out names and account numbers.
+              </span>
+            </div>
+            {!category && !description.trim() && (
+              <section aria-labelledby="examples" className="jx-stack-sm">
+                <h2 id="examples" className="jx-label">
+                  Not sure where to start? Try an example
+                </h2>
+                <ul className="jx-row">
+                  {EXAMPLES.map((example) => (
+                    <li key={example.label}>
+                      <Button
+                        small
+                        onClick={() => {
+                          setJurisdiction(example.jurisdiction);
+                          setCategory(example.category);
+                          setDescription(example.description);
+                        }}
+                      >
+                        {example.label}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <div className="jx-form-actions">
+              <ButtonLink href="/" variant="ghost">
+                Cancel
+              </ButtonLink>
+              <Button type="submit" variant="primary" disabled={!valid || saving}>
+                {saving ? "Saving…" : "Save research request"}
+              </Button>
+            </div>
+          </form>
+        )}
+        {saved && (
+          <section className="jx-stack" aria-label="Review extracted facts">
+            <Card className="jx-stack-sm">
+              <div className="jx-spread">
+                <Badge tone="success">Research request saved</Badge>
+                <span className="jx-xs jx-muted">Scope: {scope}</span>
+              </div>
+              <p className="jx-small whitespace-pre-wrap wrap-break-word">{saved.description}</p>
+            </Card>
+            {urgency && (
+              <UrgencyBanner
+                key={saved.query_id}
+                queryId={saved.query_id}
+                jurisdiction={saved.jurisdiction}
+                urgency={urgency}
+                onChanged={setUrgency}
+              />
+            )}
+            {!needsDetail && (
+              <p className="jx-small jx-muted">
                 These statements were extracted from your description and may
                 contain mistakes. Edit or delete rows, then confirm to save your
                 reviewed facts. No search has run.
               </p>
-            </>
-          )}
-          {extracting && <p role="status">Extracting facts…</p>}
-          {/* Keyed by index: the model can repeat a question, and this list never reorders. */}
-          {questions.length > 0 && (
-            <div role="status">
-              <p>Please add more detail in a new request:</p>
-              <ul className="list-disc pl-5">
-                {questions.map((question, index) => (
-                  <li key={index}>{question}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {facts.length > 0 && (
-            <p id="fact-help" className="text-sm">
-              Each fact can be up to {MAX_FACT_LENGTH} characters.
-            </p>
-          )}
-          {facts.map((fact, index) => (
-            <div key={fact.fact_id} className="space-y-2">
-              <label
-                htmlFor={`fact-${fact.fact_id}`}
-                className="block font-semibold"
-              >
-                Fact {index + 1}
-              </label>
-              <textarea
-                id={`fact-${fact.fact_id}`}
-                value={fact.text}
-                maxLength={MAX_FACT_LENGTH}
-                aria-describedby="fact-help"
-                disabled={confirming || confirmed}
-                onChange={(e) => {
-                  const text = e.target.value;
-                  setFacts((current) =>
-                    current.map((item) =>
-                      item.fact_id === fact.fact_id ? { ...item, text } : item,
-                    ),
-                  );
-                }}
-                rows={2}
-                className="w-full rounded-lg border p-3"
-              />
-              <button
-                type="button"
-                disabled={confirming || confirmed}
-                aria-label={`Delete fact ${index + 1}`}
-                className="underline disabled:opacity-50"
+            )}
+            {extracting && <Loading label="Extracting facts…" />}
+            {/* Keyed by index: the model can repeat a question, and this list never reorders. */}
+            {questions.length > 0 && (
+              <div role="status" className="jx-callout">
+                <div>
+                  <strong>Please add more detail in a new request:</strong>
+                  <ul className="jx-bullets">
+                    {questions.map((question, index) => (
+                      <li key={index}>{question}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+            {facts.length > 0 && (
+              <p id="fact-help" className="jx-hint">
+                Each fact can be up to {MAX_FACT_LENGTH} characters.
+              </p>
+            )}
+            {facts.map((fact, index) => (
+              <div key={fact.fact_id} className="jx-field">
+                <div className="jx-spread">
+                  <label htmlFor={`fact-${fact.fact_id}`} className="jx-label">
+                    Fact {index + 1}
+                  </label>
+                  <Button
+                    small
+                    variant="ghost"
+                    disabled={confirming || confirmed}
+                    aria-label={`Delete fact ${index + 1}`}
+                    onClick={() => {
+                      setFacts((current) =>
+                        current.filter((item) => item.fact_id !== fact.fact_id),
+                      );
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </div>
+                <Textarea
+                  id={`fact-${fact.fact_id}`}
+                  value={fact.text}
+                  maxLength={MAX_FACT_LENGTH}
+                  aria-describedby="fact-help"
+                  disabled={confirming || confirmed}
+                  onChange={(e) => {
+                    const text = e.target.value;
+                    setFacts((current) =>
+                      current.map((item) =>
+                        item.fact_id === fact.fact_id ? { ...item, text } : item,
+                      ),
+                    );
+                  }}
+                  rows={2}
+                  className="min-h-0"
+                />
+              </div>
+            ))}
+            {factsLoaded && questions.length === 0 && facts.length === 0 && (
+              <EmptyState sentence="No facts remain. Choose Edit details to add more about your situation." />
+            )}
+            {confirmed && (
+              <p role="status" className="jx-callout jx-callout-success">
+                Reviewed facts saved.
+              </p>
+            )}
+            <div className="jx-form-actions">
+              <Button variant="ghost" disabled={busy} onClick={backToForm}>
+                Edit details
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy}
                 onClick={() => {
-                  setFacts((current) =>
-                    current.filter((item) => item.fact_id !== fact.fact_id),
-                  );
+                  setJurisdiction(defaultJurisdiction);
+                  setCategory("");
+                  setDescription("");
+                  backToForm();
                 }}
               >
-                Delete
-              </button>
+                Restart
+              </Button>
+              {factsLoaded && questions.length === 0 && !confirmed && (
+                <Button
+                  variant="primary"
+                  disabled={
+                    confirming ||
+                    !facts.length ||
+                    facts.some((fact) => !fact.text.trim())
+                  }
+                  onClick={confirmFacts}
+                >
+                  {confirming ? "Saving facts…" : "Confirm reviewed facts"}
+                </Button>
+              )}
+              {confirmed && (
+                <ButtonLink
+                  variant="primary"
+                  href={`/research/results?query_id=${encodeURIComponent(saved.query_id)}`}
+                >
+                  Search for relevant law →
+                </ButtonLink>
+              )}
             </div>
-          ))}
-          {factsLoaded && questions.length === 0 && facts.length === 0 && (
-            <p>
-              No facts remain. Choose Edit details to add more about your
-              situation.
-            </p>
-          )}
-          {factsLoaded && questions.length === 0 && !confirmed && (
-            <button
-              type="button"
-              disabled={
-                confirming ||
-                !facts.length ||
-                facts.some((fact) => !fact.text.trim())
-              }
-              className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
-              onClick={confirmFacts}
-            >
-              {confirming ? "Saving facts…" : "Confirm reviewed facts"}
-            </button>
-          )}
-          {confirmed && (
-            <div className="space-y-3">
-              <p role="status">Reviewed facts saved.</p>
-              <Link
-                className="inline-block rounded-lg bg-blue-700 px-5 py-3 text-white"
-                href={`/research/results?query_id=${encodeURIComponent(saved.query_id)}`}
-              >
-                Search for relevant law →
-              </Link>
-            </div>
-          )}
-          <div className="flex gap-4">
-            <button
-              type="button"
-              disabled={busy}
-              className="underline disabled:opacity-50"
-              onClick={backToForm}
-            >
-              Edit details
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              className="underline disabled:opacity-50"
-              onClick={() => {
-                setJurisdiction(defaultJurisdiction);
-                setCategory("");
-                setDescription("");
-                backToForm();
-              }}
-            >
-              Restart
-            </button>
-          </div>
-        </section>
-      )}
-    </main>
+          </section>
+        )}
+      </div>
+    </div>
   );
 }
