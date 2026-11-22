@@ -12,6 +12,7 @@ import {
   type MatterItem,
 } from "@/lib/matters";
 import { Badge } from "../../components/badge";
+import { Loading } from "@/app/components/ui";
 
 // The items saved in a matter (US-04-F, T-60), by type, each opening its original. "Remove" takes
 // an item out of the matter and leaves the original where it was.
@@ -66,30 +67,40 @@ export function MatterItems({ matterId }: { matterId: string }) {
   }
 
   return (
-    <section aria-labelledby="saved-items" className="space-y-4">
-      <h2 id="saved-items" className="text-xl font-semibold">Saved items</h2>
+    <section aria-labelledby="saved-items" className="jx-stack">
+      <h2 id="saved-items">Saved items</h2>
       {error && (
-        <div className="space-y-2">
+        <div className="jx-stack-sm">
           <ErrorNotice error={error} onRetry={retry} />
         </div>
       )}
       {removeError && <ErrorNotice error={removeError} onRetry={failedItem ? () => remove(failedItem) : undefined} retrying={removing !== null} />}
-      {!items && !error && <p role="status">Loading saved items…</p>}
-      {items && items.length === 0 && <p>Nothing saved in this matter yet.</p>}
+      {!items && !error && <Loading label="Loading saved items…" />}
+      {items && items.length === 0 && (
+        <div className="jx-empty">
+          <p>Nothing saved in this matter yet.</p>
+          <p className="jx-small jx-muted">
+            Use Add to matter on a result, an answer, a source or a document to keep it here.
+          </p>
+          <Link href="/research" className="jx-btn">
+            Start research
+          </Link>
+        </div>
+      )}
       {items && GROUPS.map(({ type, heading, label }) => {
         const group = items.filter((item) => item.item_type === type);
         if (group.length === 0) return null;
         return (
-          <div key={type} className="space-y-2">
-            <h3 className="font-semibold">{heading}</h3>
-            <ul className="space-y-2">
+          <div key={type} className="jx-stack-sm">
+            <h3>{heading}</h3>
+            <ul className="jx-stack-sm">
               {group.map((item) => (
-                <li key={item.id} className="space-y-1 rounded-lg border p-3">
-                  <Link className="font-semibold underline wrap-break-word" href={item.href}>
+                <li key={item.id} className="jx-card jx-stack-sm">
+                  <Link className="jx-link wrap-break-word" href={item.href}>
                     {item.title}
                   </Link>
-                  {item.citation && <p className="text-sm wrap-break-word">{item.citation}</p>}
-                  <div className="flex flex-wrap items-center gap-3 text-sm">
+                  {item.citation && <p className="jx-small wrap-break-word">{item.citation}</p>}
+                  <div className="jx-small flex flex-wrap items-center gap-3">
                     <Badge>{label}</Badge>
                     <span>
                       Added{" "}
@@ -99,7 +110,7 @@ export function MatterItems({ matterId }: { matterId: string }) {
                     </span>
                     <button
                       type="button"
-                      className="underline disabled:opacity-50"
+                      className="jx-btn jx-btn-sm jx-btn-danger"
                       aria-label={`Remove ${item.title}`}
                       disabled={removing !== null}
                       onClick={() => remove(item)}

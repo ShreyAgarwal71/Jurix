@@ -94,3 +94,43 @@ export function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][
     </div>
   );
 }
+
+const RESEARCH_STEPS = ["Describe", "Review facts", "Results", "Answer"];
+
+export function ResearchSteps({ current }: { current: number }) {
+  return (
+    <ol className="jx-steps" aria-label="Research steps">
+      {RESEARCH_STEPS.map((step, index) => (
+        <li
+          key={step}
+          data-state={index < current ? "done" : index === current ? "current" : "todo"}
+          aria-current={index === current ? "step" : undefined}
+        >
+          {step}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function AiWritten({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="jx-ai">
+      <span className="jx-ai-tag">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+export function Stats({ items }: { items: { label: string; value: React.ReactNode }[] }) {
+  return (
+    <dl className="jx-grid jx-grid-3">
+      {items.map((item) => (
+        <div key={item.label} className="jx-card jx-stat">
+          <dt>{item.label}</dt>
+          <dd>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

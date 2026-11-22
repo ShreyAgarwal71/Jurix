@@ -75,15 +75,15 @@ export function DocumentPasteForm({ onSaved }: Props) {
   }
 
   return (
-    <section aria-labelledby="paste-heading" className="space-y-4">
-      <h2 id="paste-heading" className="text-xl font-semibold">
+    <section aria-labelledby="paste-heading" className="jx-card jx-stack">
+      <h2 id="paste-heading">
         Paste a document
       </h2>
 
-      <form ref={formRef} onSubmit={submit} className="space-y-4">
-        <fieldset disabled={saving} className="space-y-4">
+      <form ref={formRef} onSubmit={submit} className="jx-stack">
+        <fieldset disabled={saving} className="jx-stack">
           <div>
-            <label htmlFor="paste-title" className="block font-semibold">
+            <label htmlFor="paste-title" className="jx-label">
               Title (optional)
             </label>
             <input
@@ -93,12 +93,12 @@ export function DocumentPasteForm({ onSaved }: Props) {
                 setTitle(event.target.value);
                 setSaved(false);
               }}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-input"
             />
           </div>
 
           <div>
-            <label htmlFor="paste-text" className="block font-semibold">
+            <label htmlFor="paste-text" className="jx-label">
               Document text
             </label>
             <textarea
@@ -111,11 +111,11 @@ export function DocumentPasteForm({ onSaved }: Props) {
               }}
               aria-describedby="paste-count"
               aria-invalid={tooLong || undefined}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-textarea"
             />
             <p
               id="paste-count"
-              className={tooLong ? "text-red-700 dark:text-red-300" : "text-sm"}
+              className={tooLong ? "jx-error-text" : "jx-hint"}
             >
               {characterCount.toLocaleString()} / 100,000 characters
             </p>
@@ -124,7 +124,7 @@ export function DocumentPasteForm({ onSaved }: Props) {
           <button
             type="submit"
             disabled={tooLong || !text.trim()}
-            className="rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
+            className="jx-btn self-start"
           >
             {saving ? "Saving…" : "Save pasted document"}
           </button>

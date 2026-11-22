@@ -8,6 +8,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../../components/disclaimer-banner";
+import { Card, EmptyState, Loading, PageHead, ResearchSteps } from "@/app/components/ui";
 
 type Fact = {
   fact_id: string;
@@ -27,18 +28,25 @@ export default function ReviewPage() {
   const { userId, isSignedIn, isLoaded } = useAuth();
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Review your research details</h1>
-      <DisclaimerBanner />
+    <div className="jx-read mx-auto">
+      {isSignedIn && <ResearchSteps current={1} />}
+      <PageHead
+        eyebrow={isSignedIn ? "Step 2 of 4" : undefined}
+        title="Review your research details"
+        description="Correct anything that's wrong in the facts Jurix pulled from your description; the search uses only what you confirm."
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
 
-      {!isLoaded ? (
-        <p role="status">Loading…</p>
-      ) : !isSignedIn ? (
-        <Link href="/authentication/sign-in">Sign in</Link>
-      ) : (
-        <Review key={`${userId}:${queryId}`} queryId={queryId} />
-      )}
-    </main>
+        {!isLoaded ? (
+          <Loading label="Loading…" />
+        ) : !isSignedIn ? (
+          <EmptyState sentence="Sign in to review this request." action="Sign in" href="/authentication/sign-in" />
+        ) : (
+          <Review key={`${userId}:${queryId}`} queryId={queryId} />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -118,29 +126,49 @@ function Review({ queryId }: { queryId: string }) {
         else { setError(null); setAttempt(value => value + 1); }
       }} />}
 
-      {!intake && !error && <p role="status">Loading your saved request…</p>}
+      {!intake && !error && <Loading label="Loading your saved request…" />}
 
       {intake && (
         <>
-          <p>
-            {intake.jurisdiction === "US-FED"
-              ? "Federal law only"
-              : "Indiana + federal law"}
-          </p>
+          <Card className="jx-stack-sm">
+            <span className="jx-xs jx-muted">
+              {intake.jurisdiction === "US-FED"
+                ? "Federal law only"
+                : "Indiana + federal law"}
+            </span>
+            <p className="jx-small whitespace-pre-wrap wrap-break-word">{intake.description}</p>
+          </Card>
 
-          <p>{intake.description}</p>
-          <h2 className="text-xl font-semibold">Review extracted facts</h2>
+          <h2>Review extracted facts</h2>
 
           {facts.map((fact, index) => (
-            <div key={fact.fact_id} className="space-y-2">
-              <label htmlFor={`review-${fact.fact_id}`}>Fact {index + 1}</label>
+            <div key={fact.fact_id} className="jx-field">
+              <div className="jx-spread">
+                <label htmlFor={`review-${fact.fact_id}`} className="jx-label">
+                  Fact {index + 1}
+                </label>
+                <button
+                  type="button"
+                  className="jx-btn jx-btn-sm jx-btn-ghost"
+                  disabled={saving || saved}
+                  aria-label={`Delete fact ${index + 1}`}
+                  onClick={() => {
+                    setFacts((current) =>
+                      current.filter((row) => row.fact_id !== fact.fact_id),
+                    );
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
 
               <textarea
                 id={`review-${fact.fact_id}`}
                 value={fact.text}
                 maxLength={500}
+                rows={2}
                 disabled={saving || saved}
-                className="w-full rounded border p-3"
+                className="jx-textarea min-h-0"
                 onChange={(event) => {
                   setFacts((current) =>
                     current.map((row) =>
@@ -151,63 +179,57 @@ function Review({ queryId }: { queryId: string }) {
                   );
                 }}
               />
-
-              <button
-                disabled={saving || saved}
-                aria-label={`Delete fact ${index + 1}`}
-                onClick={() => {
-                  setFacts((current) =>
-                    current.filter((row) => row.fact_id !== fact.fact_id),
-                  );
-                }}
-              >
-                Delete
-              </button>
             </div>
           ))}
 
-          {intake.clarifying_questions.map((question, index) => (
-            <p key={index}>{question}</p>
-          ))}
-
-          {!facts.length && (
-            <p>
-              No facts are available to confirm. Start a new request with more
-              detail.
-            </p>
+          {intake.clarifying_questions.length > 0 && (
+            <div className="jx-callout">
+              <div className="jx-stack-sm">
+                {intake.clarifying_questions.map((question, index) => (
+                  <p key={index}>{question}</p>
+                ))}
+              </div>
+            </div>
           )}
 
-          {!saved && (
-            <button
-              disabled={
-                saving ||
-                !facts.length ||
-                facts.some((fact) => !fact.text.trim())
-              }
-              onClick={confirm}
-            >
-              {saving ? "Saving…" : "Confirm reviewed facts"}
-            </button>
+          {!facts.length && (
+            <EmptyState sentence="No facts are available to confirm. Start a new request with more detail." />
           )}
 
           {saved && (
-            <>
-              <p role="status">Reviewed facts saved.</p>
-              <Link
-                className="underline"
-                href={`/research/results?query_id=${encodeURIComponent(queryId)}`}
-              >
-                Search for relevant law →
-              </Link>
-            </>
+            <p role="status" className="jx-callout jx-callout-success">
+              Reviewed facts saved.
+            </p>
           )}
         </>
       )}
 
-      <div>
-        <Link className="underline" href="/research">
+      <div className="jx-form-actions">
+        <Link className="jx-btn jx-btn-ghost" href="/research">
           Start a new request
         </Link>
+        {intake && !saved && (
+          <button
+            type="button"
+            className="jx-btn jx-btn-primary"
+            disabled={
+              saving ||
+              !facts.length ||
+              facts.some((fact) => !fact.text.trim())
+            }
+            onClick={confirm}
+          >
+            {saving ? "Saving…" : "Confirm reviewed facts"}
+          </button>
+        )}
+        {intake && saved && (
+          <Link
+            className="jx-btn jx-btn-primary"
+            href={`/research/results?query_id=${encodeURIComponent(queryId)}`}
+          >
+            Search for relevant law →
+          </Link>
+        )}
       </div>
     </>
   );

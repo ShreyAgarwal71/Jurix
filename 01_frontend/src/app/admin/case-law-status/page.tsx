@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { type RefreshDates, RefreshSchedule } from "../../components/refresh-schedule";
+import { Loading, PageHead } from "../../components/ui";
 
 // The admin page for the case-law corpus (US-01-D, T-20). It has the same structure as
 // admin/statute-status/page.tsx, so the two admin pages behave the same way.
@@ -163,35 +164,40 @@ export default function CaseLawStatusPage() {
   // Everything after sign-in is shown only while signed in: Clerk ends the session in every
   // tab at once, and a stale report must not stay next to the sign-in link.
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Case-law corpus status</h1>
-      <DisclaimerBanner />
-      {!isLoaded && <p role="status">Loading…</p>}
-      {isLoaded && !isSignedIn && (
-        <p>
-          <Link className="underline" href="/authentication/sign-in">Sign in</Link> as an
-          administrator to see this page.
-        </p>
-      )}
-      {isSignedIn && (
-        <>
-          {error && <ErrorNotice error={error} onRetry={() => { setError(null); setLoadRetry(n => n + 1); }} />}
-          {role === null && !error && <p role="status">Checking your account…</p>}
-          {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
-          {role === "admin" && !status && !error && (
-            <p role="status">Loading the case-law status…</p>
-          )}
-          {status && (
-            <>
-              <StatusReport status={status} />
-              <RecentRuns runs={status.recent_runs ?? []} dates={status} />
-              <TestQuery getToken={getToken} />
-              <IngestionCheck getToken={getToken} />
-            </>
-          )}
-        </>
-      )}
-    </main>
+    <>
+      <PageHead
+        title="Case-law corpus status"
+        description="Which Indiana opinions are loaded, when the corpus last refreshed, and whether its ingestion checks pass."
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
+        {!isLoaded && <Loading label="Loading…" />}
+        {isLoaded && !isSignedIn && (
+          <p>
+            <Link className="jx-link" href="/authentication/sign-in">Sign in</Link> as an
+            administrator to see this page.
+          </p>
+        )}
+        {isSignedIn && (
+          <>
+            {error && <ErrorNotice error={error} onRetry={() => { setError(null); setLoadRetry(n => n + 1); }} />}
+            {role === null && !error && <Loading label="Checking your account…" />}
+            {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
+            {role === "admin" && !status && !error && (
+              <Loading label="Loading the case-law status…" />
+            )}
+            {status && (
+              <>
+                <StatusReport status={status} />
+                <RecentRuns runs={status.recent_runs ?? []} dates={status} />
+                <TestQuery getToken={getToken} />
+                <IngestionCheck getToken={getToken} />
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -201,10 +207,10 @@ function StatusReport({ status }: { status: CaseLawStatus }) {
   const codes = status.jurisdictions.map((entry) => entry.jurisdiction);
   return (
     <>
-      <p className="text-sm">{status.case_treatment_notice}</p>
-      <section aria-labelledby="totals" className="space-y-2">
-        <h2 id="totals" className="text-xl font-bold">Totals</h2>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
+      <p className="jx-small">{status.case_treatment_notice}</p>
+      <section aria-labelledby="totals" className="jx-card jx-stack-sm">
+        <h2 id="totals">Totals</h2>
+        <dl className="jx-dl">
           <dt>Opinions</dt>
           <dd>{formatCount(status.opinion_count)}</dd>
           <dt>Chunks</dt>
@@ -218,14 +224,14 @@ function StatusReport({ status }: { status: CaseLawStatus }) {
       {status.jurisdictions.map((entry) => {
         const code = entry.jurisdiction;
         return (
-          <section key={code} aria-labelledby={`jurisdiction-${code}`} className="space-y-2">
-            <h2 id={`jurisdiction-${code}`} className="text-xl font-bold">
+          <section key={code} aria-labelledby={`jurisdiction-${code}`} className="jx-card jx-stack-sm">
+            <h2 id={`jurisdiction-${code}`}>
               {JURISDICTION_NAMES[code] ?? code}
             </h2>
             <p>
               {opinions(entry.opinion_count)} in {formatCount(entry.chunk_count)} chunks.
             </p>
-            <ul className="list-disc pl-6">
+            <ul className="jx-bullets">
               {entry.courts.map((court) => (
                 <li key={court.court}>
                   {court.court_name}: {opinions(court.opinion_count)}, last run{" "}
@@ -236,21 +242,21 @@ function StatusReport({ status }: { status: CaseLawStatus }) {
           </section>
         );
       })}
-      <section aria-labelledby="samples" className="space-y-2">
-        <h2 id="samples" className="text-xl font-bold">Sample cases</h2>
+      <section aria-labelledby="samples" className="jx-card jx-stack-sm">
+        <h2 id="samples">Sample cases</h2>
         {status.samples.length === 0 ? (
           <p>No cases stored yet.</p>
         ) : (
-          <ol className="list-decimal pl-6">
+          <ol>
             {status.samples.map((sample) => (
               <li key={sample.source_id}>
-                <span className="font-semibold">{sample.title}</span>, {sample.citation} (
+                <span className="jx-label">{sample.title}</span>, {sample.citation} (
                 {sample.court_name}, <DecisionDate date={sample.decision_date} />,{" "}
                 {sample.jurisdiction})
                 {sample.source_url && (
                   <>
                     {" "}
-                    <a className="underline" href={sample.source_url} target="_blank" rel="noreferrer">
+                    <a className="jx-link" href={sample.source_url} target="_blank" rel="noreferrer">
                       CourtListener ↗
                     </a>
                   </>
@@ -273,46 +279,48 @@ type GetToken = () => Promise<string | null>;
 // stays the same.
 function RecentRuns({ runs, dates }: { runs: RecentRun[]; dates: RefreshDates }) {
   return (
-    <section aria-labelledby="runs" className="space-y-2">
-      <h2 id="runs" className="text-xl font-bold">Recent ingestion runs</h2>
+    <section aria-labelledby="runs" className="jx-card jx-stack-sm">
+      <h2 id="runs">Recent ingestion runs</h2>
       <RefreshSchedule dates={dates} />
       {runs.length === 0 ? (
         <p>No runs recorded yet.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <div className="jx-table-wrap" role="region" tabIndex={0} aria-label="Recent ingestion runs">
+            <table className="jx-table">
             <thead>
-              <tr className="border-b">
-                <th className="py-1 pr-3">Run</th>
-                <th className="py-1 pr-3">Finished</th>
-                <th className="py-1 pr-3">Type</th>
-                <th className="py-1 pr-3">Status</th>
-                <th className="py-1 pr-3 text-right">Saved</th>
-                <th className="py-1 pr-3 text-right">Skipped</th>
-                <th className="py-1 pr-3 text-right">Added</th>
-                <th className="py-1 pr-3 text-right">Removed</th>
-                <th className="py-1">Current through</th>
+              <tr>
+                <th>Run</th>
+                <th>Finished</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Saved</th>
+                <th>Skipped</th>
+                <th>Added</th>
+                <th>Removed</th>
+                <th>Current through</th>
               </tr>
             </thead>
             <tbody>
               {runs.map((run) => (
-                <tr key={run.run_id} className="border-b last:border-0">
-                  <td className="py-1 pr-3">#{run.run_id}</td>
-                  <td className="py-1 pr-3"><RunTime at={run.finished_at} /></td>
-                  <td className="py-1 pr-3">{run.corpus_type}</td>
-                  <td className="py-1 pr-3">
+                <tr key={run.run_id}>
+                  <td>#{run.run_id}</td>
+                  <td><RunTime at={run.finished_at} /></td>
+                  <td>{run.corpus_type}</td>
+                  <td>
                     {run.status}
                     {run.status === "failed" && run.error ? `: ${run.error}` : ""}
                   </td>
-                  <td className="py-1 pr-3 text-right">{formatCount(run.records_added)}</td>
-                  <td className="py-1 pr-3 text-right">{formatCount(run.records_skipped)}</td>
-                  <td className="py-1 pr-3 text-right">{countOrDash(run.sections_added)}</td>
-                  <td className="py-1 pr-3 text-right">{countOrDash(run.sections_removed)}</td>
-                  <td className="py-1">{run.current_through ?? "—"}</td>
+                  <td>{formatCount(run.records_added)}</td>
+                  <td>{formatCount(run.records_skipped)}</td>
+                  <td>{countOrDash(run.sections_added)}</td>
+                  <td>{countOrDash(run.sections_removed)}</td>
+                  <td>{run.current_through ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </section>
@@ -361,34 +369,34 @@ function TestQuery({ getToken }: { getToken: GetToken }) {
   }
 
   return (
-    <section aria-labelledby="test-query" className="space-y-2">
-      <h2 id="test-query" className="text-xl font-bold">Test a query (case law only)</h2>
+    <section aria-labelledby="test-query" className="jx-card jx-stack-sm">
+      <h2 id="test-query">Test a query (case law only)</h2>
       <form ref={formRef} onSubmit={search} className="flex gap-2">
         <label htmlFor="case-law-query" className="sr-only">Words to search for</label>
         <input
           id="case-law-query"
-          className="flex-1 rounded border px-2 py-1"
+          className="jx-input flex-1"
           value={query}
           maxLength={500}
           placeholder="e.g. debt collection apartment rent"
           onChange={(e) => setQuery(e.target.value)}
         />
-        <button type="submit" className="rounded border px-3 py-1 font-semibold" disabled={searching || !query.trim()}>
+        <button type="submit" className="jx-btn jx-btn-sm" disabled={searching || !query.trim()}>
           {searching ? "Searching…" : "Search"}
         </button>
       </form>
       {error && <ErrorNotice error={error} onRetry={() => formRef.current?.requestSubmit()} retrying={searching} />}
       {hits && hits.length === 0 && <p>No stored opinion contains those words.</p>}
       {hits && hits.length > 0 && (
-        <ol className="list-decimal space-y-2 pl-6">
+        <ol className="jx-stack-sm">
           {hits.map((hit) => (
             <li key={hit.source_id}>
-              <span className="font-semibold">{hit.title}</span>
+              <span className="jx-label">{hit.title}</span>
               <br />
-              <span className="text-sm">
+              <span className="jx-small">
                 {hit.citation} · {hit.court_name} · <DecisionDate date={hit.decision_date} /> ·{" "}
                 {hit.words_matched} {hit.words_matched === 1 ? "word" : "words"} matched ·{" "}
-                <a className="underline" href={hit.source_url} target="_blank" rel="noreferrer">
+                <a className="jx-link" href={hit.source_url} target="_blank" rel="noreferrer">
                   CourtListener ↗
                 </a>
               </span>
@@ -497,17 +505,17 @@ function IngestionCheck({ getToken }: { getToken: GetToken }) {
   }
 
   return (
-    <section aria-labelledby="ingestion-check" className="space-y-3">
-      <h2 id="ingestion-check" className="text-xl font-bold">Ingestion check (nothing is saved)</h2>
-      <p className="text-sm">
+    <section aria-labelledby="ingestion-check" className="jx-stack">
+      <h2 id="ingestion-check">Ingestion check (nothing is saved)</h2>
+      <p className="jx-small">
         Runs a stored sample opinion through the same parsing and chunking a real ingestion run
         uses, and shows what the run would do with it.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor="check-sample" className="font-semibold">Sample opinion</label>
+        <label htmlFor="check-sample" className="jx-label">Sample opinion</label>
         <select
           id="check-sample"
-          className="rounded border px-2 py-1"
+          className="jx-select"
           value={sampleId}
           onChange={(e) => setSampleId(e.target.value)}
         >
@@ -515,18 +523,18 @@ function IngestionCheck({ getToken }: { getToken: GetToken }) {
             <option key={sample.id} value={sample.id}>{sample.label}</option>
           ))}
         </select>
-        <button type="button" className="rounded border px-3 py-1 font-semibold" onClick={checkOne} disabled={checking || !sampleId}>
+        <button type="button" className="jx-btn jx-btn-sm" onClick={checkOne} disabled={checking || !sampleId}>
           Check
         </button>
-        <button type="button" className="rounded border px-3 py-1 font-semibold" onClick={checkAll} disabled={checking || samples.length === 0}>
+        <button type="button" className="jx-btn jx-btn-sm" onClick={checkAll} disabled={checking || samples.length === 0}>
           Check all samples
         </button>
       </div>
       {error && <ErrorNotice error={error} retrying={checking} onRetry={() => { if (lastCheck.current) lastCheck.current(); else { setError(null); setLoadRetry(n => n + 1); } }} />}
       {result && <CheckOutcome result={result} />}
       {all && (
-        <div className="space-y-3">
-          <p className="font-semibold">
+        <div className="jx-stack">
+          <p className="jx-label">
             {all.checked} checked · {all.skipped} skipped · {all.would_save} would be saved
           </p>
           {all.results.map((each) => (
@@ -542,28 +550,28 @@ function IngestionCheck({ getToken }: { getToken: GetToken }) {
 function CheckOutcome({ result }: { result: CheckResult }) {
   if (result.status === "skipped") {
     return (
-      <div className="rounded border border-red-300 p-3 dark:border-red-800">
-        <p className="text-sm">{result.label}</p>
-        <p className="font-semibold">
+      <div className="jx-card">
+        <p className="jx-small">{result.label}</p>
+        <p className="jx-label">
           ✗ Skipped: {result.reason} ({result.detail})
         </p>
-        <p className="text-sm">Logged and skipped; the rest of the run continues.</p>
+        <p className="jx-small">Logged and skipped; the rest of the run continues.</p>
       </div>
     );
   }
   return (
-    <div className="rounded border border-green-300 p-3 dark:border-green-800">
-      <p className="text-sm">{result.label}</p>
-      <p className="font-semibold">
+    <div className="jx-card">
+      <p className="jx-small">{result.label}</p>
+      <p className="jx-label">
         ✓ Would save {result.chunks.length} {result.chunks.length === 1 ? "chunk" : "chunks"} of{" "}
         {result.case_name}
       </p>
-      <ol className="mt-1 space-y-1 text-sm">
+      <ol className="jx-stack-sm jx-small">
         {result.chunks.map((chunk) => (
           <li key={chunk.chunk_index}>
             #{chunk.chunk_index} · {chunk.tokens} tokens · {chunk.court_name} ·{" "}
             <DecisionDate date={chunk.decision_date} /> · {chunk.jurisdiction} · {chunk.citation} ·{" "}
-            <a className="underline" href={chunk.source_url} target="_blank" rel="noreferrer">
+            <a className="jx-link" href={chunk.source_url} target="_blank" rel="noreferrer">
               CourtListener ↗
             </a>
           </li>

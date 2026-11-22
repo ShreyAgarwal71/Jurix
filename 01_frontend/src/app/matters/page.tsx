@@ -10,6 +10,7 @@ import { getMatters, JURISDICTIONS, type Matter } from "@/lib/matters";
 import { Badge } from "../components/badge";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 import { NewMatterForm } from "./new-matter-form";
+import { Loading, PageHead } from "../components/ui";
 
 // The matter board (US-01-F, T-56): one card per matter from GET /matters, open matters first and
 // archived matters listed below them, with the "New matter" form above the cards.
@@ -51,35 +52,44 @@ export default function MattersPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Matters</h1>
-      <DisclaimerBanner />
-      {needsTerms && (
-        <p>
-          Accept the <Link className="underline" href="/terms">current research terms</Link> to
-          see your matters.
-        </p>
-      )}
-      {error && (
-        <div className="space-y-2">
-          <ErrorNotice error={error} onRetry={retry} />
-        </div>
-      )}
-      {!matters && !error && !needsTerms && <p role="status">Loading your matters…</p>}
-      {matters && matters.length > 0 && !creating && (
-        <button
-          type="button"
-          className="rounded-lg border px-4 py-2 font-semibold"
-          onClick={() => setCreating(true)}
-        >
-          New matter
-        </button>
-      )}
-      {creating && <NewMatterForm onSaved={saved} onCancel={() => setCreating(false)} />}
-      {matters && !(creating && matters.length === 0) && (
-        <Board matters={matters} onNew={() => setCreating(true)} />
-      )}
-    </main>
+    <>
+      <PageHead
+        title="Matters"
+        description="Your saved answers, sources, documents and notes, grouped by situation. Open a matter to add notes or export it."
+        actions={
+          matters &&
+          matters.length > 0 &&
+          !creating && (
+            <button
+              type="button"
+              className="jx-btn jx-btn-primary"
+              onClick={() => setCreating(true)}
+            >
+              New matter
+            </button>
+          )
+        }
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
+        {needsTerms && (
+          <p className="jx-callout">
+            Accept the <Link className="jx-link" href="/terms">current research terms</Link> to
+            see your matters.
+          </p>
+        )}
+        {error && (
+          <div className="jx-stack-sm">
+            <ErrorNotice error={error} onRetry={retry} />
+          </div>
+        )}
+        {!matters && !error && !needsTerms && <Loading label="Loading your matters…" />}
+        {creating && <NewMatterForm onSaved={saved} onCancel={() => setCreating(false)} />}
+        {matters && !(creating && matters.length === 0) && (
+          <Board matters={matters} onNew={() => setCreating(true)} />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -88,14 +98,14 @@ export default function MattersPage() {
 function Board({ matters, onNew }: { matters: Matter[]; onNew: () => void }) {
   if (matters.length === 0) {
     return (
-      <div className="space-y-3 rounded-lg border p-4">
+      <div className="jx-empty">
         <p>
           A matter keeps the research answers, cases, statutes, documents and notes about one
           legal situation together in one place.
         </p>
         <button
           type="button"
-          className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white"
+          className="jx-btn jx-btn-primary"
           onClick={onNew}
         >
           Start a new matter
@@ -117,9 +127,9 @@ function Board({ matters, onNew }: { matters: Matter[]; onNew: () => void }) {
 
 function MatterGroup({ id, heading, matters }: { id: string; heading: string; matters: Matter[] }) {
   return (
-    <section aria-labelledby={id} className="space-y-3">
-      <h2 id={id} className="text-xl font-semibold">{heading}</h2>
-      <ul className="space-y-3">
+    <section aria-labelledby={id} className="jx-stack">
+      <h2 id={id}>{heading}</h2>
+      <ul className="jx-grid jx-grid-2">
         {matters.map((matter) => (
           <MatterCard key={matter.id} matter={matter} />
         ))}
@@ -131,20 +141,20 @@ function MatterGroup({ id, heading, matters }: { id: string; heading: string; ma
 // One matter: its name, status, jurisdiction, tags and last-updated date.
 function MatterCard({ matter }: { matter: Matter }) {
   return (
-    <li className="space-y-2 rounded-lg border p-4">
-      <h3 className="font-semibold wrap-break-word">
-        <Link className="underline" href={`/matters/${encodeURIComponent(matter.id)}`}>
+    <li className="jx-card jx-stack-sm">
+      <h3 className="jx-card-title wrap-break-word">
+        <Link className="jx-link" href={`/matters/${encodeURIComponent(matter.id)}`}>
           {matter.name}
         </Link>
       </h3>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      <div className="jx-row">
         <Badge>{matter.status === "open" ? "Open" : "Archived"}</Badge>
         {matter.jurisdiction && <Badge>{JURISDICTIONS[matter.jurisdiction]}</Badge>}
         {matter.tags.map((tag) => (
           <Badge key={tag}>{tag}</Badge>
         ))}
       </div>
-      <p className="text-sm">
+      <p className="jx-xs jx-muted">
         Last updated{" "}
         <time dateTime={matter.updated_at}>
           {new Date(matter.updated_at).toLocaleDateString()}

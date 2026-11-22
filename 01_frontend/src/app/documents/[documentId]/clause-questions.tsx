@@ -242,13 +242,13 @@ export function ClauseQuestions({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="jx-stack">
       <details>
-        <summary className="cursor-pointer font-semibold">
+        <summary className="jx-label cursor-pointer">
           Ask about this clause
         </summary>
 
-        <form onSubmit={submit} noValidate className="mt-3 space-y-3">
+        <form onSubmit={submit} noValidate className="jx-stack">
           <Field id={questionId} label="Your question" hint={QUESTION_LIMITS}>
             <Textarea
               id={questionId}
@@ -307,12 +307,12 @@ export function ClauseQuestions({
       )}
 
       {asked.length > 0 && (
-        <section className="space-y-4">
-          <h4 className="font-semibold">
+        <section className="jx-stack">
+          <h4>
             Questions about this clause ({asked.length})
           </h4>
 
-          <ol className="space-y-6">
+          <ol className="jx-stack">
             {asked.map((listed) => (
               <li key={listed.question_id}>
                 <ClauseAnswer
@@ -388,9 +388,9 @@ export function ClauseAnswer({
     });
 
   return (
-    <div className="space-y-3">
-      <p className="font-semibold">“{question.question}”</p>
-      <p className="text-sm">
+    <div className="jx-stack">
+      <p className="jx-label">“{question.question}”</p>
+      <p className="jx-small">
         Asked {askedAt(question.created_at)} ·{" "}
         {JURISDICTIONS[question.jurisdiction]}
       </p>
@@ -411,9 +411,9 @@ export function ClauseAnswer({
             sources={question.available_sources}
             hrefFor={hrefFor}
           />
-          <p className="text-sm">{question.word_count} words</p>
+          <p className="jx-small">{question.word_count} words</p>
           {question.advice_check === "not_flagged" && (
-            <p className="text-sm">✓ Advice check: not flagged</p>
+            <p className="jx-small">✓ Advice check: not flagged</p>
           )}
           <CheckedLine
             report={question.validation_report}
@@ -421,7 +421,7 @@ export function ClauseAnswer({
           />
           <RemovedList report={question.validation_report} />
 
-          <ol className="list-decimal pl-6">
+          <ol>
             {citedSources(question).map((citation) => (
               <li key={citation.citation_number}>
                 <TextLink href={hrefFor(citation.source_id)}>
@@ -432,13 +432,13 @@ export function ClauseAnswer({
             ))}
           </ol>
 
-          <p className="text-sm">{question.case_treatment_notice}</p>
+          <p className="jx-small">{question.case_treatment_notice}</p>
         </div>
       ) : (
         // No partial answer (criterion 43): no sentence and no removed draft sentences.
-        <div className="space-y-2">
+        <div className="jx-stack-sm">
           <p role="status">{cannotAnswer?.message}</p>
-          <p className="text-sm">{cannotAnswer?.reason}</p>
+          <p className="jx-small">{cannotAnswer?.reason}</p>
           {question.validation_report && (
             <CheckedLine
               report={question.validation_report}

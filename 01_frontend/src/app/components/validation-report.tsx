@@ -67,14 +67,14 @@ export function CheckedLine({
 }) {
   if (!report || version === "legacy") {
     return (
-      <p role="status" className="text-sm">
+      <p role="status" className="jx-small jx-muted">
         Checked once by the earlier single check; no report was stored for this
         answer.
       </p>
     );
   }
   return (
-    <p role="status" className="text-sm">
+    <p role="status" className="jx-small jx-muted">
       Checked: {report.kept_sentence_count} of{" "}
       {count(report.candidate_sentence_count, "sentence")} kept,{" "}
       {report.removed_sentence_count} removed,{" "}
@@ -91,11 +91,11 @@ export function RemovedList({ report }: { report?: ValidationReport | null }) {
     return null;
   }
   return (
-    <details className="rounded-lg border p-3 text-sm">
-      <summary className="cursor-pointer font-semibold">
+    <details className="jx-card jx-small">
+      <summary className="cursor-pointer jx-label">
         What was removed and why
       </summary>
-      <ul className="mt-2 list-disc space-y-2 pl-5">
+      <ul className="jx-bullets mt-2">
         {report.removed_sentences.map((removed) => {
           // The parts of the sentence that the second check found its sources do not state.
           const unstated = removed.reasons.flatMap((reason) => reason.unstated);

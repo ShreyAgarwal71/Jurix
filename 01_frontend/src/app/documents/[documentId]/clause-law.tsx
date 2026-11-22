@@ -17,9 +17,9 @@ export function ClauseLaw({
       : "Federal law only";
 
   return (
-    <section aria-label="Law on this kind of clause" className="space-y-2">
-      <h4 className="font-semibold">Law on this kind of clause</h4>
-      <p className="text-sm">{scope}</p>
+    <section aria-label="Law on this kind of clause" className="jx-stack-sm">
+      <h4>Law on this kind of clause</h4>
+      <p className="jx-small">{scope}</p>
 
       {lookup.status === "no_relevant_results" && (
         <p>No law found in your jurisdiction for this clause type.</p>
@@ -37,16 +37,16 @@ export function ClauseLaw({
       )}
 
       {lookup.status === "results_found" && lookup.retrieval_id && (
-        <ul className="space-y-3">
+        <ul className="jx-stack">
           {lookup.sources.map((source) => (
             <li key={source.source_id}>
               <Link
-                className="font-semibold underline"
+                className="jx-link"
                 href={`/sources/${encodeURIComponent(source.source_id)}?retrieval_id=${encodeURIComponent(lookup.retrieval_id!)}&document_id=${encodeURIComponent(documentId)}`}
               >
                 {source.citation || source.title}
               </Link>
-              <p className="line-clamp-1 text-sm">{source.excerpt}</p>
+              <p className="jx-small">{source.excerpt}</p>
             </li>
           ))}
         </ul>

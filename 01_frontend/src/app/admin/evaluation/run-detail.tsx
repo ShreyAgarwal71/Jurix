@@ -23,32 +23,32 @@ export function RunDetailView({ detail }: { detail: RunDetail }) {
   const { run } = detail;
   const date = new Date(run.created_at).toLocaleString(undefined, { timeZoneName: "short" });
   return (
-    <section aria-labelledby="run-detail" className="space-y-6 border-t pt-6">
-      <h2 id="run-detail" className="text-2xl font-bold">
+    <section aria-labelledby="run-detail" className="jx-stack">
+      <h2 id="run-detail">
         Run of {date} at {shortCommit(run.git_commit)}
       </h2>
       {/* A failed run has no cases to show, so its error comes first. */}
       {detail.error && (
-        <p className="text-red-700 dark:text-red-300">Error: {detail.error.message}</p>
+        <p className="jx-error-text">Error: {detail.error.message}</p>
       )}
       {detail.retrieval_cases.length > 0 && (
         <RetrievalSection cases={detail.retrieval_cases} score={run.retrieval} />
       )}
       {detail.answer_cases.length > 0 && (
-        <section aria-labelledby="run-answers" className="space-y-3">
-          <h3 id="run-answers" className="text-xl font-semibold">
+        <section aria-labelledby="run-answers" className="jx-stack">
+          <h3 id="run-answers">
             Answer cases
           </h3>
           <ReadabilityLine answers={run.answers} />
           {detail.answer_cases.map((answerCase) => (
             <AnswerCaseDetails key={answerCase.case_id} answerCase={answerCase} />
           ))}
-          <p className="text-sm">{detail.case_treatment_notice}</p>
+          <p className="jx-small">{detail.case_treatment_notice}</p>
         </section>
       )}
       {detail.contract_cases.length > 0 && (
-        <section aria-labelledby="run-contracts" className="space-y-3">
-          <h3 id="run-contracts" className="text-xl font-semibold">
+        <section aria-labelledby="run-contracts" className="jx-stack">
+          <h3 id="run-contracts">
             Sample contracts
           </h3>
           {detail.contract_cases.map((contractCase) => (
@@ -58,9 +58,9 @@ export function RunDetailView({ detail }: { detail: RunDetail }) {
       )}
       <ComparisonSection detail={detail} />
       {detail.report_markdown !== null && (
-        <details className="rounded-lg border p-3">
-          <summary className="cursor-pointer font-semibold">Markdown report</summary>
-          <pre className="whitespace-pre-wrap text-xs">{detail.report_markdown}</pre>
+        <details className="jx-card">
+          <summary className="jx-label cursor-pointer">Markdown report</summary>
+          <pre className="jx-xs whitespace-pre-wrap">{detail.report_markdown}</pre>
         </details>
       )}
     </section>
@@ -78,39 +78,41 @@ function RetrievalSection({
   score: RetrievalScore | null;
 }) {
   return (
-    <section aria-labelledby="run-retrieval" className="space-y-3">
-      <h3 id="run-retrieval" className="text-xl font-semibold">
+    <section aria-labelledby="run-retrieval" className="jx-stack">
+      <h3 id="run-retrieval">
         Retrieval
       </h3>
       {score && (
-        <p className="font-semibold">
+        <p className="jx-label">
           {score.result === "pass" ? "PASS" : "FAIL"}: {score.passed} of {score.total} found in
           the top {score.top_n}
         </p>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <div className="jx-table-wrap" role="region" tabIndex={0} aria-label="Retrieval results">
+          <table className="jx-table">
           <thead>
-            <tr className="border-b">
-              <th className="py-1 pr-3">Question</th>
-              <th className="py-1 pr-3">Expected source</th>
-              <th className="py-1 pr-3">Rank</th>
-              <th className="py-1 pr-3">Source found</th>
-              <th className="py-1">Pass</th>
+            <tr>
+              <th>Question</th>
+              <th>Expected source</th>
+              <th>Rank</th>
+              <th>Source found</th>
+              <th>Pass</th>
             </tr>
           </thead>
           <tbody>
             {cases.map((result) => (
-              <tr key={result.id} className="border-b align-top last:border-0">
-                <td className="py-2 pr-3">{result.question}</td>
-                <td className="py-2 pr-3">{result.expected.join(" or ")}</td>
-                <td className="py-2 pr-3">{result.found_rank ?? "not found"}</td>
-                <td className="py-2 pr-3">{result.found_citation}</td>
-                <td className="py-2 font-semibold">{result.passed ? "PASS" : "FAIL"}</td>
+              <tr key={result.id} className="align-top">
+                <td>{result.question}</td>
+                <td>{result.expected.join(" or ")}</td>
+                <td>{result.found_rank ?? "not found"}</td>
+                <td>{result.found_citation}</td>
+                <td>{result.passed ? "PASS" : "FAIL"}</td>
               </tr>
             ))}
           </tbody>
         </table>
+          </div>
       </div>
     </section>
   );
@@ -133,7 +135,7 @@ function ReadabilityLine({ answers }: { answers: AnswerScores | null }) {
         Average Flesch-Kincaid grade {answers.average_grade} against the target of grade 8 to 10
         (NFR-08): {READABILITY[answers.readability_status]}
       </p>
-      <p className="text-sm">
+      <p className="jx-small">
         Measured in {answers.readability_measured_cases} of {answers.total} answer cases.
       </p>
     </>
@@ -146,9 +148,9 @@ function ReadabilityLine({ answers }: { answers: AnswerScores | null }) {
 function AnswerCaseDetails({ answerCase }: { answerCase: AnswerCase }) {
   const { answer, readability } = answerCase;
   return (
-    <details className="rounded-lg border p-3">
-      <summary className="cursor-pointer font-semibold">{answerCase.label}</summary>
-      <div className="mt-2 space-y-2 text-sm">
+    <details className="jx-card">
+      <summary className="jx-label cursor-pointer">{answerCase.label}</summary>
+      <div className="jx-stack-sm jx-small">
         <p>Status: {CASE_STATUS[answerCase.status]}</p>
         <p>Words: {answerCase.word_count ?? "not counted"}</p>
         <p>Every kept sentence cited: {answerCase.every_sentence_cited ? "yes" : "no"}</p>
@@ -160,7 +162,7 @@ function AnswerCaseDetails({ answerCase }: { answerCase: AnswerCase }) {
             : `Flesch-Kincaid grade ${readability.grade} (${READABILITY[readability.status]})`}
         </p>
         {answerCase.error && (
-          <p className="text-red-700 dark:text-red-300">Error: {answerCase.error.message}</p>
+          <p className="jx-error-text">Error: {answerCase.error.message}</p>
         )}
         {answer?.status === "insufficient_support" && <p>{answer.message}</p>}
         {answer && answer.sentences.length > 0 && (
@@ -186,7 +188,7 @@ function AnswerCaseDetails({ answerCase }: { answerCase: AnswerCase }) {
         {answerCase.answer_text !== null && (
           <details>
             <summary className="cursor-pointer">Answer text as evaluated</summary>
-            <p className="mt-1">{answerCase.answer_text}</p>
+            <p>{answerCase.answer_text}</p>
           </details>
         )}
       </div>
@@ -199,9 +201,9 @@ function AnswerCaseDetails({ answerCase }: { answerCase: AnswerCase }) {
 function ContractCaseDetails({ contractCase }: { contractCase: ContractCase }) {
   const total = contractCase.total_clauses;
   return (
-    <details className="rounded-lg border p-3">
-      <summary className="cursor-pointer font-semibold">{contractCase.label}</summary>
-      <div className="mt-2 space-y-2 text-sm">
+    <details className="jx-card">
+      <summary className="jx-label cursor-pointer">{contractCase.label}</summary>
+      <div className="jx-stack-sm jx-small">
         <p>Status: {CASE_STATUS[contractCase.status]}</p>
         <p>
           Clauses explained: {contractCase.explained_clauses} of {total}
@@ -213,31 +215,33 @@ function ContractCaseDetails({ contractCase }: { contractCase: ContractCase }) {
           Not flagged by the advice check: {contractCase.advice_not_flagged} of {total}
         </p>
         {contractCase.error && (
-          <p className="text-red-700 dark:text-red-300">Error: {contractCase.error.message}</p>
+          <p className="jx-error-text">Error: {contractCase.error.message}</p>
         )}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <div className="jx-table-wrap" role="region" tabIndex={0} aria-label={`${contractCase.label}: clause results`}>
+            <table className="jx-table">
             <thead>
-              <tr className="border-b">
-                <th className="py-1 pr-3">Clause</th>
-                <th className="py-1 pr-3">Explanation</th>
-                <th className="py-1 pr-3">Words</th>
-                <th className="py-1">Advice check</th>
+              <tr>
+                <th>Clause</th>
+                <th>Explanation</th>
+                <th>Words</th>
+                <th>Advice check</th>
               </tr>
             </thead>
             <tbody>
               {contractCase.clauses.map((clause) => (
-                <tr key={clause.position} className="border-b align-top last:border-0">
-                  <td className="py-2 pr-3">{clause.position}</td>
-                  <td className="py-2 pr-3">
+                <tr key={clause.position} className="align-top">
+                  <td>{clause.position}</td>
+                  <td>
                     {clause.explanation === null ? "not explained" : "explained"}
                   </td>
-                  <td className="py-2 pr-3">{clause.word_count ?? "—"}</td>
-                  <td className="py-2">{ADVICE[clause.advice_check]}</td>
+                  <td>{clause.word_count ?? "—"}</td>
+                  <td>{ADVICE[clause.advice_check]}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </details>
@@ -249,37 +253,39 @@ function ContractCaseDetails({ contractCase }: { contractCase: ContractCase }) {
 function ComparisonSection({ detail }: { detail: RunDetail }) {
   const { comparison } = detail;
   return (
-    <section aria-labelledby="run-comparison" className="space-y-3">
-      <h3 id="run-comparison" className="text-xl font-semibold">
+    <section aria-labelledby="run-comparison" className="jx-stack">
+      <h3 id="run-comparison">
         Compared with the previous run
       </h3>
       {comparison ? (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <div className="jx-table-wrap" role="region" tabIndex={0} aria-label="Comparison with the previous run">
+            <table className="jx-table">
             <thead>
-              <tr className="border-b">
-                <th className="py-1 pr-3">Score</th>
-                <th className="py-1 pr-3">Previous</th>
-                <th className="py-1 pr-3">New</th>
-                <th className="py-1">Change</th>
+              <tr>
+                <th>Score</th>
+                <th>Previous</th>
+                <th>New</th>
+                <th>Change</th>
               </tr>
             </thead>
             <tbody>
               {comparison.metrics.map((metric) => (
-                <tr key={metric.name} className="border-b align-top last:border-0">
-                  <td className="py-2 pr-3">{METRIC_LABELS[metric.name]}</td>
-                  <td className="py-2 pr-3">{metric.previous ?? "—"}</td>
-                  <td className="py-2 pr-3">{metric.current ?? "—"}</td>
-                  <td className="py-2">
+                <tr key={metric.name} className="align-top">
+                  <td>{METRIC_LABELS[metric.name]}</td>
+                  <td>{metric.previous ?? "—"}</td>
+                  <td>{metric.current ?? "—"}</td>
+                  <td>
                     {DIRECTION[metric.direction]}
                     {metric.regression && (
-                      <strong className="ml-2 text-red-700 dark:text-red-300">Regression</strong>
+                      <strong className="jx-error-text">Regression</strong>
                     )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       ) : (
         <p>

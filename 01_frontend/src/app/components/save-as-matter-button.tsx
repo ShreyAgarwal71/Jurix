@@ -9,7 +9,7 @@ import { createMatter } from "@/lib/matters";
 
 // "Save as a matter" on the results and answer pages (US-01-F, T-55): the server names the new
 // matter from the research request, and its page opens.
-export function SaveAsMatterButton({ queryId }: { queryId: string }) {
+export function SaveAsMatterButton({ queryId, primary = false }: { queryId: string; primary?: boolean }) {
   const { getToken } = useAuth();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -32,7 +32,7 @@ export function SaveAsMatterButton({ queryId }: { queryId: string }) {
     <>
       <button
         type="button"
-        className="rounded border px-3 py-1 font-semibold"
+        className={`jx-btn ${primary ? "jx-btn-primary" : ""}`.trim()}
         onClick={save}
         disabled={saving}
       >

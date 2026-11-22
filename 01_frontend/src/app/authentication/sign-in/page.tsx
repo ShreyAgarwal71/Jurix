@@ -146,16 +146,16 @@ export default function Page() {
   };
   if (!isLoaded) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-black text-white">
-        <p className="text-neutral-400">Loading...</p>
+      <main className="jx-auth">
+        <p className="jx-muted">Loading...</p>
       </main>
     );
   }
   // Clerk signed them in; checking the Jurix profile
   if (postAuth === "working") {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-black text-white">
-        <p className="text-neutral-400">Signing you in...</p>
+      <main className="jx-auth">
+        <p className="jx-muted">Signing you in...</p>
       </main>
     );
   }
@@ -163,13 +163,13 @@ export default function Page() {
   // Clerk signed them in but the profile check failed: retry, don't dead-end
   if (postAuth === "failed") {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
-        <div className="w-full max-w-xl space-y-6">
+      <main className="jx-auth flex-col gap-6">
+        <div className="jx-card jx-auth-card jx-stack">
           {errorMessage && (
-            <ErrorNotice messageClassName="text-red-300" error={errorMessage} onRetry={finishSignIn} />
+            <ErrorNotice error={errorMessage} onRetry={finishSignIn} />
           )}
 
-          <Link href="/authentication/sign-in" className="underline">Return to sign in</Link>
+          <Link href="/authentication/sign-in" className="jx-link">Return to sign in</Link>
         </div>
       </main>
     );
@@ -178,13 +178,13 @@ export default function Page() {
   // Already signed in: give them a way on instead of a dead end
   if (signIn.status === "complete" || isSignedIn) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
+      <main className="jx-auth flex-col gap-6">
         {errorMessage && (
-          <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
+          <ErrorNotice error={errorMessage} />
         )}
 
-        <p className="text-neutral-400">You&apos;re already signed in.</p>
-        <Link href="/" className="underline">
+        <p className="jx-muted">You&apos;re already signed in.</p>
+        <Link href="/" className="jx-link">
           Go to homepage
         </Link>
       </main>
@@ -192,24 +192,25 @@ export default function Page() {
   }
 
   return (
-    <main className="min-h-screen bg-black px-6 text-white">
-      <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col">
+    <main className="jx-auth">
+      <div className="jx-card jx-auth-card">
         {/* Main content */}
-        <div className="flex flex-1 flex-col justify-center py-12">
+        <div className="jx-stack">
           {/* Header */}
-          <div className="text-center">
-            <h1 className="text-[40px] font-semibold leading-tight tracking-[-0.03em]">
+          <div className="jx-stack-sm text-center">
+            <span className="jx-seal mx-auto" aria-hidden="true">§</span>
+            <h1>
               Sign in
             </h1>
           </div>
 
           {/* Form */}
-          <div className="mt-12">
+          <div className="jx-stack">
             {/* Google */}
             <button
               type="button"
               onClick={() => signInWithGoogle("oauth_google")}
-              className="mb-5 flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] border border-neutral-800 bg-neutral-900 text-[16px] transition hover:bg-neutral-800"
+              className="jx-btn w-full"
             >
               <span>Continue with Google</span>
             </button>
@@ -218,26 +219,26 @@ export default function Page() {
             <button
               type="button"
               onClick={() => signInWithLinkedIn("oauth_linkedin_oidc")}
-              className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] border border-neutral-800 bg-neutral-900 text-[16px] transition hover:bg-neutral-800"
+              className="jx-btn w-full"
             >
               <span>Continue with LinkedIn</span>
             </button>
 
             {/* Divider */}
-            <div className="my-9 flex items-center gap-4">
-              <div className="h-px flex-1 bg-gray-200" />
-              <span className="text-[14px] text-text-gray-400">
+            <div className="flex items-center gap-4">
+              <div className="h-px flex-1 bg-(--jx-rule)" />
+              <span className="jx-xs jx-muted">
                 or sign in with email
               </span>
-              <div className="h-px flex-1 bg-gray-200" />
+              <div className="h-px flex-1 bg-(--jx-rule)" />
             </div>
 
-            <form className="space-y-6" onSubmit={handleSubmit}>
+            <form className="jx-stack" onSubmit={handleSubmit}>
               {/* Email */}
-              <div>
+              <div className="jx-field">
                 <label
                   htmlFor="email"
-                  className="mb-2 block text-[15px] font-medium"
+                  className="jx-label"
                 >
                   Email address
                 </label>
@@ -250,15 +251,15 @@ export default function Page() {
                   autoComplete="email"
                   value={emailAddress}
                   onChange={(e) => setEmailAddress(e.target.value)}
-                  className="h-[52px] w-full rounded-[9px] border border-neutral-800 bg-neutral-900 px-4 text-[16px] text-white outline-none placeholder:text-neutral-500 transition focus:border-neutral-500 focus:ring-2 focus:ring-white/10"
+                  className="jx-input"
                 />
               </div>
 
               {/* Password */}
-              <div>
+              <div className="jx-field">
                 <label
                   htmlFor="password"
-                  className="mb-2 block text-[15px] font-medium"
+                  className="jx-label"
                 >
                   Password
                 </label>
@@ -272,27 +273,27 @@ export default function Page() {
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="h-[52px] w-full rounded-[9px] border border-neutral-800 bg-neutral-900 px-4 text-[16px] text-white outline-none placeholder:text-neutral-500 transition focus:border-neutral-500 focus:ring-2 focus:ring-white/10"
+                    className="jx-input"
                   />
                 </div>
               </div>
 
               {errorMessage && (
-                <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
+                <ErrorNotice error={errorMessage} />
               )}
 
               {/* Forgot / Create account */}
-              <div className="flex items-center justify-between">
+              <div className="jx-spread jx-small">
                 <Link
                   href="/authentication/reset-password"
-                  className="text-[14px] transition hover:text-gray-700"
+                  className="jx-link"
                 >
                   Forgot password?
                 </Link>
 
                 <Link
                   href="/authentication/sign-up"
-                  className="flex items-center gap-2 text-[14px] font-semibold transition hover:opacity-70 underline"
+                  className="jx-link font-semibold"
                 >
                   Create an account
                 </Link>
@@ -302,7 +303,7 @@ export default function Page() {
               <button
                 type="submit"
                 disabled={fetchStatus === "fetching"}
-                className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99]"
+                className="jx-btn jx-btn-primary w-full"
               >
                 <span>
                   {fetchStatus === "fetching" ? "Signing in..." : "Sign in"}

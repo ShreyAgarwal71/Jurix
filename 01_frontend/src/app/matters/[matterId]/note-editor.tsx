@@ -46,13 +46,13 @@ export function NoteEditor({ id, initial = "", saveLabel, onSave, onCancel }: Pr
   }
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate className="space-y-3 rounded-lg border p-4">
-      <fieldset disabled={saving} className="space-y-3">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Note view">
+    <form ref={formRef} onSubmit={submit} noValidate className="jx-card jx-stack">
+      <fieldset disabled={saving} className="jx-stack">
+        <div className="jx-actions" role="group" aria-label="Note view">
           <button
             type="button"
             aria-pressed={!previewing}
-            className="rounded-lg border px-3 py-1 aria-pressed:font-semibold"
+            className="jx-btn jx-btn-sm aria-pressed:font-semibold"
             onClick={() => setPreviewing(false)}
           >
             Write
@@ -60,42 +60,42 @@ export function NoteEditor({ id, initial = "", saveLabel, onSave, onCancel }: Pr
           <button
             type="button"
             aria-pressed={previewing}
-            className="rounded-lg border px-3 py-1 aria-pressed:font-semibold"
+            className="jx-btn jx-btn-sm aria-pressed:font-semibold"
             onClick={() => setPreviewing(true)}
           >
             Preview
           </button>
         </div>
         {previewing ? (
-          <div aria-label="Note preview" className="min-h-24 space-y-2 rounded-lg border p-3">
+          <div aria-label="Note preview" className="jx-card jx-stack-sm">
             {body.trim() ? renderMarkdown(body) : <p>Nothing to preview yet.</p>}
           </div>
         ) : (
-          <div>
-            <label htmlFor={id} className="block font-semibold">Note</label>
+          <div className="jx-field">
+            <label htmlFor={id} className="jx-label">Note</label>
             <textarea
               id={id}
               rows={6}
               value={body}
               onChange={(e) => setBody(e.target.value)}
               aria-describedby={`${id}-help`}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-textarea"
             />
-            <p id={`${id}-help`} className="text-sm">
+            <p id={`${id}-help`} className="jx-small">
               Markdown works: **bold**, *italic*, lists starting with - or 1., and
               [links](https://example.com).
             </p>
           </div>
         )}
         {error && <ErrorNotice error={error} onRetry={() => formRef.current?.requestSubmit()} retrying={saving} />}
-        <div className="flex flex-wrap gap-3">
+        <div className="jx-actions">
           <button
             type="submit"
-            className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
+            className="jx-btn jx-btn-primary"
           >
             {saving ? "Saving…" : saveLabel}
           </button>
-          <button type="button" className="rounded-lg border px-5 py-3" onClick={onCancel}>
+          <button type="button" className="jx-btn" onClick={onCancel}>
             Cancel
           </button>
         </div>

@@ -4,6 +4,7 @@ import { ErrorNotice } from "@/app/components/error-notice";
 
 import { useAuth } from "@clerk/nextjs";
 import { useId, useState, type FormEvent } from "react";
+import { Loading } from "@/app/components/ui";
 import {
   addMatterItem,
   createMatter,
@@ -24,9 +25,10 @@ type Props = {
   itemType?: ItemType;
   itemId: string;
   label?: string;
+  small?: boolean;
 };
 
-export function AddToMatterButton({ itemType, itemId, label }: Props) {
+export function AddToMatterButton({ itemType, itemId, label, small = true }: Props) {
   const { getToken } = useAuth();
   const nameId = useId();
   const [open, setOpen] = useState(false);
@@ -92,27 +94,27 @@ export function AddToMatterButton({ itemType, itemId, label }: Props) {
   }
 
   return (
-    <div className="space-y-2">
+    <div className="jx-stack-sm">
       <button
         type="button"
         aria-expanded={open}
         aria-label={label && !added ? `Add ${label} to matter` : undefined}
-        className="rounded border px-3 py-1 text-left font-semibold wrap-break-word"
+        className={`jx-btn ${small ? "jx-btn-sm" : ""} text-left wrap-break-word`}
         onClick={toggle}
       >
         {added ? `Added to ${added}` : "Add to matter"}
       </button>
       {open && (
-        <div role="group" aria-label="Add to matter" className="space-y-3 rounded border p-3">
-          {!matters && !error && <p role="status">Loading your matters…</p>}
-          {matters && matters.length === 0 && !created && <p>You have no matters yet.</p>}
+        <div role="group" aria-label="Add to matter" className="jx-card jx-stack">
+          {!matters && !error && <Loading label="Loading your matters…" />}
+          {matters && matters.length === 0 && !created && <p className="jx-small jx-muted">You have no matters yet.</p>}
           {matters && matters.length > 0 && !created && (
-            <ul className="space-y-1">
+            <ul className="jx-stack-sm">
               {matters.map((matter) => (
                 <li key={matter.id}>
                   <button
                     type="button"
-                    className="text-left underline wrap-break-word disabled:opacity-50"
+                    className="jx-link text-left wrap-break-word"
                     disabled={busy}
                     onClick={() => run(() => attach(matter), matter)}
                   >
@@ -124,19 +126,19 @@ export function AddToMatterButton({ itemType, itemId, label }: Props) {
             </ul>
           )}
           {matters && !created && (
-            <form onSubmit={submit} noValidate className="space-y-2">
-              <label htmlFor={nameId} className="block font-semibold">New matter</label>
+            <form onSubmit={submit} noValidate className="jx-field">
+              <label htmlFor={nameId} className="jx-label">New matter</label>
               <input
                 id={nameId}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={MATTER_NAME_CHARACTERS}
                 required
-                className="w-full rounded border p-2"
+                className="jx-input"
               />
               <button
                 type="submit"
-                className="rounded border px-3 py-1 font-semibold disabled:opacity-50"
+                className="jx-btn jx-btn-sm self-start"
                 disabled={busy}
               >
                 {busy ? "Saving…" : "Create and add"}
@@ -144,12 +146,9 @@ export function AddToMatterButton({ itemType, itemId, label }: Props) {
             </form>
           )}
           {created && (
-            <div className="space-y-2">
-              <p className="wrap-break-word">
-                Created {created.name}, but the item wasn&apos;t added.
-              </p>
-
-            </div>
+            <p className="wrap-break-word">
+              Created {created.name}, but the item wasn&apos;t added.
+            </p>
           )}
           {error && <ErrorNotice error={error} retrying={busy} onRetry={failedAction ? () => {
             if (failedAction === "load") void load();

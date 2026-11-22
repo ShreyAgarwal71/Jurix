@@ -72,22 +72,22 @@ export function EditMatterForm({ matter, onSaved }: Props) {
   }
 
   return (
-    <section aria-labelledby="edit-matter" className="space-y-4 rounded-lg border p-4">
-      <h2 id="edit-matter" className="text-xl font-semibold">Edit matter</h2>
-      <form ref={formRef} onSubmit={submit} noValidate>
-        <fieldset disabled={saving} className="space-y-4">
-          <div>
-            <label htmlFor="edit-matter-name" className="block font-semibold">Name</label>
+    <details aria-labelledby="edit-matter" className="jx-card">
+      <summary id="edit-matter" className="jx-label cursor-pointer">Edit matter</summary>
+      <form ref={formRef} onSubmit={submit} noValidate className="mt-4">
+        <fieldset disabled={saving} className="jx-stack">
+          <div className="jx-field">
+            <label htmlFor="edit-matter-name" className="jx-label">Name</label>
             <input
               id="edit-matter-name"
               value={name}
               onChange={(e) => edited(setName)(e.target.value)}
               required
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-input"
             />
           </div>
-          <div>
-            <label htmlFor="edit-matter-description" className="block font-semibold">
+          <div className="jx-field">
+            <label htmlFor="edit-matter-description" className="jx-label">
               Description (optional)
             </label>
             <textarea
@@ -95,18 +95,18 @@ export function EditMatterForm({ matter, onSaved }: Props) {
               rows={3}
               value={description}
               onChange={(e) => edited(setDescription)(e.target.value)}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-textarea"
             />
           </div>
-          <div>
-            <label htmlFor="edit-matter-jurisdiction" className="block font-semibold">
+          <div className="jx-field">
+            <label htmlFor="edit-matter-jurisdiction" className="jx-label">
               Jurisdiction (optional)
             </label>
             <select
               id="edit-matter-jurisdiction"
               value={jurisdiction}
               onChange={(e) => edited(setJurisdiction)(e.target.value as Jurisdiction | "")}
-              className="mt-2 w-full rounded-lg border p-3 bg-background"
+              className="jx-select"
             >
               <option value="">None</option>
               {Object.entries(JURISDICTIONS).map(([code, label]) => (
@@ -114,41 +114,41 @@ export function EditMatterForm({ matter, onSaved }: Props) {
               ))}
             </select>
           </div>
-          <div>
-            <label htmlFor="edit-matter-status" className="block font-semibold">Status</label>
+          <div className="jx-field">
+            <label htmlFor="edit-matter-status" className="jx-label">Status</label>
             <select
               id="edit-matter-status"
               value={status}
               onChange={(e) => edited(setStatus)(e.target.value as MatterStatus)}
-              className="mt-2 w-full rounded-lg border p-3 bg-background"
+              className="jx-select"
             >
               <option value="open">Open</option>
               <option value="archived">Archived</option>
             </select>
           </div>
-          <div>
-            <label htmlFor="edit-matter-tags" className="block font-semibold">
+          <div className="jx-field">
+            <label htmlFor="edit-matter-tags" className="jx-label">
               Tags (optional, separated by commas)
             </label>
             <input
               id="edit-matter-tags"
               value={tags}
               onChange={(e) => edited(setTags)(e.target.value)}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-input"
             />
           </div>
           {error && <ErrorNotice error={error} onRetry={() => formRef.current?.requestSubmit()} retrying={saving} />}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="jx-actions justify-end">
+            {saved && <p role="status" className="jx-badge jx-badge-success">Saved</p>}
             <button
               type="submit"
-              className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
+              className="jx-btn jx-btn-primary"
             >
               {saving ? "Saving…" : "Save changes"}
             </button>
-            {saved && <p role="status">Saved</p>}
           </div>
         </fieldset>
       </form>
-    </section>
+    </details>
   );
 }

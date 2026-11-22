@@ -18,30 +18,33 @@ import {
 
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { HistoryComparison } from "./comparison";
+import { Badge, EmptyState, Loading, PageHead } from "@/app/components/ui";
 
 function Failure({ error, retry }: { error: Error; retry?: () => void }) {
   const terms =
     error instanceof ApiError && error.code === "terms_acceptance_required";
 
   return (
-    <div className="space-y-2">
-      <p role="alert">{error.message}</p>
+    <div className="jx-callout jx-callout-danger">
+      <div>
+        <p role="alert" className="jx-callout-title">{error.message}</p>
 
-      {terms ? (
-        <Link href="/terms" className="underline">
-          Open the research terms
-        </Link>
-      ) : (
-        retry && (
-          <button
-            type="button"
-            className="rounded border px-4 py-2"
-            onClick={retry}
-          >
-            Try again
-          </button>
-        )
-      )}
+        {terms ? (
+          <Link href="/terms" className="jx-btn jx-btn-sm">
+            Open the research terms
+          </Link>
+        ) : (
+          retry && (
+            <button
+              type="button"
+              className="jx-btn jx-btn-sm"
+              onClick={retry}
+            >
+              Try again
+            </button>
+          )
+        )}
+      </div>
     </div>
   );
 }
@@ -56,21 +59,30 @@ export default function HistoryPage() {
   const { isLoaded, isSignedIn, userId } = useAuth();
 
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Past searches</h1>
+    <>
+      <PageHead
+        title="Past searches"
+        description="Every research request you've made, newest first. Open one to pick up where you left off, or run it again to see whether the law Jurix finds has changed."
+        actions={
+          <Link href="/research" className="jx-btn jx-btn-primary">
+            New research
+          </Link>
+        }
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
 
-      <DisclaimerBanner />
-
-      {!isLoaded ? (
-        <p role="status">Loading…</p>
-      ) : !isSignedIn ? (
-        <Link href="/authentication/sign-in" className="underline">
-          Sign in to see your past searches
-        </Link>
-      ) : (
-        <History key={userId ?? "signed-in"} />
-      )}
-    </main>
+        {!isLoaded ? (
+          <Loading label="Loading…" />
+        ) : !isSignedIn ? (
+          <Link href="/authentication/sign-in" className="jx-btn jx-btn-primary self-start">
+            Sign in to see your past searches
+          </Link>
+        ) : (
+          <History key={userId ?? "signed-in"} />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -207,7 +219,7 @@ function History() {
   }
 
   if (loading) {
-    return <p role="status">Loading your past searches…</p>;
+    return <Loading label="Loading your past searches…" />;
   }
 
   if (error) {
@@ -217,31 +229,38 @@ function History() {
   return (
     <>
       {entries.length === 0 ? (
-        <div className="space-y-3">
-          <p>You have no past searches yet.</p>
-
-          <Link
-            href="/research"
-            className="inline-block rounded bg-blue-700 px-5 py-3 text-white"
-          >
-            Start a new research request
-          </Link>
-        </div>
+        <EmptyState
+          sentence="You have no past searches yet."
+          action="Start a new research request"
+          href="/research"
+        />
       ) : (
         <>
-          <ol className="space-y-4" aria-label="Past research requests">
+          <ol className="jx-stack" aria-label="Past research requests">
             {entries.map((row) => (
               <li
                 key={row.query_id}
-                className="space-y-3 rounded-lg border p-4"
+                className="jx-card jx-stack-sm"
               >
-                <h2 className="break-words whitespace-pre-wrap text-lg font-semibold">
-                  {row.description_first_line}
-                </h2>
+                <div className="jx-spread flex-nowrap items-start">
+                  <h2 className="wrap-break-word whitespace-pre-wrap jx-card-title min-w-0">
+                    {row.description_first_line}
+                  </h2>
+                  <Badge
+                    tone={
+                      row.outcome === "answered"
+                        ? "success"
+                        : row.outcome === "no_answer"
+                          ? "warning"
+                          : "neutral"
+                    }
+                  >
+                    {OUTCOMES[row.outcome]}
+                  </Badge>
+                </div>
 
-                <p>{scopeLabel(row.jurisdiction, row.issue_category)}</p>
-
-                <p>
+                <p className="jx-xs jx-muted">
+                  <span>{scopeLabel(row.jurisdiction, row.issue_category)}</span> ·{" "}
                   {row.created_at ? (
                     <time dateTime={row.created_at}>
                       {historyTime(row.created_at)}
@@ -251,13 +270,11 @@ function History() {
                   )}
                 </p>
 
-                <p className="font-semibold">{OUTCOMES[row.outcome]}</p>
-
                 {row.saved_in_matters.map((matter) => (
-                  <p key={matter.matter_id}>
+                  <p key={matter.matter_id} className="jx-small">
                     Saved in{" "}
                     <Link
-                      className="underline"
+                      className="jx-link"
                       href={`/matters/${encodeURIComponent(matter.matter_id)}`}
                     >
                       {matter.name}
@@ -265,10 +282,10 @@ function History() {
                   </p>
                 ))}
 
-                <div className="flex flex-wrap gap-3">
+                <div className="jx-actions">
                   <Link
                     href={historyHref(row)}
-                    className="rounded border px-4 py-2"
+                    className="jx-btn jx-btn-sm jx-btn-primary"
                     aria-label={`Open: ${row.description_first_line}`}
                   >
                     Open
@@ -281,14 +298,14 @@ function History() {
                     disabled={
                       busyId !== null || row.facts_status !== "confirmed"
                     }
-                    className="rounded border px-4 py-2 disabled:opacity-50"
+                    className="jx-btn jx-btn-sm"
                   >
                     {busyId === row.query_id ? "Running again…" : "Run again"}
                   </button>
                 </div>
 
                 {row.facts_status !== "confirmed" && (
-                  <p className="text-sm">
+                  <p className="jx-hint">
                     Open this request and confirm its facts before running
                     again.
                   </p>
@@ -302,7 +319,7 @@ function History() {
               type="button"
               disabled={loadingMore}
               onClick={more}
-              className="rounded border px-4 py-2 disabled:opacity-50"
+              className="jx-btn self-start"
             >
               {loadingMore ? "Loading more…" : "Load more searches"}
             </button>
@@ -312,7 +329,7 @@ function History() {
         </>
       )}
 
-      {busyId && <p role="status">Running your search again…</p>}
+      {busyId && <Loading label="Running your search again…" />}
 
       {rerunError && (
         <Failure error={rerunError.error} retry={() => rerun(rerunError.row)} />

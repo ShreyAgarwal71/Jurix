@@ -163,18 +163,18 @@ export function ClassificationControls({ document, onChanged }: Props) {
       : "");
 
   return (
-    <section aria-labelledby="risk-controls-heading" className="space-y-3">
-      <h3 id="risk-controls-heading" className="font-semibold">
+    <section aria-labelledby="risk-controls-heading" className="jx-stack">
+      <h3 id="risk-controls-heading">
         Risk labels
       </h3>
 
-      <p className="text-sm">
+      <p className="jx-small">
         Labels identify clause types, not whether they are enforceable.
       </p>
 
       {settingsError && <p role="status">{settingsError}</p>}
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="jx-actions items-end">
         <label className="flex flex-col gap-1" htmlFor="risk-jurisdiction">
           Jurisdiction
           <select
@@ -185,7 +185,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
               touched.current = true;
               setJurisdiction(event.target.value as Jurisdiction | "");
             }}
-            className="min-h-11 rounded-lg border bg-inherit px-3"
+            className="jx-select"
           >
             <option value="">Choose a jurisdiction</option>
             <option value="US-IN">Indiana + federal law</option>
@@ -203,7 +203,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
               explaining ||
               (processing && !pollPaused)
             }
-            className="min-h-11 rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
+            className="jx-btn"
           >
             {submitting
               ? "Starting…"

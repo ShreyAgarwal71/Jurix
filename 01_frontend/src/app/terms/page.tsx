@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
+import { Loading, PageHead } from "../components/ui";
 
 type Terms = { version: string; content: string };
 
@@ -58,29 +59,34 @@ export default function TermsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Research terms</h1>
-      <DisclaimerBanner />
-      <ErrorNotice error={error} retrying={saving} onRetry={() => {
-        if (failedStep === "accept") formRef.current?.requestSubmit();
-        else { setError(null); setLoadRetry(n => n + 1); }
-      }} />
-      {error instanceof ApiError && error.code === "terms_version_changed" && (
-        <button type="button" className="underline" onClick={() => {
-          setAccepted(false); setTerms(null); setError(null); setLoadRetry(n => n + 1);
-        }}>Review updated terms</button>
-      )}
-      {!terms && !error && <p role="status">Loading terms…</p>}
-      {terms && <section className="space-y-3"><p className="text-sm">Version {terms.version}</p><p>{terms.content}</p></section>}
-      {isLoaded && isSignedIn && terms && !alreadyAccepted && (
-        <form ref={formRef} onSubmit={submit} className="space-y-4">
-          <p>Confirm the current terms to finish setting up your Jurix profile or continue using research.</p>
-          <label className="flex items-start gap-3"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} className="mt-1" />I accept these terms and understand that Jurix provides research, not legal advice.</label>
-          <button disabled={!accepted || saving} className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50">{saving ? "Saving…" : "Accept and continue"}</button>
-        </form>
-      )}
-      {alreadyAccepted && <Link href="/research" className="underline">Current terms accepted. Continue to research.</Link>}
-      {isLoaded && !isSignedIn && <p><Link className="underline" href="/authentication/sign-up">Create an account</Link> or <Link className="underline" href="/authentication/sign-in">sign in</Link> to continue.</p>}
-    </main>
+    <>
+      <PageHead
+        title="Research terms"
+        description="Read what Jurix is and isn't before you start. Accept the terms to save research requests and documents."
+      />
+      <div className="jx-stack jx-read">
+        <DisclaimerBanner />
+        <ErrorNotice error={error} retrying={saving} onRetry={() => {
+          if (failedStep === "accept") formRef.current?.requestSubmit();
+          else { setError(null); setLoadRetry(n => n + 1); }
+        }} />
+        {error instanceof ApiError && error.code === "terms_version_changed" && (
+          <button type="button" className="jx-btn jx-btn-sm jx-btn-ghost" onClick={() => {
+            setAccepted(false); setTerms(null); setError(null); setLoadRetry(n => n + 1);
+          }}>Review updated terms</button>
+        )}
+        {!terms && !error && <Loading label="Loading terms…" />}
+        {terms && <section className="jx-stack"><p className="jx-small">Version {terms.version}</p><p>{terms.content}</p></section>}
+        {isLoaded && isSignedIn && terms && !alreadyAccepted && (
+          <form ref={formRef} onSubmit={submit} className="jx-stack">
+            <p>Confirm the current terms to finish setting up your Jurix profile or continue using research.</p>
+            <label className="jx-check"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} />I accept these terms and understand that Jurix provides research, not legal advice.</label>
+            <button disabled={!accepted || saving} className="jx-btn jx-btn-primary">{saving ? "Saving…" : "Accept and continue"}</button>
+          </form>
+        )}
+        {alreadyAccepted && <Link href="/research" className="jx-link">Current terms accepted. Continue to research.</Link>}
+        {isLoaded && !isSignedIn && <p><Link className="jx-link" href="/authentication/sign-up">Create an account</Link> or <Link className="jx-link" href="/authentication/sign-in">sign in</Link> to continue.</p>}
+      </div>
+    </>
   );
 }

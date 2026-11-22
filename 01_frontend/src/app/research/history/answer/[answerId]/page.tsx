@@ -12,6 +12,7 @@ import {
   type CannotAnswer,
 } from "@/lib/cannot-answer";
 
+import { AiWritten, Loading, PageHead } from "@/app/components/ui";
 import { DisclaimerBanner } from "../../../../components/disclaimer-banner";
 import { CannotAnswerPanel } from "../../../../components/cannot-answer-panel";
 import {
@@ -48,25 +49,31 @@ export default function SavedAnswerPage() {
   const { isLoaded, isSignedIn, userId } = useAuth();
 
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Saved research answer</h1>
+    <div className="jx-read mx-auto">
+      <PageHead
+        crumbs={[{ href: "/research/history", label: "Past searches" }]}
+        title="Saved research answer"
+        description="The answer as it was saved. Open a marker's source to read the passage it came from."
+        actions={
+          <Link className="jx-btn jx-btn-ghost" href="/research/history">
+            Back to Past searches
+          </Link>
+        }
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
 
-      <DisclaimerBanner />
-
-      <Link className="underline" href="/research/history">
-        Back to Past searches
-      </Link>
-
-      {!isLoaded ? (
-        <p role="status">Loading…</p>
-      ) : !isSignedIn ? (
-        <Link className="underline" href="/authentication/sign-in">
-          Sign in to see this answer
-        </Link>
-      ) : (
-        <Saved key={`${userId}:${answerId}`} answerId={answerId} />
-      )}
-    </main>
+        {!isLoaded ? (
+          <Loading label="Loading…" />
+        ) : !isSignedIn ? (
+          <Link className="jx-btn jx-btn-primary self-start" href="/authentication/sign-in">
+            Sign in to see this answer
+          </Link>
+        ) : (
+          <Saved key={`${userId}:${answerId}`} answerId={answerId} />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -116,32 +123,34 @@ function Saved({ answerId }: { answerId: string }) {
 
   if (error) {
     return (
-      <div className="space-y-3">
-        <p role="alert">{error.message}</p>
+      <div className="jx-callout jx-callout-danger">
+        <div>
+          <p role="alert" className="jx-callout-title">{error.message}</p>
 
-        {error instanceof ApiError &&
-        error.code === "terms_acceptance_required" ? (
-          <Link href="/terms" className="underline">
-            Open the research terms
-          </Link>
-        ) : (
-          <button
-            type="button"
-            className="rounded border px-4 py-2"
-            onClick={() => {
-              setError(null);
-              setAttempt((value) => value + 1);
-            }}
-          >
-            Try again
-          </button>
-        )}
+          {error instanceof ApiError &&
+          error.code === "terms_acceptance_required" ? (
+            <Link href="/terms" className="jx-btn jx-btn-sm">
+              Open the research terms
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="jx-btn jx-btn-sm"
+              onClick={() => {
+                setError(null);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              Try again
+            </button>
+          )}
+        </div>
       </div>
     );
   }
 
   if (!answer) {
-    return <p role="status">Loading the saved answer…</p>;
+    return <Loading label="Loading the saved answer…" />;
   }
 
   return (
@@ -154,28 +163,30 @@ function Saved({ answerId }: { answerId: string }) {
           availableSources={answer.available_sources ?? []}
         />
       ) : (
-        <p className="whitespace-pre-wrap text-lg leading-relaxed">
-          {answer.sentences.map((sentence) => (
-            <span key={sentence.sentence_id}>
-              {sentence.text}
-              {sentence.citations.map((citation) => (
-                <Link
-                  key={citation.citation_number}
-                  href={`/sources/${encodeURIComponent(
-                    citation.source_id,
-                  )}?retrieval_id=${encodeURIComponent(answer.retrieval_id)}`}
-                  aria-label={`Source ${citation.citation_number}: ${citation.citation}`}
-                  className="ml-1 align-super text-sm underline"
-                >
-                  [{citation.citation_number}]
-                </Link>
-              ))}{" "}
-            </span>
-          ))}
-        </p>
+        <AiWritten label="Answer (AI-written, every sentence cited)">
+          <p className="jx-answer whitespace-pre-wrap">
+            {answer.sentences.map((sentence) => (
+              <span key={sentence.sentence_id}>
+                {sentence.text}
+                {sentence.citations.map((citation) => (
+                  <Link
+                    key={citation.citation_number}
+                    href={`/sources/${encodeURIComponent(
+                      citation.source_id,
+                    )}?retrieval_id=${encodeURIComponent(answer.retrieval_id)}`}
+                    aria-label={`Source ${citation.citation_number}: ${citation.citation}`}
+                    className="jx-marker"
+                  >
+                    [{citation.citation_number}]
+                  </Link>
+                ))}{" "}
+              </span>
+            ))}
+          </p>
+        </AiWritten>
       )}
 
-      <p className="text-sm">{answer.word_count} words</p>
+      <p className="jx-xs jx-muted">{answer.word_count} words</p>
 
       <CheckedLine
         report={answer.validation_report}
@@ -183,7 +194,7 @@ function Saved({ answerId }: { answerId: string }) {
       />
       <RemovedList report={answer.validation_report} />
 
-      <p className="text-sm">{answer.case_treatment_notice}</p>
+      <p className="jx-xs jx-muted">{answer.case_treatment_notice}</p>
     </>
   );
 }

@@ -93,15 +93,15 @@ export function DocumentUploadForm({ onSaved }: Props) {
   }
 
   return (
-    <section aria-labelledby="upload-heading" className="space-y-4">
-      <h2 id="upload-heading" className="text-xl font-semibold">
+    <section aria-labelledby="upload-heading" className="jx-card jx-stack">
+      <h2 id="upload-heading">
         Upload a document
       </h2>
 
-      <form ref={formRef} onSubmit={submit} className="space-y-4">
-        <fieldset disabled={saving} className="space-y-4">
+      <form ref={formRef} onSubmit={submit} className="jx-stack">
+        <fieldset disabled={saving} className="jx-stack">
           <div>
-            <label htmlFor="upload-title" className="block font-semibold">
+            <label htmlFor="upload-title" className="jx-label">
               Title (optional)
             </label>
             <input
@@ -111,15 +111,15 @@ export function DocumentUploadForm({ onSaved }: Props) {
                 setTitle(event.target.value);
                 setSaved(false);
               }}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-input"
             />
           </div>
 
           <div>
-            <label htmlFor="document-file" className="block font-semibold">
+            <label htmlFor="document-file" className="jx-label">
               Contract file
             </label>
-            <p id="file-limits" className="text-sm">
+            <p id="file-limits" className="jx-hint">
               PDF, DOCX, or TXT. Maximum file size: 20 MB.
             </p>
             <input
@@ -132,13 +132,13 @@ export function DocumentUploadForm({ onSaved }: Props) {
                 setSaved(false);
                 setError(null);
               }}
-              className="mt-2 block w-full rounded-lg border p-3"
+              className="jx-input"
             />
           </div>
 
           <button
             type="submit"
-            className="rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
+            className="jx-btn jx-btn-primary self-start"
           >
             {saving ? "Uploading and extracting text…" : "Upload document"}
           </button>

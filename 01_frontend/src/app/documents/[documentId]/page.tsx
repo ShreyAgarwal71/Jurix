@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { AddToMatterButton } from "../../components/add-to-matter-button";
+import { Loading } from "../../components/ui";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { ApiError } from "@/lib/api";
 import { getDocument, type DocumentDetail } from "@/lib/documents";
@@ -97,28 +98,32 @@ export default function DocumentPage() {
   );
 
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-6 px-6 py-10">
-      <Link href="/documents" className="font-semibold underline">
-        Back to documents
-      </Link>
+    <div className="jx-stack">
+      <nav aria-label="Breadcrumb" className="jx-breadcrumb mb-0">
+        <span aria-hidden="true">← </span>
+        <Link href="/documents">Back to documents</Link>
+      </nav>
 
       <DisclaimerBanner />
 
-      {!current && <p role="status">Loading your document…</p>}
+      {!current && <Loading label="Loading your document…" />}
 
       {current?.notFound && (
-        <div className="space-y-2">
-          <h1 className="text-3xl font-bold">Document not found</h1>
-          <p>
+        <section className="jx-card jx-stack-sm">
+          <h1>Document not found</h1>
+          <p className="jx-small jx-muted">
             This document is unavailable or isn’t accessible to your account.
           </p>
-        </div>
+          <Link href="/documents" className="jx-btn jx-btn-primary self-start">
+            Your documents
+          </Link>
+        </section>
       )}
 
       {current?.needsTerms && (
-        <p>
+        <p className="jx-callout">
           Accept the{" "}
-          <Link href="/terms" className="underline">
+          <Link href="/terms" className="jx-link">
             current research terms
           </Link>{" "}
           to access this document.
@@ -129,22 +134,27 @@ export default function DocumentPage() {
 
       {document && isSignedIn && (
         <>
-          <h1 className="break-words text-3xl font-bold">{document.title}</h1>
-
-          <p className="text-sm">
-            {document.format.toUpperCase()}
-            {" · "}
-            {document.character_count.toLocaleString()} characters
-            {" · "}
-            {document.clause_count} clauses
-            {" · "}
-            {new Date(document.created_at).toLocaleDateString()}
-          </p>
-
-          <AddToMatterButton
-            itemType="document"
-            itemId={document.document_id}
-          />
+          <header className="jx-page-head mb-0">
+            <div className="jx-stack-sm min-w-0">
+              <span className="jx-eyebrow">Document</span>
+              <h1 className="wrap-break-word">{document.title}</h1>
+              <p className="jx-small jx-muted">
+                {document.format.toUpperCase()}
+                {" · "}
+                {document.character_count.toLocaleString()} characters
+                {" · "}
+                {document.clause_count} clauses
+                {" · "}
+                {new Date(document.created_at).toLocaleDateString()}
+              </p>
+            </div>
+            <div className="jx-actions items-start">
+              <AddToMatterButton
+                itemType="document"
+                itemId={document.document_id}
+              />
+            </div>
+          </header>
 
           <ClauseList
             key={document.document_id}
@@ -154,6 +164,6 @@ export default function DocumentPage() {
           />
         </>
       )}
-    </main>
+    </div>
   );
 }
