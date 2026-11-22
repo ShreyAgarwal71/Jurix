@@ -13,6 +13,7 @@ import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { CorpusStamp } from "../../components/corpus-stamp";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { SaveAsMatterButton } from "../../components/save-as-matter-button";
+import { historyHref, type HistoryEntry } from "@/lib/research-history";
 
 type Hit = {
   rank: number;
@@ -61,6 +62,9 @@ type ConfirmedQuery = {
     | "answered"
     | "no_answer"
     | "failed";
+  facts_status?: string;
+  open_target?: HistoryEntry["open_target"];
+  latest_retrieval_id?: string | null;
 };
 
 type Comparison = {
@@ -140,6 +144,12 @@ function ResultsView({
     <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
       <h1 className="text-3xl font-bold">Research results</h1>
       <DisclaimerBanner />
+
+      {isSignedIn && (
+        <Link href="/research/history" className="underline">
+          Past searches
+        </Link>
+      )}
 
       {!isLoaded && <p role="status">Loading…</p>}
 
@@ -505,7 +515,14 @@ function QueryPicker() {
           await getToken(),
         );
 
-        if (active) setQueries(loaded.queries);
+        if (active) {
+          setQueries(
+            loaded.queries.filter(
+              (query) =>
+                !query.facts_status || query.facts_status === "confirmed",
+            ),
+          );
+        }
       } catch (error) {
         if (active) {
           setFailure(toFailure(error, "Unable to load your searches."));
@@ -529,7 +546,7 @@ function QueryPicker() {
   if (queries.length === 0) {
     return (
       <p>
-        No confirmed searches yet.{" "}
+        No confirmed searches on this page.{" "}
         <Link className="underline" href="/research">
           Start your research
         </Link>{" "}
@@ -547,10 +564,7 @@ function QueryPicker() {
       <ul className="space-y-2">
         {queries.map((query) => (
           <li key={query.query_id}>
-            <Link
-              className="underline"
-              href={`/research/results?query_id=${encodeURIComponent(query.query_id)}`}
-            >
+            <Link className="underline" href={historyHref(query)}>
               {SCOPES[query.jurisdiction] ?? query.jurisdiction} ·{" "}
               {CATEGORIES[query.issue_category] ?? query.issue_category}
               {query.created_at && (

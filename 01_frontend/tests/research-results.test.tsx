@@ -561,7 +561,7 @@ it("retries loading the search picker without running retrieval", async () => {
   render(<ResultsPage />);
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button",{name:"Try again"}));
-  await screen.findByText(/No confirmed searches yet/);
+  await screen.findByText(/No confirmed searches on this page/);
   expect(mocks.apiRequest.mock.calls.filter(([path])=>path === "/research/queries")).toHaveLength(2);
   expect(mocks.apiRequest.mock.calls.filter(([path])=>path === "/research/retrieve")).toHaveLength(0);
 });

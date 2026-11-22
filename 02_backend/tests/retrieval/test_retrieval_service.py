@@ -285,14 +285,22 @@ def test_unknown_request_fields_are_rejected(client):
 # ---- GET /research/queries ---------------------------------------------------------------
 
 
-def test_db_queries_lists_only_the_users_confirmed_requests(client, session):
-    mine = add_query(session)
-    add_query(session, confirmed=False)
-    add_query(session, user_id=OTHER_USER)
+def test_db_queries_lists_all_owned_requests_including_unconfirmed(client, session):
+    confirmed = add_query(session)
+    unfinished = add_query(session, confirmed=False)
+    foreign = add_query(session, user_id=OTHER_USER)
 
-    listed = [query["query_id"] for query in client.get("/research/queries").json()["queries"]]
+    response = client.get("/research/queries")
+    assert response.status_code == 200
 
-    assert mine.id in listed
-    assert len(listed) == len(set(listed))
-    rows = session.scalars(select(ResearchQuery).where(ResearchQuery.id.in_(listed))).all()
-    assert all(row.user_id == USER and row.facts_status == "confirmed" for row in rows)
+    body = response.json()
+    listed = {item["query_id"]: item for item in body["queries"]}
+
+    assert set(listed) == {confirmed.id, unfinished.id}
+    assert foreign.id not in listed
+    assert listed[unfinished.id]["outcome"] == "not_finished"
+    assert listed[unfinished.id]["open_target"] == {
+        "kind": "intake",
+        "resource_id": unfinished.id,
+    }
+    assert body["next_cursor"] is None

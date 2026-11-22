@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SiteHeader } from "../src/app/components/site-header";
+import { getLastFailure, recordFailure } from "../src/lib/failure-context";
 
 // Tests for the header on every page (US-03-B-01, T-105). Clerk, next/link, next/navigation and
 // the account requests are mocked, so no server or account is needed.
@@ -69,6 +70,31 @@ describe("site header", () => {
     expect(screen.getByRole("link", { name: /Jurix/ }).getAttribute("href")).toBe("/");
   });
 
+  it("keeps the Research link and opens history with keyboard dismissal", async () => {
+    mocks.pathname = "/research/history/answer/42";
+    await renderSignedIn();
+    expect(screen.getByRole("link", { name: "Research" }).getAttribute("href")).toBe("/research");
+    const toggle = screen.getByRole("button", { name: "Research menu" });
+    fireEvent.click(toggle);
+    const history = screen.getByRole("link", { name: "Past searches" });
+    expect(history.getAttribute("href")).toBe("/research/history");
+    expect(history.getAttribute("aria-current")).toBe("page");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("link", { name: "Past searches" })).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("opens history on mobile and closes navigation after selecting it", async () => {
+    await renderSignedIn();
+    const menu = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(menu);
+    const mobile = document.getElementById("jx-mobile-nav")!;
+    fireEvent.click(within(mobile).getByRole("button", { name: "Research menu" }));
+    fireEvent.click(within(mobile).getByRole("link", { name: "Past searches" }));
+    expect(document.getElementById("jx-mobile-nav")).toBeNull();
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("adds Admin last for an administrator", async () => {
     mocks.role = "admin";
     await renderSignedIn();
@@ -93,7 +119,9 @@ describe("site header", () => {
   it("shows the signed-in name and Sign out, which lands on the homepage", async () => {
     await renderSignedIn();
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+    recordFailure("network_error", "header-sign-out");
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(getLastFailure()).toBeNull();
     expect(mocks.signOut).toHaveBeenCalledWith({ redirectUrl: "/" });
   });
 
@@ -142,7 +170,9 @@ describe("site header", () => {
       "Settings",
       "Admin",
     ]);
+    recordFailure("network_error", "mobile-sign-out");
     fireEvent.click(within(mobile).getByRole("button", { name: "Sign out (Rachel)" }));
+    expect(getLastFailure()).toBeNull();
     expect(mocks.signOut).toHaveBeenCalledWith({ redirectUrl: "/" });
 
     fireEvent.click(within(mobile).getByRole("link", { name: "Documents" }));
