@@ -3,7 +3,6 @@ import {
   fireEvent,
   render,
   screen,
-  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/lib/api";
@@ -14,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   apiRequest: vi.fn(),
   signedIn: true,
   queryId: "qry_1" as string | null,
+  retrievalId: null as string | null,
   searchPending: false,
 }));
 
@@ -38,7 +38,7 @@ vi.mock("next/navigation", () => ({
     if (mocks.searchPending) throw new Promise(() => {});
 
     return {
-      get: (name: string) => (name === "query_id" ? mocks.queryId : null),
+      get: (name: string) => (name === "query_id" ? mocks.queryId : name === "retrieval_id" ? mocks.retrievalId : null),
     };
   },
 }));
@@ -127,7 +127,7 @@ const NOTHING = {
 
 const BROKEN = new ApiError(
   "Something went wrong on our side. Try again, and tell the team if it keeps happening.",
-  500,
+  503, "database_unavailable", [], {retryable: true, requestId: "req-results"},
 );
 
 const NO_TERMS = new ApiError(
@@ -145,6 +145,7 @@ function shownTime(iso: string) {
 afterEach(cleanup);
 
 beforeEach(() => {
+  mocks.retrievalId = null;
   vi.clearAllMocks();
   mocks.signedIn = true;
   mocks.queryId = "qry_1";
@@ -326,7 +327,7 @@ describe("research results page", () => {
     expect(screen.queryByText(/Same order/)).toBeNull();
   });
 
-  it("links to the answer with the retrieval id, and to each source without it", async () => {
+  it("links to the answer with the retrieval id, and to each source with the search's ids", async () => {
     render(<ResultsPage />);
 
     const answer = await screen.findByRole("link", {
@@ -341,7 +342,11 @@ describe("research results page", () => {
       name: "Open source →",
     });
 
-    expect(sources[0].getAttribute("href")).toBe("/sources/1637");
+    // Since T-135 a source link carries the loaded search, so the source page can show the
+    // passage this search matched and link back to these results.
+    expect(sources[0].getAttribute("href")).toBe(
+      "/sources/1637?retrieval_id=ret_1&query_id=qry_1",
+    );
   });
 
   it("shows the API's message when retrieval fails", async () => {
@@ -420,7 +425,7 @@ describe("research results page", () => {
       "Accept the current research terms to continue.",
     );
 
-    const terms = within(alert).getByRole("link", {
+    const terms = screen.getByRole("link", {
       name: "Open the research terms",
     });
 
@@ -511,7 +516,7 @@ describe("research results page", () => {
       "Accept the current research terms to continue.",
     );
 
-    const terms = within(alert).getByRole("link", {
+    const terms = screen.getByRole("link", {
       name: "Open the research terms",
     });
 
@@ -526,4 +531,37 @@ describe("research results page", () => {
     screen.getByRole("link", { name: "Sign in" });
     expect(mocks.apiRequest).not.toHaveBeenCalled();
   });
+});
+
+
+it("retries saved-result reads without creating a new search", async () => {
+  mocks.retrievalId = "ret_saved";
+  mocks.apiRequest.mockRejectedValueOnce(BROKEN);
+  render(<ResultsPage />);
+  await screen.findByRole("alert");
+  expect(screen.getByText("Reference: database_unavailable, request req-results")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Try again"}));
+  await screen.findByText("Return of deposits; deductions; liability");
+  expect(mocks.apiRequest.mock.calls.filter(([path]) => path === "/research/retrieve")).toHaveLength(0);
+  expect(mocks.apiRequest.mock.calls.filter(([path]) => path === "/research/retrievals/ret_saved")).toHaveLength(2);
+});
+
+it("does not offer retry for a refused saved-result read", async () => {
+  mocks.retrievalId = "missing";
+  mocks.apiRequest.mockRejectedValue(new ApiError("Search results not found. Reopen the request.",404,"retrieval_not_found",[],{retryable:false,requestId:"req-missing"}));
+  render(<ResultsPage />);
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
+});
+
+
+it("retries loading the search picker without running retrieval", async () => {
+  mocks.queryId = null;
+  mocks.apiRequest.mockRejectedValueOnce(BROKEN).mockResolvedValueOnce({queries:[]});
+  render(<ResultsPage />);
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button",{name:"Try again"}));
+  await screen.findByText(/No confirmed searches on this page/);
+  expect(mocks.apiRequest.mock.calls.filter(([path])=>path === "/research/queries")).toHaveLength(2);
+  expect(mocks.apiRequest.mock.calls.filter(([path])=>path === "/research/retrieve")).toHaveLength(0);
 });

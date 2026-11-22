@@ -3,7 +3,7 @@
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
 import {
   getSettings,
@@ -15,6 +15,7 @@ import {
 } from "@/lib/settings";
 import { DeleteAccount } from "./delete-account";
 import { THEME_CHANGED } from "../components/theme-sync";
+import { ErrorNotice } from "../components/error-notice";
 
 // The settings page (US-04-A, T-76): display name, sign-in email, default jurisdiction and
 // display theme, saved through PATCH /users/me.
@@ -26,13 +27,15 @@ export default function SettingsPage() {
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction | "">("");
   const [theme, setTheme] = useState<Theme>("system");
   const [nameError, setNameError] = useState("");
-  const [error, setError] = useState("");
   const [needsTerms, setNeedsTerms] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [restarting, setRestarting] = useState(false);
-  const [tourError, setTourError] = useState("");
+  const [error, setError] = useState<Error | null>(null);
+  const [tourError, setTourError] = useState<Error | null>(null);
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [loadRetry, setLoadRetry] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -42,19 +45,21 @@ export default function SettingsPage() {
         if (active) show(loaded);
       } catch (e) {
         if (!active) return;
-        if (e instanceof ApiError && e.code === "terms_acceptance_required")
+        if (e instanceof ApiError && e.code === "terms_acceptance_required") {
           setNeedsTerms(true);
-        else
-          setError(
-            e instanceof Error ? e.message : "Unable to load your settings.",
-          );
+        }
+        setError(
+          e instanceof Error
+            ? e
+            : new Error("Your settings could not be loaded. Reload the page."),
+        );
       }
     }
     load();
     return () => {
       active = false;
     };
-  }, [getToken]);
+  }, [getToken, loadRetry]);
 
   // Fills the form with the settings as stored.
   function show(loaded: Settings) {
@@ -76,11 +81,16 @@ export default function SettingsPage() {
     e.preventDefault();
     if (!settings || saving) return;
     if (settings.display_name && !name.trim()) {
-      setNameError("Display name is required");
+      setNameError("Display name is required.");
+      return;
+    }
+    if (Array.from(name.trim()).length > 80) {
+      setNameError("Display name must be at most 80 characters.");
       return;
     }
     setNameError("");
-    setError("");
+    setSaved(false);
+    setError(null);
     setSaving(true);
     const changes: SettingsUpdate = {
       default_jurisdiction: jurisdiction || null,
@@ -96,7 +106,9 @@ export default function SettingsPage() {
       setSaved(true);
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Unable to save your settings.",
+        e instanceof Error
+          ? e
+          : new Error("Your settings could not be saved. Check the form."),
       );
     } finally {
       setSaving(false);
@@ -107,26 +119,36 @@ export default function SettingsPage() {
   async function showTour() {
     if (restarting) return;
     setRestarting(true);
-    setTourError("");
+    setTourError(null);
     try {
       await updateSettings(await getToken(), { walkthrough_seen: false });
       router.push("/");
     } catch (e) {
       setTourError(
-        e instanceof Error ? e.message : "Unable to restart the tour.",
+        e instanceof Error
+          ? e
+          : new Error(
+              "The tour could not be restarted. Return to the home page.",
+            ),
       );
       setRestarting(false);
+    }
+  }
+
+  function retrySettings() {
+    if (settings) {
+      formRef.current?.requestSubmit();
+    } else {
+      setError(null);
+      setNeedsTerms(false);
+      setLoadRetry((previous) => previous + 1);
     }
   }
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
       <h1 className="text-3xl font-bold">Settings</h1>
-      {error && (
-        <p role="alert" className="text-red-700 dark:text-red-300">
-          {error}
-        </p>
-      )}
+      <ErrorNotice error={error} onRetry={retrySettings} retrying={saving} />
       {needsTerms && (
         <p>
           Accept the{" "}
@@ -140,7 +162,7 @@ export default function SettingsPage() {
         <p role="status">Loading your settings…</p>
       )}
       {settings && (
-        <form onSubmit={submit} className="space-y-5">
+        <form ref={formRef} onSubmit={submit} className="space-y-5">
           <div>
             <label htmlFor="display-name" className="block font-semibold">
               Display name
@@ -228,11 +250,7 @@ export default function SettingsPage() {
           >
             Show the tour again
           </button>
-          {tourError && (
-            <p role="alert" className="text-red-700 dark:text-red-300">
-              {tourError}
-            </p>
-          )}
+          <ErrorNotice error={tourError} onRetry={showTour} retrying={restarting} />
         </section>
       )}
       <DeleteAccount />

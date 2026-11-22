@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -45,7 +47,7 @@ function Review({ queryId }: { queryId: string }) {
 
   const [intake, setIntake] = useState<Intake | null>(null);
   const [facts, setFacts] = useState<Fact[]>([]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -68,8 +70,8 @@ function Review({ queryId }: { queryId: string }) {
         if (active) {
           setError(
             error instanceof Error
-              ? error.message
-              : "Unable to load this request.",
+              ? error
+              : "Unable to load this request. Reload the page or check your input.",
           );
         }
       }
@@ -102,7 +104,7 @@ function Review({ queryId }: { queryId: string }) {
       setSaved(true);
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "Unable to save your facts.",
+        error instanceof Error ? error : "Unable to save your facts. Reload the page or check your input.",
       );
     } finally {
       setSaving(false);
@@ -111,20 +113,12 @@ function Review({ queryId }: { queryId: string }) {
 
   return (
     <>
-      {error && <p role="alert">{error}</p>}
+      {error && <ErrorNotice error={error} retrying={saving} onRetry={() => {
+        if (intake) void confirm();
+        else { setError(null); setAttempt(value => value + 1); }
+      }} />}
 
       {!intake && !error && <p role="status">Loading your saved request…</p>}
-
-      {!intake && error && (
-        <button
-          onClick={() => {
-            setError("");
-            setAttempt((value) => value + 1);
-          }}
-        >
-          Try again
-        </button>
-      )}
 
       {intake && (
         <>

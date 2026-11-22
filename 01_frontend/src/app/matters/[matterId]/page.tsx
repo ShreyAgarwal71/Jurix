@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -21,7 +23,7 @@ import { SavedRequest } from "./saved-request";
 type LoadResult = {
   id: string;
   matter?: Matter;
-  error?: string;
+  error?: Error | string;
   needsTerms?: boolean;
   notFound?: boolean;
 };
@@ -45,13 +47,13 @@ export default function MatterPage() {
       } catch (e) {
         if (!active) return;
         if (e instanceof ApiError && e.status === 404) {
-          setResult({ id: matterId, notFound: true });
+          setResult({ id: matterId, notFound: true, error: e });
         } else if (e instanceof ApiError && e.code === "terms_acceptance_required") {
-          setResult({ id: matterId, needsTerms: true });
+          setResult({ id: matterId, needsTerms: true, error: e });
         } else {
           setResult({
             id: matterId,
-            error: e instanceof Error ? e.message : "Unable to load this matter.",
+            error: e instanceof Error ? e : "Unable to load this matter. Reload the page or check your input.",
           });
         }
       }
@@ -88,10 +90,7 @@ export default function MatterPage() {
       )}
       {current?.error && (
         <div className="space-y-2">
-          <p role="alert" className="text-red-700 dark:text-red-300">{current.error}</p>
-          <button type="button" className="rounded-lg border px-4 py-2" onClick={retry}>
-            Try again
-          </button>
+          <ErrorNotice error={current.error} onRetry={retry} />
         </div>
       )}
       {current?.matter && (

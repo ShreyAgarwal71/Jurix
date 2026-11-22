@@ -1,10 +1,13 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { type RefreshDates, RefreshSchedule } from "../../components/refresh-schedule";
 
 // The admin page for the case-law corpus (US-01-D, T-20). It has the same structure as
 // admin/statute-status/page.tsx, so the two admin pages behave the same way.
@@ -62,8 +65,9 @@ type RecentRun = {
   error?: string | null; // why a failed run failed
 };
 
-// The whole response: the totals, one entry per jurisdiction, and the newest opinions.
-type CaseLawStatus = {
+// The whole response: the totals, one entry per jurisdiction, the newest opinions, the runs and
+// the refresh schedule.
+type CaseLawStatus = RefreshDates & {
   opinion_count: number;
   chunk_count: number;
   last_run_at: string | null; // the newest of the courts' last runs
@@ -123,7 +127,8 @@ export default function CaseLawStatusPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [role, setRole] = useState<string | null>(null); // from /auth/me, once signed in
   const [status, setStatus] = useState<CaseLawStatus | null>(null);
-  const [error, setError] = useState("");
+  const [loadRetry, setLoadRetry] = useState(0);
+  const [error, setError] = useState<Error | string | null>(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -146,14 +151,14 @@ export default function CaseLawStatusPage() {
         const loaded: CaseLawStatus = await apiRequest("/admin/case-law-status", token);
         if (active) setStatus(loaded);
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load the case-law status.");
+        if (active) setError(e instanceof Error ? e : "Unable to load the case-law status. Reload the page or check your input.");
       }
     }
     load();
     return () => {
       active = false;
     };
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, loadRetry]);
 
   // Everything after sign-in is shown only while signed in: Clerk ends the session in every
   // tab at once, and a stale report must not stay next to the sign-in link.
@@ -170,7 +175,7 @@ export default function CaseLawStatusPage() {
       )}
       {isSignedIn && (
         <>
-          {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+          {error && <ErrorNotice error={error} onRetry={() => { setError(null); setLoadRetry(n => n + 1); }} />}
           {role === null && !error && <p role="status">Checking your account…</p>}
           {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
           {role === "admin" && !status && !error && (
@@ -179,7 +184,7 @@ export default function CaseLawStatusPage() {
           {status && (
             <>
               <StatusReport status={status} />
-              <RecentRuns runs={status.recent_runs ?? []} />
+              <RecentRuns runs={status.recent_runs ?? []} dates={status} />
               <TestQuery getToken={getToken} />
               <IngestionCheck getToken={getToken} />
             </>
@@ -266,10 +271,11 @@ type GetToken = () => Promise<string | null>;
 // it skipped, the opinions it added, what the corpus is current through, and why a run failed.
 // A re-run of opinions already stored shows here as a new row while the opinion count above
 // stays the same.
-function RecentRuns({ runs }: { runs: RecentRun[] }) {
+function RecentRuns({ runs, dates }: { runs: RecentRun[]; dates: RefreshDates }) {
   return (
     <section aria-labelledby="runs" className="space-y-2">
       <h2 id="runs" className="text-xl font-bold">Recent ingestion runs</h2>
+      <RefreshSchedule dates={dates} />
       {runs.length === 0 ? (
         <p>No runs recorded yet.</p>
       ) : (
@@ -328,10 +334,11 @@ type SearchHit = {
 // The test query (acceptance criterion 5): a keyword search run directly on the case-law table,
 // listing each opinion it finds with its citation.
 function TestQuery({ getToken }: { getToken: GetToken }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
 
   async function search(e: React.FormEvent) {
     e.preventDefault();
@@ -347,7 +354,7 @@ function TestQuery({ getToken }: { getToken: GetToken }) {
       setHits(result.hits);
     } catch (e) {
       setHits(null);
-      setError(e instanceof Error ? e.message : "Unable to search the case law.");
+      setError(e instanceof Error ? e : "Unable to search the case law. Reload the page or check your input.");
     } finally {
       setSearching(false);
     }
@@ -356,7 +363,7 @@ function TestQuery({ getToken }: { getToken: GetToken }) {
   return (
     <section aria-labelledby="test-query" className="space-y-2">
       <h2 id="test-query" className="text-xl font-bold">Test a query (case law only)</h2>
-      <form onSubmit={search} className="flex gap-2">
+      <form ref={formRef} onSubmit={search} className="flex gap-2">
         <label htmlFor="case-law-query" className="sr-only">Words to search for</label>
         <input
           id="case-law-query"
@@ -370,7 +377,7 @@ function TestQuery({ getToken }: { getToken: GetToken }) {
           {searching ? "Searching…" : "Search"}
         </button>
       </form>
-      {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+      {error && <ErrorNotice error={error} onRetry={() => formRef.current?.requestSubmit()} retrying={searching} />}
       {hits && hits.length === 0 && <p>No stored opinion contains those words.</p>}
       {hits && hits.length > 0 && (
         <ol className="list-decimal space-y-2 pl-6">
@@ -430,12 +437,14 @@ type CheckAll = {
 // The ingestion check (acceptance criterion 2): runs stored sample opinions through the real
 // parser and chunker without saving anything, so a skip can be seen happening.
 function IngestionCheck({ getToken }: { getToken: GetToken }) {
+  const [loadRetry, setLoadRetry] = useState(0);
+  const lastCheck = useRef<(() => void) | null>(null);
   const [samples, setSamples] = useState<CheckSample[]>([]);
   const [sampleId, setSampleId] = useState("");
   const [result, setResult] = useState<CheckResult | null>(null);
   const [all, setAll] = useState<CheckAll | null>(null);
   const [checking, setChecking] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -449,23 +458,24 @@ function IngestionCheck({ getToken }: { getToken: GetToken }) {
         setSamples(loaded.samples);
         setSampleId(loaded.samples[0]?.id ?? "");
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load the samples.");
+        if (active) setError(e instanceof Error ? e : "Unable to load the samples. Reload the page or check your input.");
       }
     }
     load();
     return () => {
       active = false;
     };
-  }, [getToken]);
+  }, [getToken, loadRetry]);
 
   async function run<T>(path: string, show: (body: T) => void) {
     if (checking) return;
+    lastCheck.current = () => { void run(path, show); };
     setChecking(true);
     setError("");
     try {
       show((await apiRequest(path, await getToken())) as T);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to run the check.");
+      setError(e instanceof Error ? e : "Unable to run the check. Reload the page or check your input.");
     } finally {
       setChecking(false);
     }
@@ -512,7 +522,7 @@ function IngestionCheck({ getToken }: { getToken: GetToken }) {
           Check all samples
         </button>
       </div>
-      {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+      {error && <ErrorNotice error={error} retrying={checking} onRetry={() => { if (lastCheck.current) lastCheck.current(); else { setError(null); setLoadRetry(n => n + 1); } }} />}
       {result && <CheckOutcome result={result} />}
       {all && (
         <div className="space-y-3">

@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import { useState, useEffect } from "react";
 
@@ -36,7 +38,7 @@ export function UrgencyBanner({
 }: Props) {
   const { getToken } = useAuth();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
 
   async function dismiss() {
     if (saving) return;
@@ -56,8 +58,8 @@ export function UrgencyBanner({
     } catch (error) {
       setError(
         error instanceof Error
-          ? error.message
-          : "Unable to save dismissal. Please try again.",
+          ? error
+          : "Unable to save dismissal. Please try again. Reload the page or check your input.",
       );
     } finally {
       setSaving(false);
@@ -102,7 +104,7 @@ export function UrgencyBanner({
         {saving ? "Saving dismissal…" : "Dismiss notice"}
       </button>
 
-      {error && <p role="alert">{error}</p>}
+      {error && <ErrorNotice error={error} onRetry={dismiss} retrying={saving} />}
     </aside>
   );
 }
@@ -111,7 +113,7 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
   const { getToken } = useAuth();
   const [request, setRequest] = useState<IntakeUrgency | null>(null);
   const [notFoundId, setNotFoundId] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
   const [retry, setRetry] = useState(0);
 
   const current = request?.query_id === queryId ? request : null;
@@ -141,8 +143,8 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
           } else {
             setError(
               error instanceof Error
-                ? error.message
-                : "Unable to load the urgency notice.",
+                ? error
+                : "Unable to load the urgency notice. Reload the page or check your input.",
             );
           }
         }
@@ -163,17 +165,9 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
   if (error) {
     return (
       <div className="space-y-2">
-        <p role="alert">{error}</p>
-        <button
-          type="button"
-          className="underline"
-          onClick={() => {
-            setError("");
-            setRetry((previous) => previous + 1);
-          }}
-        >
-          Retry loading urgency notice
-        </button>
+        <ErrorNotice error={error} onRetry={() => {
+          setError(null); setRetry(previous => previous + 1);
+        }} />
       </div>
     );
   }

@@ -2,13 +2,14 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/api";
 import { getSettings } from "@/lib/settings";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 import type { Jurisdiction, Urgency } from "@/lib/urgency";
 import { UrgencyBanner } from "../components/urgency-banner";
+import { ErrorNotice } from "../components/error-notice";
 
 type Intake = {
   query_id: string;
@@ -46,7 +47,12 @@ const CATEGORIES: Partial<Record<string, string>> = {
 };
 // The example situations on the empty form (US-02-B, T-80). A click fills the form, and every
 // field stays editable.
-const EXAMPLES: { label: string; jurisdiction: Jurisdiction; category: string; description: string }[] = [
+const EXAMPLES: {
+  label: string;
+  jurisdiction: Jurisdiction;
+  category: string;
+  description: string;
+}[] = [
   {
     label: "My landlord kept my security deposit",
     jurisdiction: "US-IN",
@@ -70,6 +76,8 @@ const EXAMPLES: { label: string; jurisdiction: Jurisdiction; category: string; d
   },
 ];
 
+type FailedStep = "account" | "intake" | "extraction" | "confirmation";
+
 export default function ResearchPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const router = useRouter();
@@ -86,7 +94,8 @@ export default function ResearchPage() {
   const [confirming, setConfirming] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | null>(null);
+  const [failedStep, setFailedStep] = useState<FailedStep | null>(null);
   const [needsDetail, setNeedsDetail] = useState(false);
   const length = Array.from(description.trim()).length;
   const valid = Boolean(
@@ -95,6 +104,8 @@ export default function ResearchPage() {
   // The buttons under the review wait while a request is in flight.
   const busy = saving || extracting || confirming;
   const [urgency, setUrgency] = useState<Urgency | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [accountRetry, setAccountRetry] = useState(0);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -116,23 +127,30 @@ export default function ResearchPage() {
         } catch {}
         if (active) setReady(true);
       } catch (e) {
-        if (active)
+        if (active) {
           setError(
-            e instanceof Error ? e.message : "Unable to check your account.",
+            e instanceof Error
+              ? e
+              : new Error(
+                  "Your account could not be checked. Reload the page.",
+                ),
           );
+          setFailedStep("account");
+        }
       }
     }
     checkTerms();
     return () => {
       active = false;
     };
-  }, [getToken, isLoaded, isSignedIn, router]);
+  }, [getToken, isLoaded, isSignedIn, router, accountRetry]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!valid || saving) return;
     setSaving(true);
-    setError("");
+    setError(null);
+    setFailedStep(null);
     try {
       const intake = await apiRequest("/intake", await getToken(), {
         method: "POST",
@@ -145,7 +163,14 @@ export default function ResearchPage() {
       setSaved(intake);
       await loadFacts(intake.query_id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save intake.");
+      setError(
+        e instanceof Error
+          ? e
+          : new Error(
+              "Your research request could not be saved. Check the form.",
+            ),
+      );
+      setFailedStep("intake");
     } finally {
       setSaving(false);
     }
@@ -153,7 +178,8 @@ export default function ResearchPage() {
 
   async function loadFacts(queryId: string) {
     setExtracting(true);
-    setError("");
+    setError(null);
+    setFailedStep(null);
     setNeedsDetail(false);
 
     try {
@@ -169,8 +195,13 @@ export default function ResearchPage() {
       setFactsLoaded(true);
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Unable to extract facts. Try again.",
+        e instanceof Error
+          ? e
+          : new Error(
+              "Facts could not be extracted. Reopen the research request.",
+            ),
       );
+      setFailedStep("extraction");
     } finally {
       setExtracting(false);
     }
@@ -185,7 +216,8 @@ export default function ResearchPage() {
     )
       return;
     setConfirming(true);
-    setError("");
+    setFailedStep(null);
+    setError(null);
     try {
       const result: Confirmation = await apiRequest(
         `/intake/${encodeURIComponent(saved.query_id)}/facts`,
@@ -200,9 +232,12 @@ export default function ResearchPage() {
     } catch (e) {
       setError(
         e instanceof Error
-          ? e.message
-          : "Unable to save reviewed facts. Try again.",
+          ? e
+          : new Error(
+              "Your reviewed facts could not be saved. Check the facts.",
+            ),
       );
+      setFailedStep("confirmation");
     } finally {
       setConfirming(false);
     }
@@ -216,19 +251,48 @@ export default function ResearchPage() {
     setFacts([]);
     setFactsLoaded(false);
     setConfirmed(false);
-    setError("");
+    setFailedStep(null);
+    setError(null);
     setUrgency(null);
+  }
+
+  function retryFailedStep() {
+    if (busy) return;
+
+    switch (failedStep) {
+      case "account":
+        setError(null);
+        setFailedStep(null);
+        setAccountRetry((previous) => previous + 1);
+        break;
+
+      case "intake":
+        if (!saved) {
+          formRef.current?.requestSubmit();
+        }
+        break;
+
+      case "extraction":
+        if (saved) {
+          void loadFacts(saved.query_id);
+        }
+        break;
+
+      case "confirmation":
+        void confirmFacts();
+        break;
+    }
   }
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
       <h1 className="text-3xl font-bold">Start your research</h1>
       <DisclaimerBanner />
-      {error && (
-        <p role="alert" className="text-red-700 dark:text-red-300">
-          {error}
-        </p>
-      )}
+      <ErrorNotice
+        error={error}
+        onRetry={failedStep ? retryFailedStep : undefined}
+        retrying={busy}
+      />
       {!isLoaded && <p role="status">Loading…</p>}
       {isLoaded && !isSignedIn && (
         <p>
@@ -242,10 +306,12 @@ export default function ResearchPage() {
         <p role="status">Checking your research terms…</p>
       )}
       {ready && !saved && (
-        <form onSubmit={submit} className="space-y-5">
+        <form ref={formRef} onSubmit={submit} className="space-y-5">
           {!category && !description.trim() && (
             <section aria-labelledby="examples" className="space-y-2">
-              <h2 id="examples" className="font-semibold">Not sure where to start? Try an example</h2>
+              <h2 id="examples" className="font-semibold">
+                Not sure where to start? Try an example
+              </h2>
               <ul className="flex flex-col gap-2">
                 {EXAMPLES.map((example) => (
                   <li key={example.label}>
@@ -363,15 +429,6 @@ export default function ResearchPage() {
             </>
           )}
           {extracting && <p role="status">Extracting facts…</p>}
-          {!factsLoaded && !extracting && !needsDetail && (
-            <button
-              type="button"
-              className="underline"
-              onClick={() => loadFacts(saved.query_id)}
-            >
-              Retry extraction
-            </button>
-          )}
           {/* Keyed by index: the model can repeat a question, and this list never reorders. */}
           {questions.length > 0 && (
             <div role="status">

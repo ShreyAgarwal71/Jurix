@@ -12,6 +12,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }) }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ documentId: "doc-1" }) }));
 vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
+// The document page's clause questions (T-128) and the Settings default it reads: no real request.
+vi.mock("../src/lib/clause-questions", () => ({ listClauseQuestions: async () => [], askClauseQuestion: async () => { throw new Error("Unexpected question"); } }));
+vi.mock("../src/lib/settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/settings")>()),
+  getSettings: async () => ({ default_jurisdiction: null }),
+}));
 // Every API call is a mock; isJobEnvelope stays the module's own, since the page uses it to tell
 // a started job from a document.
 vi.mock("../src/lib/documents", async (importOriginal) => ({

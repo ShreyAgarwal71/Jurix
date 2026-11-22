@@ -1,7 +1,7 @@
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.errors import error_response
+from app.core.errors import ERROR_MESSAGES, error_response
 
 MAX_DOCUMENT_REQUEST_BYTES = 21_000_000
 
@@ -35,7 +35,7 @@ class DocumentRequestLimitMiddleware:
                 response = error_response(
                     400,
                     "invalid_content_length",
-                    "The request has an invalid Content-Length header.",
+                    ERROR_MESSAGES["invalid_content_length"],
                 )
                 await response(scope, receive, send)
                 return
@@ -44,7 +44,7 @@ class DocumentRequestLimitMiddleware:
                 response = error_response(
                     413,
                     "document_request_too_large",
-                    "The document request exceeds the 21 MB total limit.",
+                    ERROR_MESSAGES["document_request_too_large"],
                 )
                 await response(scope, receive, send)
                 return

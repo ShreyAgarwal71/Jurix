@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useState } from "react";
 
@@ -16,7 +18,7 @@ type Props = {
 type LoadResult = {
   jurisdiction: Jurisdiction;
   directory?: LegalAidDirectory;
-  error?: string;
+  error?: Error | string;
 };
 
 export function LegalAidContacts({ jurisdiction }: Props) {
@@ -48,8 +50,8 @@ export function LegalAidContacts({ jurisdiction }: Props) {
             jurisdiction,
             error:
               error instanceof Error
-                ? error.message
-                : "Unable to load legal-aid resources.",
+                ? error
+                : "Unable to load legal-aid resources. Reload the page or check your input.",
           });
         }
       }
@@ -75,14 +77,7 @@ export function LegalAidContacts({ jurisdiction }: Props) {
 
       {current?.error && (
         <div className="space-y-2">
-          <p role="alert">{current.error}</p>
-          <button
-            type="button"
-            onClick={retryLoading}
-            className="font-semibold underline"
-          >
-            Retry loading contacts
-          </button>
+          <ErrorNotice error={current.error} onRetry={retryLoading} />
         </div>
       )}
 

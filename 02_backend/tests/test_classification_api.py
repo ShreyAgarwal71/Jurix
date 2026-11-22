@@ -1,23 +1,27 @@
 """Endpoint coverage with rolled-back database data and no live model calls."""
 
 from contextlib import nullcontext
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_research_user
 from app.core.db import engine, get_db
 from app.main import app
+from app.models.clause import Clause
 from app.models.operation import Operation
 from app.routers import classifications as route
-from app.services import classifications, jobs
+from app.services import classifications, clause_law, jobs
 from tests.test_classification_jobs import OWNER, FakeClient
 from tests.test_classification_storage import document
 
 
 @pytest.fixture
 def db(monkeypatch):
+    monkeypatch.setattr(clause_law, "find_clause_law", lambda *args: [])
     with engine.connect() as connection:
         transaction = connection.begin()
         with Session(
@@ -135,6 +139,8 @@ def test_document_reads_initial_queued_and_saved_labels(db, client, monkeypatch)
         "labelled": 0,
         "flagged": 0,
         "total": 12,
+        "law_completed": 0,
+        "law_total": 0,
     }
     assert all(c["risk"] is None for c in before["clauses"])
     scheduled = []
@@ -153,6 +159,8 @@ def test_document_reads_initial_queued_and_saved_labels(db, client, monkeypatch)
     assert progress["status"] == "completed"
     assert progress["labelled"] == 12
     assert progress["flagged"] == 1
+    assert progress["law_completed"] == 1
+    assert progress["law_total"] == 1
     assert saved["clauses"][0]["risk"]["category"] == "auto_renewal"
     assert saved["clauses"][0]["risk"]["created_at"]
     assert all(c["risk"] is None for c in saved["clauses"][1:])
@@ -173,3 +181,132 @@ def test_failed_document_read_preserves_partial_labels(db, client, monkeypatch):
     assert progress["labelled"] == progress["flagged"] == 10
     assert all(c["risk"] is not None for c in saved["clauses"][:10])
     assert all(c["risk"] is None for c in saved["clauses"][10:])
+
+
+def test_document_returns_saved_law_without_searching_again(db, client, monkeypatch):
+    from unittest.mock import Mock
+
+    from tests.test_clause_law_storage import source
+
+    doc = document(db, count=2)
+    monkeypatch.setattr(classifications, "classification_client", lambda: FakeClient("valid"))
+    search = Mock(return_value=[source()])
+    monkeypatch.setattr(clause_law, "find_clause_law", search)
+    client.post(f"/documents/{doc.id}/classify", json={"jurisdiction": "US-IN"})
+    search.reset_mock()
+    response = client.get(f"/documents/{doc.id}")
+    assert response.status_code == 200
+    data = response.json()
+    for clause in data["clauses"]:
+        lookup = clause["law_lookup"]
+        assert lookup["jurisdiction"] == "US-IN"
+        assert lookup["status"] == "results_found"
+        assert lookup["retrieval_id"].startswith("ret_")
+        assert lookup["sources"][0]["excerpt"] == "Exact saved passage."
+    assert client.get(f"/documents/{doc.id}").json() == data
+    search.assert_not_called()
+
+
+def backdate(db, job_id, minutes):
+    """Jobs made inside one test share their created_at (a test is one transaction), so the
+    order of two jobs is set by hand: this one was made `minutes` ago."""
+    db.execute(
+        update(Operation)
+        .where(Operation.id == job_id)
+        .values(created_at=func.now() - timedelta(minutes=minutes))
+    )
+
+
+def classify_jobs(db, document_id):
+    """The document's classify_document rows in app.operations."""
+    return db.scalars(
+        select(Operation).where(
+            Operation.resource_id == document_id,
+            Operation.operation == "classify_document",
+        )
+    ).all()
+
+
+def test_a_finished_scope_chosen_again_shows_its_stored_sources(db, client, monkeypatch):
+    """Choosing a scope whose law is all stored answers in that scope and keeps showing it,
+    with no new search and no model call."""
+    from unittest.mock import Mock
+
+    from tests.test_clause_law_storage import source
+
+    doc = document(db, count=2)
+    model = FakeClient("valid")
+    monkeypatch.setattr(classifications, "classification_client", lambda: model)
+    search = Mock(side_effect=lambda *args: [source()] if args[-1] == "US-IN" else [])
+    monkeypatch.setattr(clause_law, "find_clause_law", search)
+    path = f"/documents/{doc.id}"
+
+    indiana = client.post(path + "/classify", json={"jurisdiction": "US-IN"})
+    assert indiana.status_code == 202
+    backdate(db, indiana.json()["job_id"], 3)
+    federal = client.post(path + "/classify", json={"jurisdiction": "US-FED"})
+    assert federal.status_code == 202
+    backdate(db, federal.json()["job_id"], 2)
+    search.reset_mock()
+    assert client.get(path).json()["classification_progress"]["jurisdiction"] == "US-FED"
+
+    chosen = client.post(path + "/classify", json={"jurisdiction": "US-IN"})
+    assert chosen.status_code == 200
+    data = chosen.json()
+    progress = data["classification_progress"]
+    assert progress["jurisdiction"] == "US-IN"
+    assert progress["status"] == "completed"
+    assert progress["law_completed"] == progress["law_total"] == 2
+    for clause in data["clauses"]:
+        lookup = clause["law_lookup"]
+        assert lookup["jurisdiction"] == "US-IN"
+        assert lookup["status"] == "results_found"
+        assert lookup["sources"][0]["excerpt"] == "Exact saved passage."
+    assert client.get(path).json() == data
+    search.assert_not_called()
+    assert len(model.positions) == 1
+    assert len(classify_jobs(db, doc.id)) == 3
+    recorded = client.get(f"/operations/{progress['job_id']}").json()
+    assert recorded["progress"] == {"completed": 2, "total": 2, "unit": "clauses"}
+    assert recorded["result"] == {"kind": "document", "document_id": doc.id}
+
+    repeat = client.post(path + "/classify", json={"jurisdiction": "US-IN"})
+    assert repeat.status_code == 200
+    assert len(classify_jobs(db, doc.id)) == 3
+
+    # A second change, back to the other finished scope, is recorded the same way.
+    backdate(db, progress["job_id"], 1)
+    back = client.post(path + "/classify", json={"jurisdiction": "US-FED"})
+    assert back.status_code == 200
+    assert back.json()["classification_progress"]["jurisdiction"] == "US-FED"
+    assert len(classify_jobs(db, doc.id)) == 4
+
+
+def test_a_retry_after_a_job_stopped_with_its_work_stored_reads_completed(db, client, monkeypatch):
+    """A job stopped after its last label and lookup were stored leaves nothing to do: the retry
+    answers 200 and the document reads completed, not failed for ever."""
+    doc = document(db, count=2)
+    monkeypatch.setattr(classifications, "classification_client", lambda: FakeClient("valid"))
+    path = f"/documents/{doc.id}"
+    started = client.post(path + "/classify", json={"jurisdiction": "US-IN"})
+    assert started.status_code == 202
+    # What a restart leaves of a job that had not been marked completed yet (fail_interrupted_jobs).
+    jobs.mark_failed(db, db.get(Operation, started.json()["job_id"]), "job_interrupted", True)
+    backdate(db, started.json()["job_id"], 1)
+    assert client.get(path).json()["classification_progress"]["status"] == "failed"
+
+    retry = client.post(path + "/classify", json={"jurisdiction": "US-IN"})
+    assert retry.status_code == 200
+    progress = retry.json()["classification_progress"]
+    assert progress["status"] == "completed"
+    assert progress["jurisdiction"] == "US-IN"
+    assert len(classify_jobs(db, doc.id)) == 2
+
+
+def test_a_document_without_a_job_stores_nothing_when_nothing_is_left(db, client):
+    """A start with no clause left and no earlier job stores no job row."""
+    doc = document(db, count=1)
+    db.execute(delete(Clause).where(Clause.document_id == doc.id))
+    response = client.post(f"/documents/{doc.id}/classify", json={"jurisdiction": "US-IN"})
+    assert response.status_code == 200
+    assert classify_jobs(db, doc.id) == []

@@ -1,9 +1,11 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import React from "react";
-import { API_URL } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import { clerkErrorCode } from "@/lib/clerk-errors";
 import Link from "next/link";
 
@@ -19,7 +21,7 @@ export default function Page() {
   // Version of the terms on screen when the box was ticked
   const [termsVersion, setTermsVersion] = React.useState<string | null>(null);
   const [code, setCode] = React.useState("");
-  const [errorMessage, setErrorMessage] = React.useState("");
+  const [errorMessage, setErrorMessage] = React.useState<Error | string>("");
   const [notice, setNotice] = React.useState("");
   const [postAuth, setPostAuth] = React.useState<"idle" | "working" | "failed">(
     "idle",
@@ -29,13 +31,7 @@ export default function Page() {
   React.useEffect(() => {
     (async () => {
       try {
-        const response = await fetch(`${API_URL}/terms/current`);
-
-        if (!response.ok) {
-          return;
-        }
-
-        const terms = await response.json();
+        const terms = await apiRequest("/terms/current");
         setTermsVersion(terms.version);
       } catch (error) {
         console.error(error);
@@ -49,7 +45,7 @@ export default function Page() {
     setNotice("");
 
     if (!emailAddress.trim()) {
-      setErrorMessage("Please enter your email address.");
+      setErrorMessage("Email is required.");
       return;
     }
 
@@ -117,65 +113,33 @@ export default function Page() {
 
       // Skipped if the version never loaded: /auth/me below will send them to /terms
       if (acceptedTerms && termsVersion) {
-        const accept = await fetch(`${API_URL}/terms/accept`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ version: termsVersion, accepted: true }),
-        });
-
-        if (!accept.ok) {
-          const body = await accept.json().catch(() => null);
-
-          // Terms changed since the box was ticked: let them review the new version
-          if (body?.error?.code === "terms_version_changed") {
+        try {
+          await apiRequest("/terms/accept", token, {
+            method: "POST",
+            body: JSON.stringify({version: termsVersion, accepted: true}),
+          });
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "terms_version_changed") {
             router.push("/terms");
             return;
           }
-
-          console.log("Terms acceptance failed", accept.status);
-          // The API's message when it has one (a reused address, for example)
-          setErrorMessage(
-            body?.error?.message ??
-              "We couldn't record your acceptance of the terms. Please try again.",
-          );
-          setPostAuth("failed");
-
-          return;
+          throw error;
         }
       }
 
-      const response = await fetch(`${API_URL}/auth/me`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-type": "application/json",
-        },
-      });
-
-      if (response.status === 403) {
-        router.push("/terms");
-        return;
-      }
-
-      if (!response.ok) {
-        console.log("Authentication failed", response.status);
-        setErrorMessage(
-          "Something went wrong while setting up your account. Please try again.",
-        );
-        setPostAuth("failed");
-
-        return;
+      try {
+        await apiRequest("/auth/me", token);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) {
+          router.push("/terms");
+          return;
+        }
+        throw error;
       }
 
       router.push("/");
     } catch (error) {
-      console.error(error);
-      setErrorMessage(
-        "We couldn't reach the server. Check your connection and try again.",
-      );
+      setErrorMessage(error instanceof Error ? error : "The account check failed. Sign in again.");
       setPostAuth("failed");
     }
   };
@@ -277,21 +241,10 @@ export default function Page() {
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
         <div className="w-full max-w-xl space-y-6">
           {errorMessage && (
-            <div
-              role="alert"
-              className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-            >
-              <p>{errorMessage}</p>
-            </div>
+            <ErrorNotice messageClassName="text-red-300" error={errorMessage} onRetry={finishSignUp} />
           )}
 
-          <button
-            type="button"
-            onClick={finishSignUp}
-            className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99]"
-          >
-            <span>Try again</span>
-          </button>
+          <Link href="/authentication/sign-in" className="underline">Return to sign in</Link>
         </div>
       </main>
     );
@@ -302,12 +255,7 @@ export default function Page() {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
         {errorMessage && (
-          <div
-            role="alert"
-            className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-          >
-            <p>{errorMessage}</p>
-          </div>
+          <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
         )}
 
         <p className="text-neutral-400">You&apos;re already signed in.</p>
@@ -380,12 +328,7 @@ export default function Page() {
                 </div>
 
                 {errorMessage && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-                  >
-                    <p>{errorMessage}</p>
-                  </div>
+                  <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
                 )}
 
                 {notice && (
@@ -556,12 +499,7 @@ export default function Page() {
               </label>
 
               {errorMessage && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-                >
-                  <p>{errorMessage}</p>
-                </div>
+                <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
               )}
 
               {/* Create account */}

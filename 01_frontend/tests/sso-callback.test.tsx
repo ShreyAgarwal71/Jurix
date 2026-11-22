@@ -56,8 +56,9 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-vi.mock("../src/lib/api", () => ({
-  API_URL: "http://api.test",
+vi.mock("../src/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/api")>()),
+  API_URL: "http://localhost:8000",
 }));
 
 beforeEach(() => {
@@ -139,14 +140,13 @@ it("completes the callback once, syncs the backend and opens home", async () => 
   expect(mocks.signIn.finalize).toHaveBeenCalledTimes(1);
 
   expect(mocks.fetch).toHaveBeenCalledExactlyOnceWith(
-    "http://api.test/auth/sync",
+    "http://localhost:8000/auth/sync",
     {
       method: "POST",
-      headers: {
-        Authorization: "Bearer session-token",
-      },
+      headers: expect.any(Headers),
     },
   );
+  expect(mocks.fetch.mock.calls[0][1].headers.get("Authorization")).toBe("Bearer session-token");
 
   expect(mocks.clerk.signOut).not.toHaveBeenCalled();
   expect(mocks.session).toBe("linked-session");

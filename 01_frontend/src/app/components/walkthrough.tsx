@@ -58,11 +58,12 @@ export type Placement = {
 };
 
 // The highlighted area around a step's button, in screen coordinates, or null when the button is
-// not on the page.
+// not on the page or hidden (the header's links are inside the Menu button on a phone).
 function measure(target: string): Box | null {
   const element = document.querySelector(`[data-tour="${target}"]`);
   if (!element) return null;
   const rect = element.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return null;
   return {
     top: rect.top - PADDING,
     left: rect.left - PADDING,

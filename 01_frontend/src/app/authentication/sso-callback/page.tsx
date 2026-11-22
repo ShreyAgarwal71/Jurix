@@ -1,10 +1,12 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth, useClerk, useSignIn, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { API_URL } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 
 export default function Page() {
   const clerk = useClerk();
@@ -15,7 +17,7 @@ export default function Page() {
 
   // Reuse the same operation across rerenders and StrictMode effects.
   const completion = useRef<Promise<string> | null>(null);
-  const [errorMessage, setErrorMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState<Error | string>("");
 
   useEffect(() => {
     if (!clerk.loaded) return;
@@ -83,18 +85,7 @@ export default function Page() {
           throw new Error("Missing session token");
         }
 
-        const response = await fetch(`${API_URL}/auth/sync`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error("Backend profile sync failed");
-        }
-
-        const body = await response.json();
+        const body = await apiRequest("/auth/sync", token, {method: "POST"});
 
         if (typeof body.terms_accepted !== "boolean") {
           throw new Error("Invalid backend response");
@@ -102,7 +93,7 @@ export default function Page() {
 
         // Existing users go home; new users review terms first.
         return body.terms_accepted ? "/" : "/terms";
-      } catch {
+      } catch (error) {
         // Finalization may have activated a session before sync failed.
         try {
           await clerk.signOut();
@@ -110,9 +101,8 @@ export default function Page() {
           // Still show the retry path if Clerk cannot be reached.
         }
 
-        throw new Error(
-          "Social sign-in was cancelled or failed. Please try again.",
-        );
+        if (error instanceof ApiError) throw error;
+        throw new Error("Social sign-in was cancelled or failed. Please try again.");
       }
     }
 
@@ -142,12 +132,7 @@ export default function Page() {
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
       {errorMessage ? (
         <>
-          <div
-            role="alert"
-            className="w-full max-w-xl rounded-lg border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-          >
-            {errorMessage}
-          </div>
+          <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
 
           <a
             href="/authentication/sign-in"

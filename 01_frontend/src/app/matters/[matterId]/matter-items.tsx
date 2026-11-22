@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -24,10 +26,11 @@ const GROUPS: { type: ItemType; heading: string; label: string }[] = [
 export function MatterItems({ matterId }: { matterId: string }) {
   const { getToken } = useAuth();
   const [items, setItems] = useState<MatterItem[] | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [removing, setRemoving] = useState<string | null>(null);
-  const [removeError, setRemoveError] = useState("");
+  const [failedItem, setFailedItem] = useState<MatterItem | null>(null);
+  const [removeError, setRemoveError] = useState<Error | string | null>(null);
 
   // attempt is a dependency only so that a "Try again" click re-runs the load.
   useEffect(() => {
@@ -37,7 +40,7 @@ export function MatterItems({ matterId }: { matterId: string }) {
         const loaded = await getMatterItems(await getToken(), matterId);
         if (active) setItems(loaded);
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load the saved items.");
+        if (active) setError(e instanceof Error ? e : "Unable to load the saved items. Reload the page or check your input.");
       }
     }
     load();
@@ -57,7 +60,8 @@ export function MatterItems({ matterId }: { matterId: string }) {
       await removeMatterItem(await getToken(), matterId, item.id);
       setItems((current) => current?.filter((saved) => saved.id !== item.id) ?? null);
     } catch (e) {
-      setRemoveError(e instanceof Error ? e.message : "Unable to remove this item.");
+      setFailedItem(item);
+      setRemoveError(e instanceof Error ? e : "Unable to remove this item. Reload the page or check your input.");
     } finally { setRemoving(null); }
   }
 
@@ -66,13 +70,10 @@ export function MatterItems({ matterId }: { matterId: string }) {
       <h2 id="saved-items" className="text-xl font-semibold">Saved items</h2>
       {error && (
         <div className="space-y-2">
-          <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>
-          <button type="button" className="rounded-lg border px-4 py-2" onClick={retry}>
-            Try again
-          </button>
+          <ErrorNotice error={error} onRetry={retry} />
         </div>
       )}
-      {removeError && <p role="alert" className="text-red-700 dark:text-red-300">{removeError}</p>}
+      {removeError && <ErrorNotice error={removeError} onRetry={failedItem ? () => remove(failedItem) : undefined} retrying={removing !== null} />}
       {!items && !error && <p role="status">Loading saved items…</p>}
       {items && items.length === 0 && <p>Nothing saved in this matter yet.</p>}
       {items && GROUPS.map(({ type, heading, label }) => {

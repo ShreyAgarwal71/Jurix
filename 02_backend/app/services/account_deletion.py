@@ -17,6 +17,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.db import SessionLocal, engine
+from app.core.errors import ERROR_MESSAGES
 from app.models.account_deletion import AccountDeletion
 from app.models.answer import Answer
 from app.models.clause_question import ClauseQuestion
@@ -33,8 +34,8 @@ from app.services.account_access import LOCK_SEED, require_active_account
 log = logging.getLogger(__name__)
 DISCLAIMER = "Research, not legal advice."
 SUCCESS = "Your account and its data were deleted"
-FAILED = "Deletion did not complete, nothing was removed. Try again."
-PENDING = "Account deletion is still being completed. Check again shortly."
+FAILED = ERROR_MESSAGES["account_deletion_failed"]
+PENDING = ERROR_MESSAGES["account_deletion_pending"]
 
 
 class ProviderRejected(Exception):

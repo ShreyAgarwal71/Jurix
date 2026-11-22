@@ -1,10 +1,13 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { type RefreshDates, RefreshSchedule } from "../../components/refresh-schedule";
 
 // The types below mirror the response of GET /admin/statute-status, whose schema is
 // 02_backend/app/schemas/statute_status.py. A time is a UTC string such as
@@ -48,8 +51,9 @@ type RefreshRun = {
   error: string | null; // why a failed run failed
 };
 
-// The whole response: the totals, one entry per jurisdiction, and the sample sections.
-type StatuteStatus = {
+// The whole response: the totals, one entry per jurisdiction, the sample sections, the runs and
+// the refresh schedule.
+type StatuteStatus = RefreshDates & {
   section_count: number;
   chunk_count: number;
   last_run_at: string | null; // the newest of the sources' last runs
@@ -99,7 +103,8 @@ export default function StatuteStatusPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [role, setRole] = useState<string | null>(null); // from /auth/me, once signed in
   const [status, setStatus] = useState<StatuteStatus | null>(null);
-  const [error, setError] = useState("");
+  const [loadRetry, setLoadRetry] = useState(0);
+  const [error, setError] = useState<Error | string | null>(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -122,14 +127,14 @@ export default function StatuteStatusPage() {
         const loaded: StatuteStatus = await apiRequest("/admin/statute-status", token);
         if (active) setStatus(loaded);
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load the statute status.");
+        if (active) setError(e instanceof Error ? e : "Unable to load the statute status. Reload the page or check your input.");
       }
     }
     load();
     return () => {
       active = false;
     };
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, loadRetry]);
 
   // Everything after sign-in is shown only while signed in: Clerk ends the session in every
   // tab at once, and a stale report must not stay next to the sign-in link.
@@ -146,7 +151,7 @@ export default function StatuteStatusPage() {
       )}
       {isSignedIn && (
         <>
-          {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+          {error && <ErrorNotice error={error} onRetry={() => { setError(null); setLoadRetry(n => n + 1); }} />}
           {role === null && !error && <p role="status">Checking your account…</p>}
           {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
           {role === "admin" && !status && !error && (
@@ -155,7 +160,7 @@ export default function StatuteStatusPage() {
           {status && (
             <>
               <StatusReport status={status} />
-              <RefreshRuns runs={status.recent_runs ?? []} />
+              <RefreshRuns runs={status.recent_runs ?? []} dates={status} />
             </>
           )}
         </>
@@ -224,10 +229,11 @@ function StatusReport({ status }: { status: StatuteStatus }) {
 
 // The newest statute runs: when each started, what it added and removed, what its text is
 // current through, and why a failed run failed.
-function RefreshRuns({ runs }: { runs: RefreshRun[] }) {
+function RefreshRuns({ runs, dates }: { runs: RefreshRun[]; dates: RefreshDates }) {
   return (
     <section aria-labelledby="runs" className="space-y-2">
       <h2 id="runs" className="text-xl font-bold">Refresh runs</h2>
+      <RefreshSchedule dates={dates} />
       {runs.length === 0 ? (
         <p>No runs recorded yet.</p>
       ) : (

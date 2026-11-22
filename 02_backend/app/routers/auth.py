@@ -6,9 +6,8 @@ from sqlalchemy import select
 from app.core.auth import get_current_user, get_verified_identity, require_admin
 from app.core.db import DbSession
 from app.models.user import User
-from app.services.terms import accepted_current_terms, current_terms
 from app.services.account_access import require_active_account
-
+from app.services.terms import accepted_current_terms, current_terms
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

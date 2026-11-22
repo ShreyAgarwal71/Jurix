@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -15,7 +17,7 @@ import { NewMatterForm } from "./new-matter-form";
 export default function MattersPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [matters, setMatters] = useState<Matter[] | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
   const [needsTerms, setNeedsTerms] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [creating, setCreating] = useState(false);
@@ -31,7 +33,7 @@ export default function MattersPage() {
       } catch (e) {
         if (!active) return;
         if (e instanceof ApiError && e.code === "terms_acceptance_required") setNeedsTerms(true);
-        else setError(e instanceof Error ? e.message : "Unable to load your matters.");
+        setError(e instanceof Error ? e : "Unable to load your matters. Reload the page or check your input.");
       }
     }
     load();
@@ -60,10 +62,7 @@ export default function MattersPage() {
       )}
       {error && (
         <div className="space-y-2">
-          <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>
-          <button type="button" className="rounded-lg border px-4 py-2" onClick={retry}>
-            Try again
-          </button>
+          <ErrorNotice error={error} onRetry={retry} />
         </div>
       )}
       {!matters && !error && !needsTerms && <p role="status">Loading your matters…</p>}

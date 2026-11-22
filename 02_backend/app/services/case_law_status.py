@@ -11,11 +11,14 @@
 # - "Last run" is the latest finish time among the runs that still own rows, the same rule as
 #   app/services/statute_status.py. So a run that saved nothing (say --filed-after a future
 #   date) never counts, and neither does law.corpus_runs.records_added.
+# - The last successful refresh and the next scheduled one (T-132) come from
+#   app/services/refresh_schedule.py, shared with the statute page.
 # - The two queries are separate statements, so during an ingestion the totals and the samples
 #   can be one opinion apart. That's fine for an admin page.
 
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from sqlalchemy import Row, cast, distinct, func, select
 from sqlalchemy.dialects.postgresql import TSQUERY
@@ -34,6 +37,7 @@ from app.schemas.case_law_status import (
     RecentRun,
     SampleCase,
 )
+from app.services.refresh_schedule import last_successful_refresh, next_scheduled_refresh
 
 # what acceptance criterion 4 asks for: "five sample case titles"
 SAMPLE_COUNT = 5
@@ -46,10 +50,13 @@ EXCERPT_CHARACTERS = 300
 
 
 # Builds the response of GET /admin/case-law-status from the database as it is right now.
-# Input: db (database session)
-# Output: the totals, one entry per jurisdiction with its courts, and the newest opinions
+# Input: db (database session), now (the moment the next scheduled refresh is counted from;
+#        the clock when not given, a fixed moment in a test)
+# Output: the totals, one entry per jurisdiction with its courts, the newest opinions, and the
+#         last successful and next scheduled refresh
 # Used in: routers/case_law_status.py
-def case_law_status(db: Session) -> CaseLawStatusResponse:
+def case_law_status(db: Session, now: datetime | None = None) -> CaseLawStatusResponse:
+    now = now or datetime.now(UTC)
     courts = court_rows(db)
 
     # court_rows is sorted by jurisdiction, so the dict keeps the jurisdictions in that order
@@ -79,6 +86,8 @@ def case_law_status(db: Session) -> CaseLawStatusResponse:
         opinion_count=sum(entry.opinion_count for entry in jurisdictions),
         chunk_count=sum(entry.chunk_count for entry in jurisdictions),
         last_run_at=max(finished, default=None),
+        last_succeeded_at=last_successful_refresh(db, CORPUS_TYPE),
+        next_scheduled_at=next_scheduled_refresh(now),
         jurisdictions=jurisdictions,
         samples=[
             SampleCase(

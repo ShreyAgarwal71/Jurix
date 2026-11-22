@@ -1,7 +1,9 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { Jurisdiction } from "@/lib/settings";
 import {
   createMatter,
@@ -32,21 +34,22 @@ export function parseTags(text: string): string[] {
 
 // The first thing wrong with the form, in words the reader can act on.
 export function problem(name: string, description: string, tags: string[]): string {
-  if (!name) return "Enter a name for the matter.";
+  if (!name) return "Name is required.";
   if (characters(name) > MATTER_NAME_CHARACTERS) {
-    return `The name must contain at most ${MATTER_NAME_CHARACTERS} characters.`;
+    return `Name must be at most ${MATTER_NAME_CHARACTERS} characters.`;
   }
   if (characters(description) > DESCRIPTION_CHARACTERS) {
-    return `The description must contain at most ${DESCRIPTION_CHARACTERS.toLocaleString()} characters.`;
+    return `Description must be at most ${DESCRIPTION_CHARACTERS.toLocaleString()} characters.`;
   }
-  if (tags.length > TAGS) return `A matter can have at most ${TAGS} tags.`;
+  if (tags.length > TAGS) return `Tags must contain at most ${TAGS} items.`;
   if (tags.some((tag) => characters(tag) > TAG_CHARACTERS)) {
-    return `Each tag must contain at most ${TAG_CHARACTERS} characters.`;
+    return `Each tag must be at most ${TAG_CHARACTERS} characters.`;
   }
   return "";
 }
 
 export function NewMatterForm({ onSaved, onCancel }: Props) {
+  const formRef = useRef<HTMLFormElement>(null);
   const { getToken } = useAuth();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -54,7 +57,7 @@ export function NewMatterForm({ onSaved, onCancel }: Props) {
   const [status, setStatus] = useState<MatterStatus>("open");
   const [tags, setTags] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -74,14 +77,14 @@ export function NewMatterForm({ onSaved, onCancel }: Props) {
       await createMatter(await getToken(), matter);
       onSaved();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save your matter.");
+      setError(e instanceof Error ? e : "Unable to save your matter. Reload the page or check your input.");
     } finally { setSaving(false); }
   }
 
   return (
     <section aria-labelledby="new-matter" className="space-y-4 rounded-lg border p-4">
       <h2 id="new-matter" className="text-xl font-semibold">New matter</h2>
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         <fieldset disabled={saving} className="space-y-4">
           <div>
             <label htmlFor="matter-name" className="block font-semibold">Name</label>
@@ -144,7 +147,7 @@ export function NewMatterForm({ onSaved, onCancel }: Props) {
               className="mt-2 w-full rounded-lg border p-3"
             />
           </div>
-          {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+          {error && <ErrorNotice error={error} onRetry={() => formRef.current?.requestSubmit()} retrying={saving} />}
           <div className="flex flex-wrap gap-3">
             <button
               type="submit"

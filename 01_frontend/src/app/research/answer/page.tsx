@@ -10,6 +10,8 @@ import {
   type AvailableSource,
 } from "@/lib/cannot-answer";
 import { apiRequest, ApiError } from "@/lib/api";
+import { sourceHref } from "@/lib/sources";
+import { AnswerSentences } from "../../components/answer-sentences";
 import { CannotAnswerPanel } from "../../components/cannot-answer-panel";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
@@ -21,6 +23,7 @@ import {
   type ValidationVersion,
 } from "../../components/validation-report";
 import { SavedUrgencyBanner } from "../../components/urgency-banner";
+import { ErrorNotice } from "../../components/error-notice";
 
 type Citation = {
   citation_number: number;
@@ -64,6 +67,7 @@ const RULE_LABELS: Record<string, string> = {
 };
 
 type Flagged = {
+  error: ApiError;
   message: string;
   rules: string[];
 };
@@ -117,7 +121,7 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
   const { getToken, isLoaded, isSignedIn } = useAuth();
 
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | null>(null);
   const [flagged, setFlagged] = useState<Flagged | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -142,14 +146,17 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
 
         if (error instanceof ApiError && error.code === ADVICE_FLAGGED_CODE) {
           setFlagged({
+            error,
             message: error.message,
             rules: error.rules,
           });
         } else {
           setError(
             error instanceof Error
-              ? error.message
-              : "Unable to write an answer.",
+              ? error
+              : new Error(
+                  "An answer could not be generated. Return to your search results.",
+                ),
           );
         }
       }
@@ -164,7 +171,7 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
 
   function retry() {
     setAnswer(null);
-    setError("");
+    setError(null);
     setFlagged(null);
     setAttempt((value) => value + 1);
   }
@@ -198,11 +205,11 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
 
       {isSignedIn && flagged && (
         <section
-          role="alert"
           aria-labelledby="flagged-title"
           className="space-y-3 rounded-lg border-2 border-amber-600 bg-amber-50 p-4 text-amber-950 dark:bg-amber-950 dark:text-amber-50"
         >
           <AdviceBadge status="held_back" />
+          <ErrorNotice error={flagged.error} />
 
           <h2 id="flagged-title" className="text-xl font-bold">
             Answer held back
@@ -238,21 +245,20 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
       )}
 
       {isSignedIn && error && (
-        <>
-          <p role="alert" className="text-red-700 dark:text-red-300">
-            {error}
-          </p>
+        <div className="space-y-3">
+          <ErrorNotice error={error} onRetry={retry} />
 
-          <div className="flex gap-4">
-            <button type="button" className="underline" onClick={retry}>
-              Try again
-            </button>
+          {error instanceof ApiError &&
+            error.code === "terms_acceptance_required" && (
+              <Link className="underline" href="/terms">
+                Open the research terms
+              </Link>
+            )}
 
-            <Link className="underline" href="/research/results">
-              Your confirmed searches
-            </Link>
-          </div>
-        </>
+          <Link className="underline" href="/research/results">
+            Your confirmed searches
+          </Link>
+        </div>
       )}
 
       {isSignedIn && retrievalId && !answer && !error && !flagged && (
@@ -266,10 +272,6 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
       {isSignedIn && answer && <AnswerReport answer={answer} />}
     </main>
   );
-}
-
-function sourceHref(citation: Citation, retrievalId: string) {
-  return `/sources/${citation.source_id}?retrieval_id=${encodeURIComponent(retrievalId)}`;
 }
 
 type ListedSource = Citation & {
@@ -323,25 +325,19 @@ function AnswerReport({ answer }: { answer: Answer }) {
     );
   }
 
+  // Every link to a source carries this answer's search and says that the answer cited it.
+  const hrefFor = (sourceId: string) =>
+    sourceHref(sourceId, { retrievalId: answer.retrieval_id, cited: true });
+
   return (
     <>
-      <p className="text-lg leading-relaxed">
-        {answer.sentences.map((sentence) => (
-          <span key={sentence.sentence_id}>
-            {sentence.text}
-            {sentence.citations.map((citation) => (
-              <Link
-                key={citation.citation_number}
-                href={sourceHref(citation, answer.retrieval_id)}
-                className="ml-1 align-super text-sm underline"
-                aria-label={`Source ${citation.citation_number}: ${citation.citation}`}
-              >
-                [{citation.citation_number}]
-              </Link>
-            ))}{" "}
-          </span>
-        ))}
-      </p>
+      {/* An answered answer comes with the stored hits it cites; one whose search is not
+          stored comes with none, and its markers stay plain links. */}
+      <AnswerSentences
+        sentences={answer.sentences}
+        sources={answer.available_sources ?? []}
+        hrefFor={hrefFor}
+      />
 
       <p className="text-sm text-right">{answer.word_count} words</p>
 
@@ -365,7 +361,7 @@ function AnswerReport({ answer }: { answer: Answer }) {
           {sources(answer).map((citation) => (
             <li key={citation.citation_number}>
               <Link
-                href={sourceHref(citation, answer.retrieval_id)}
+                href={hrefFor(citation.source_id)}
                 className="underline"
               >
                 {citation.citation}

@@ -65,6 +65,10 @@ describe("SourcePage", () => {
       screen.getByText("No State shall impose a tax."),
     ).toBeInTheDocument();
     expect(screen.getByText(/Effective 2024-07-01/)).toBeInTheDocument();
+    // No passage was named, so the page looks as it did before T-135 (T-136's case "the source
+    // page with and without a cited passage": its no-parameter half).
+    expect(screen.queryByText("Cited passage")).toBeNull();
+    expect(screen.queryByText("Passage this search matched")).toBeNull();
     expect(
       screen.getByRole("link", {
         name: "Open the full statute section at its original source",

@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,7 +13,7 @@ export function SaveAsMatterButton({ queryId }: { queryId: string }) {
   const { getToken } = useAuth();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
 
   async function save() {
     if (saving) return;
@@ -21,7 +23,7 @@ export function SaveAsMatterButton({ queryId }: { queryId: string }) {
       const matter = await createMatter(await getToken(), { research_query_id: queryId });
       router.push(`/matters/${encodeURIComponent(matter.id)}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save this matter.");
+      setError(e instanceof Error ? e : "Unable to save this matter. Reload the page or check your input.");
       setSaving(false);
     }
   }
@@ -36,7 +38,7 @@ export function SaveAsMatterButton({ queryId }: { queryId: string }) {
       >
         {saving ? "Saving…" : "Save as a matter"}
       </button>
-      {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+      {error && <ErrorNotice error={error} onRetry={save} retrying={saving} />}
     </>
   );
 }

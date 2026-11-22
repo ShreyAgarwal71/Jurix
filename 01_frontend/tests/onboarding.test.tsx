@@ -124,7 +124,7 @@ async function reachStep(step: Step, description: string) {
   if (step === "needs detail") {
     await screen.findByText("What happened with your landlord?");
     expect(screen.queryByRole("button", { name: "Confirm reviewed facts" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry extraction" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     return;
   }
   await screen.findByLabelText("Fact 1");
@@ -140,7 +140,7 @@ describe("intake form", () => {
     let attempts = 0;
     mocks.apiRequest.mockImplementation(async (path: string) => {
       if (path === "/intake/query-test/extract" && attempts++ === 0)
-        throw new ApiError("Fact extraction timed out. Try again.", 504);
+        throw new ApiError("Fact extraction timed out. Try again.", 504, "extraction_timeout", [], {retryable: true, requestId: "req-extract"});
       return usual(path);
     });
     const button = await openResearch();
@@ -150,7 +150,7 @@ describe("intake form", () => {
     fireEvent.click(button);
     expect((await screen.findByRole("alert")).textContent).toContain("timed out");
     expect(screen.getByText(description)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Retry extraction" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByLabelText("Fact 1");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(attempts).toBe(2);
@@ -162,7 +162,7 @@ describe("intake form", () => {
     let attempts = 0;
     mocks.apiRequest.mockImplementation(async (path: string) => {
       if (path === "/intake/query-test/facts" && attempts++ === 0)
-        throw new ApiError("Unable to save reviewed facts. Try again.", 503);
+        throw new ApiError("Unable to save reviewed facts. Try again.", 503, "model_unavailable", [], {retryable: true, requestId: "req-confirm"});
       return usual(path);
     });
     const button = await openResearch();
@@ -178,7 +178,8 @@ describe("intake form", () => {
     expect(edited.value).toBe("Moved out on October 1.");
     expect(edited.disabled).toBe(false);
     expect(screen.queryByLabelText("Fact 2")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm reviewed facts" }));
+    expect(screen.getByText("Reference: model_unavailable, request req-confirm")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("Reviewed facts saved.");
     expect(screen.queryByRole("alert")).toBeNull();
     const confirmations = mocks.apiRequest.mock.calls.filter(([path]) => path === "/intake/query-test/facts");
@@ -335,7 +336,7 @@ describe("intake form", () => {
   it("offers Retry extraction when extraction fails for another reason", async () => {
     // The backend's model_unavailable message: the same request can succeed on a retry.
     const message = "The model is temporarily unavailable. Try again later.";
-    failExtraction(new ApiError(message, 503));
+    failExtraction(new ApiError(message, 503, "model_unavailable", [], {retryable: true}));
     const button = await openResearch();
     fillScope();
     fireEvent.change(screen.getByLabelText("Describe your situation"), {
@@ -344,7 +345,7 @@ describe("intake form", () => {
     fireEvent.click(button);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain(message);
-    screen.getByRole("button", { name: "Retry extraction" });
+    screen.getByRole("button", { name: "Try again" });
   });
 });
 
@@ -414,4 +415,54 @@ describe("terms and signup", () => {
       "Research, not legal advice.",
     );
   });
+});
+
+
+it("retries an account-check failure without submitting an intake", async () => {
+  const usual=mocks.apiRequest.getMockImplementation()!;
+  let attempts=0;
+  mocks.apiRequest.mockImplementation(async (path: string) => {
+    if(path === "/terms/status" && attempts++ === 0) {
+      throw new ApiError("Verification unavailable. Try again.",503,"authentication_unavailable",[],{retryable:true,requestId:"req-account"});
+    }
+    return usual(path);
+  });
+  render(<ResearchPage />);
+  await screen.findByText("Reference: authentication_unavailable, request req-account");
+  fireEvent.click(screen.getByRole("button",{name:"Try again"}));
+  await screen.findByLabelText("Jurisdiction");
+  expect(mocks.apiRequest.mock.calls.filter(([path])=>path === "/intake")).toHaveLength(0);
+});
+
+it("retries a failed intake with unchanged form values", async () => {
+  const usual=mocks.apiRequest.getMockImplementation()!;
+  let attempts=0;
+  mocks.apiRequest.mockImplementation(async (path: string) => {
+    if(path === "/intake" && attempts++ === 0) {
+      throw new ApiError("Saving unavailable. Try again.",503,"database_unavailable",[],{retryable:true});
+    }
+    return usual(path);
+  });
+  const button=await openResearch();
+  fillScope();
+  const description="My landlord kept my deposit after I moved out.";
+  fireEvent.change(screen.getByLabelText("Describe your situation"),{target:{value:description}});
+  fireEvent.click(button);
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button",{name:"Try again"}));
+  await screen.findByLabelText("Fact 1");
+  const calls=mocks.apiRequest.mock.calls.filter(([path])=>path === "/intake");
+  expect(calls).toHaveLength(2);
+  expect(calls[0][2]).toEqual(calls[1][2]);
+});
+
+it("does not offer extraction retry for a nonretryable error", async () => {
+  failExtraction(new ApiError("Research request not found. Start a new request.",404,"query_not_found",[],{retryable:false,requestId:"req-missing"}));
+  const button=await openResearch();
+  fillScope();
+  fireEvent.change(screen.getByLabelText("Describe your situation"),{target:{value:"My landlord kept my deposit after I moved out."}});
+  fireEvent.click(button);
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
+  expect(screen.getByText("Reference: query_not_found, request req-missing")).toBeTruthy();
 });

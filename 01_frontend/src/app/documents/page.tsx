@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { ErrorNotice } from "../components/error-notice";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 import { ApiError } from "@/lib/api";
 import { getDocuments, type DocumentList } from "@/lib/documents";
@@ -14,11 +15,11 @@ export default function DocumentsPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
 
   const [page, setPage] = useState<DocumentList | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | null>(null);
   const [needsTerms, setNeedsTerms] = useState(false);
   const [retry, setRetry] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [moreError, setMoreError] = useState("");
+  const [moreError, setMoreError] = useState<Error | null>(null);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -43,8 +44,8 @@ export default function DocumentsPage() {
         } else {
           setError(
             error instanceof Error
-              ? error.message
-              : "Unable to load your documents.",
+              ? error
+              : new Error("Your documents could not be loaded. Reload the page."),
           );
         }
       }
@@ -58,8 +59,8 @@ export default function DocumentsPage() {
   }, [getToken, isLoaded, isSignedIn, retry]);
 
   function retryLoading() {
-    setError("");
-    setMoreError("");
+    setError(null);
+    setMoreError(null);
     setNeedsTerms(false);
     setRetry((previous) => previous + 1);
   }
@@ -70,7 +71,7 @@ export default function DocumentsPage() {
     if (!cursor || loadingMore) return;
 
     setLoadingMore(true);
-    setMoreError("");
+    setMoreError(null);
 
     try {
       const token = await getToken();
@@ -103,8 +104,8 @@ export default function DocumentsPage() {
     } catch (error) {
       setMoreError(
         error instanceof Error
-          ? error.message
-          : "Unable to load more documents.",
+          ? error
+          : new Error("More documents could not be loaded. Reload the list."),
       );
     } finally {
       setLoadingMore(false);
@@ -139,20 +140,7 @@ export default function DocumentsPage() {
         </p>
       )}
 
-      {error && (
-        <div className="space-y-2">
-          <p role="alert" className="text-red-700 dark:text-red-300">
-            {error}
-          </p>
-          <button
-            type="button"
-            onClick={retryLoading}
-            className="rounded-lg border px-4 py-2"
-          >
-            Try again
-          </button>
-        </div>
-      )}
+      <ErrorNotice error={error} onRetry={retryLoading} />
 
       {!page && !error && !needsTerms && (
         <p role="status">Loading your documents…</p>
@@ -210,13 +198,13 @@ export default function DocumentsPage() {
               ))}
             </ul>
           )}
-          {moreError && (
-            <p role="alert" className="text-red-700 dark:text-red-300">
-              {moreError}
-            </p>
-          )}
+          <ErrorNotice
+            error={moreError}
+            onRetry={loadMore}
+            retrying={loadingMore}
+          />
 
-          {page.next_cursor && (
+          {page.next_cursor && !moreError && (
             <button
               type="button"
               onClick={loadMore}

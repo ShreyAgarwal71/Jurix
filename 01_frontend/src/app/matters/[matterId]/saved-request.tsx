@@ -1,5 +1,7 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -27,7 +29,8 @@ type SavedIntake = {
 export function SavedRequest({ queryId }: { queryId: string }) {
   const { getToken } = useAuth();
   const [intake, setIntake] = useState<SavedIntake | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error | string | null>(null);
+  const [loadRetry, setLoadRetry] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -39,17 +42,17 @@ export function SavedRequest({ queryId }: { queryId: string }) {
         );
         if (active) setIntake(loaded);
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load the saved request.");
+        if (active) setError(e instanceof Error ? e : "Unable to load the saved request. Reload the page or check your input.");
       }
     }
     load();
     return () => { active = false; };
-  }, [getToken, queryId]);
+  }, [getToken, queryId, loadRetry]);
 
   return (
     <section aria-labelledby="saved-request" className="space-y-2 rounded-lg border p-4">
       <h2 id="saved-request" className="text-xl font-semibold">Saved research request</h2>
-      {error && <p role="alert" className="text-red-700 dark:text-red-300">{error}</p>}
+      {error && <ErrorNotice error={error} onRetry={() => { setError(null); setLoadRetry(n => n + 1); }} />}
       {!intake && !error && <p role="status">Loading the saved request…</p>}
       {intake && (
         <>

@@ -1,3 +1,4 @@
+import { ApiError } from "../src/lib/api";
 import "@testing-library/jest-dom/vitest";
 import {
   act,
@@ -283,7 +284,7 @@ describe("T-61: AddToMatterButton", () => {
   });
 
   it("retries a failed matter lookup", async () => {
-    mocks.getMatters.mockRejectedValueOnce(new Error("Matters unavailable."));
+    mocks.getMatters.mockRejectedValueOnce(new ApiError("Matters unavailable.", 503, "model_unavailable", [], {retryable: true, requestId: "req-retry"}));
 
     render(<AddToMatterButton itemType="answer" itemId="a1" />);
 
@@ -371,7 +372,7 @@ describe("T-61: AddToMatterButton", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Enter a name for the matter.",
+      "Name is required.",
     );
 
     expect(mocks.createMatter).not.toHaveBeenCalled();
@@ -379,7 +380,7 @@ describe("T-61: AddToMatterButton", () => {
   });
 
   it("reuses a newly created matter if attaching the item fails", async () => {
-    mocks.addMatterItem.mockRejectedValueOnce(new Error("Attach failed."));
+    mocks.addMatterItem.mockRejectedValueOnce(new ApiError("Attach failed.", 503, "model_unavailable", [], {retryable: true, requestId: "req-retry"}));
 
     render(<AddToMatterButton itemType="answer" itemId="a1" />);
 
@@ -405,7 +406,7 @@ describe("T-61: AddToMatterButton", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Try adding again",
+        name: "Try again",
       }),
     );
 
@@ -537,7 +538,7 @@ describe("T-61: MatterItems", () => {
   });
 
   it("retries a failed item lookup", async () => {
-    mocks.getMatterItems.mockRejectedValueOnce(new Error("Items unavailable."));
+    mocks.getMatterItems.mockRejectedValueOnce(new ApiError("Items unavailable.", 503, "model_unavailable", [], {retryable: true, requestId: "req-retry"}));
 
     render(<MatterItems matterId="m1" />);
 

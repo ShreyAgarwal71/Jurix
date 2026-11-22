@@ -131,7 +131,7 @@ describe("matters board", () => {
   });
 
   it("offers Try again after a failed load, and loads on the click", async () => {
-    mocks.getMatters.mockRejectedValueOnce(new Error("The server is down."));
+    mocks.getMatters.mockRejectedValueOnce(new ApiError("The server is down.", 503, "model_unavailable", [], {retryable: true, requestId: "req-retry"}));
     render(<MattersPage />);
 
     expect((await screen.findByRole("alert")).textContent).toBe("The server is down.");
@@ -170,15 +170,15 @@ describe("new matter form", () => {
     type("Name", "   ");
     save();
 
-    expect(screen.getByRole("alert").textContent).toBe("Enter a name for the matter.");
+    expect(screen.getByRole("alert").textContent).toBe("Name is required.");
     expect(mocks.createMatter).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["Name", "x".repeat(121), "The name must contain at most 120 characters."],
-    [/^Description/, "x".repeat(2001), "The description must contain at most 2,000 characters."],
-    [/^Tags/, Array(11).fill("tag").join(","), "A matter can have at most 10 tags."],
-    [/^Tags/, "x".repeat(31), "Each tag must contain at most 30 characters."],
+    ["Name", "x".repeat(121), "Name must be at most 120 characters."],
+    [/^Description/, "x".repeat(2001), "Description must be at most 2,000 characters."],
+    [/^Tags/, Array(11).fill("tag").join(","), "Tags must contain at most 10 items."],
+    [/^Tags/, "x".repeat(31), "Each tag must be at most 30 characters."],
   ])("refuses over-limit input in %s", async (label, value, message) => {
     await openForm();
     type("Name", "Deposit dispute");
@@ -235,7 +235,7 @@ describe("new matter form", () => {
   });
 
   it("keeps what was typed when the server refuses", async () => {
-    mocks.createMatter.mockRejectedValue(new Error("The server is down."));
+    mocks.createMatter.mockRejectedValue(new ApiError("The server is down.", 503, "model_unavailable", [], {retryable: true, requestId: "req-retry"}));
     await openForm();
     type("Name", "Deposit dispute");
     save();
@@ -253,4 +253,24 @@ describe("new matter form", () => {
     expect(screen.queryByLabelText("Name")).toBeNull();
     expect(mocks.createMatter).not.toHaveBeenCalled();
   });
+});
+
+
+it("retries creating a matter with the retained form values", async () => {
+  mocks.createMatter.mockRejectedValueOnce(
+    new ApiError("Temporarily unavailable.", 503, "service_unavailable", [], {
+      retryable: true, requestId: "matter-retry",
+    }),
+  );
+  await openForm();
+  type("Name", "Deposit dispute");
+  type(/^Description/, "Keep these details");
+  type(/^Tags/, "housing, evidence");
+  save();
+  await screen.findByRole("alert");
+  expect((screen.getByLabelText(/^Description/) as HTMLTextAreaElement).value).toBe("Keep these details");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("button", { name: "New matter" });
+  expect(mocks.createMatter).toHaveBeenCalledTimes(2);
+  expect(mocks.createMatter.mock.calls[1]).toEqual(mocks.createMatter.mock.calls[0]);
 });

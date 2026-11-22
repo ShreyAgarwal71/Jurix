@@ -22,6 +22,8 @@ def contract_timestamp(value: datetime | None) -> str | None:
 # astimezone() would read a naive time as the server's local time) and is written in the
 # contract's format whenever a model is dumped as JSON, which is how a response is built.
 Timestamp = Annotated[AwareDatetime | None, PlainSerializer(contract_timestamp, when_used="json")]
+# The same for a moment that is always known, such as the next scheduled refresh.
+KnownTimestamp = Annotated[AwareDatetime, PlainSerializer(contract_timestamp, when_used="json")]
 
 
 class SourceStatus(BaseModel):
@@ -90,6 +92,11 @@ class StatuteStatusResponse(BaseModel):
     section_count: int
     chunk_count: int
     last_run_at: Timestamp  # the newest of the sources' last runs
+    # When the newest succeeded refresh of the statutes finished (T-132): a run of the refresh
+    # command, which counts its sections; null until one has succeeded.
+    last_succeeded_at: Timestamp
+    # When the monthly scheduled refresh runs next: the first of a month at 08:00 UTC.
+    next_scheduled_at: KnownTimestamp
     jurisdictions: list[JurisdictionStatus]
     samples: list[SampleSection]
     recent_runs: list[RefreshRun]  # the newest statute runs, newest first

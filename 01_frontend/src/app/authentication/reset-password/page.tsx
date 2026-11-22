@@ -1,9 +1,11 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth, useSignIn } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import React from "react";
-import { API_URL } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import { clerkErrorCode } from "@/lib/clerk-errors";
 import Link from "next/link";
 
@@ -17,7 +19,7 @@ export default function Page() {
   const [password, setPassword] = React.useState("");
   const [codeSent, setCodeSent] = React.useState(false);
   const [finishing, setFinishing] = React.useState(false);
-  const [errorMessage, setErrorMessage] = React.useState("");
+  const [errorMessage, setErrorMessage] = React.useState<Error | string>("");
   const [notice, setNotice] = React.useState("");
 
   // Step 1: Send the password reset code to the user's email
@@ -27,7 +29,7 @@ export default function Page() {
     setNotice("");
 
     if (!emailAddress.trim()) {
-      setErrorMessage("Please enter your email address.");
+      setErrorMessage("Email is required.");
       return;
     }
 
@@ -101,34 +103,19 @@ export default function Page() {
         return;
       }
 
-      const response = await fetch(`${API_URL}/auth/me`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-type": "application/json",
-        },
-      });
-
-      if (response.status === 403) {
-        router.push("/terms");
-        return;
-      }
-
-      if (!response.ok) {
-        console.log("Authentication failed", response.status);
-        setErrorMessage(
-          "Something went wrong while signing you in. Please try again.",
-        );
-
-        return;
+      try {
+        await apiRequest("/auth/me", token);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) {
+          router.push("/terms");
+          return;
+        }
+        throw error;
       }
 
       router.push("/research");
     } catch (error) {
-      console.error(error);
-      setErrorMessage(
-        "We couldn't reach the server. Check your connection and try again.",
-      );
+      setErrorMessage(error instanceof Error ? error : "The account check failed. Sign in again.");
     }
   };
 
@@ -139,7 +126,7 @@ export default function Page() {
     setNotice("");
 
     if (!password) {
-      setErrorMessage("Please enter a new password.");
+      setErrorMessage("New password is required.");
       return;
     }
 
@@ -227,12 +214,7 @@ export default function Page() {
         <p className="text-neutral-400">Signing you in...</p>
 
         {errorMessage && (
-          <div
-            role="alert"
-            className="flex w-full max-w-xl items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-          >
-            <p>{errorMessage}</p>
-          </div>
+          <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
         )}
 
         {errorMessage && (
@@ -309,12 +291,7 @@ export default function Page() {
                 </div>
 
                 {errorMessage && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-                  >
-                    <p>{errorMessage}</p>
-                  </div>
+                  <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
                 )}
 
                 {/* Set password */}
@@ -394,12 +371,7 @@ export default function Page() {
                 </div>
 
                 {errorMessage && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-                  >
-                    <p>{errorMessage}</p>
-                  </div>
+                  <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
                 )}
 
                 {notice && (
@@ -504,12 +476,7 @@ export default function Page() {
               </div>
 
               {errorMessage && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-3 rounded-[9px] border border-red-900/50 bg-red-950/40 px-4 py-3 text-sm text-red-300"
-                >
-                  <p>{errorMessage}</p>
-                </div>
+                <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
               )}
 
               {/* Send code */}

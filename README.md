@@ -197,6 +197,36 @@ The second command takes a minute or two and ends by printing the row counts: 10
 - It runs in one transaction: if it fails, nothing changes.
 - The snapshot was made at migration `statute_jurisdiction_codes`. It also loads at later migrations that leave the columns of `law.statute_chunks` and `law.corpus_runs` unchanged (checked at `statute_chunks_text_search`). After a change to those columns, ask for a new snapshot.
 
+## Refresh the corpus
+
+The refresh brings a stored corpus up to date, source by source: the U.S. Code (only the titles behind the current release point), the Indiana Code (downloaded afresh), then case law (the opinions each court filed since its newest stored one). It deletes the statute sections that left the source. Run it by hand from `02_backend`; a full run that finds a new U.S. Code release point takes about two hours:
+
+```bash
+uv run python -m app.ingestion.refresh                                 # every source
+uv run python -m app.ingestion.refresh --source uscode --titles 1 4    # a small run
+```
+
+- `--source` picks one or more of `uscode`, `indiana` and `case_law` (default: all three, in that order).
+- `--titles` re-ingests only these titles (for example `1 4` for the U.S. Code, `32` for Indiana); it needs exactly one statute source.
+- `--limit N` stops a statute step after N sections and then removes nothing, for trying the command; for the case-law step it sets the cases asked of each court (20 by default).
+- `--base-url` is the U.S. Code's download area, as for the ingestion command.
+
+The command exits 0 when every step succeeded, 1 when a step failed or another refresh is running, and 2 for a usage error. Each step records one run in `law.corpus_runs` with its outcome, the sections (for case law, opinions) it added and removed, what its text is current through, and why it failed. Read them on the two status pages, `/admin/statute-status` and `/admin/case-law-status`, which also show the last successful refresh and the next scheduled one. Only one refresh runs at a time (a second one exits 1 and does nothing: each removes the rows it did not write, so two at once would delete each other's), and no ingestion command should run on the same source meanwhile.
+
+The monthly schedule is a crontab entry (`crontab -e`) that runs `02_backend/refresh_monthly.sh` at 08:00 UTC on the first day of each month:
+
+```
+0 8 1 * * /path/to/Jurix/02_backend/refresh_monthly.sh
+```
+
+Cron reads the hour in the machine's own time zone. The host's clock is UTC, so the line works there as written; on a machine in another time zone, convert 08:00 UTC to its local hour (03:00 in Indiana in winter, 04:00 in summer). The script runs the refresh with any arguments it is given (`./refresh_monthly.sh --source uscode --titles 1 4` tries it by hand), writes everything the command prints to `02_backend/data/refresh-logs/refresh-<UTC date and time>.log` (git-ignored), and exits with the command's status.
+
+After a refresh that rewrote a whole code, reclaim the space and update the planner's statistics by hand, from the repo root:
+
+```bash
+docker compose exec db psql -U jurix -d jurix -c "VACUUM (ANALYZE) law.statute_chunks"
+```
+
 ## Onboarding and frontend
 
 Fact extraction uses the same Purdue GenAI key and model described above. For the example

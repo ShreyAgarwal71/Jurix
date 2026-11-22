@@ -206,7 +206,10 @@ def test_textless_pdf_explains_why_it_cannot_be_read(client, db):
         code="no_readable_text",
         request={"files": {"file": ("scan.pdf", pdf_bytes(text=False))}},
     )
-    assert response.json()["error"]["message"] == "No readable text was found in this file"
+    assert (
+        response.json()["error"]["message"]
+        == "No readable text was found in this file. Choose a file with selectable text or paste its text."
+    )
 
 
 def test_encrypted_pdf_is_rejected(client, db):

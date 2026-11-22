@@ -494,7 +494,7 @@ it("opens saved answers by GET without generating again", async () => {
 it("adds Past searches to the header Research menu", () => {
   render(<SiteHeader />);
 
-  fireEvent.click(screen.getByText("Research"));
+  fireEvent.click(screen.getByRole("button", { name: "Research menu" }));
 
   expect(
     screen.getByRole("link", {

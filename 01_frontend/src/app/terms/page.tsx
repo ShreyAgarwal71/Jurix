@@ -1,10 +1,12 @@
 "use client";
 
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 
 type Terms = { version: string; content: string };
@@ -16,7 +18,10 @@ export default function TermsPage() {
   const [accepted, setAccepted] = useState(false);
   const [alreadyAccepted, setAlreadyAccepted] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+  const [loadRetry, setLoadRetry] = useState(0);
+  const [failedStep, setFailedStep] = useState<"load" | "accept">("load");
+  const [error, setError] = useState<Error | string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -29,12 +34,12 @@ export default function TermsPage() {
           if (active) setAlreadyAccepted(status.accepted && status.version === current.version);
         }
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load terms.");
+        if (active) { setFailedStep("load"); setError(e instanceof Error ? e : "Terms could not be loaded. Reload the page."); }
       }
     }
     load();
     return () => { active = false; };
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, loadRetry]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -47,7 +52,8 @@ export default function TermsPage() {
       });
       router.push("/research");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save acceptance.");
+      setFailedStep("accept");
+      setError(e instanceof Error ? e : "Acceptance could not be saved. Check the form.");
     } finally { setSaving(false); }
   }
 
@@ -55,11 +61,19 @@ export default function TermsPage() {
     <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
       <h1 className="text-3xl font-bold">Research terms</h1>
       <DisclaimerBanner />
-      {error && <p role="alert" className="text-red-700 dark:text-red-300">{error} Refresh this page to reload the current terms.</p>}
+      <ErrorNotice error={error} retrying={saving} onRetry={() => {
+        if (failedStep === "accept") formRef.current?.requestSubmit();
+        else { setError(null); setLoadRetry(n => n + 1); }
+      }} />
+      {error instanceof ApiError && error.code === "terms_version_changed" && (
+        <button type="button" className="underline" onClick={() => {
+          setAccepted(false); setTerms(null); setError(null); setLoadRetry(n => n + 1);
+        }}>Review updated terms</button>
+      )}
       {!terms && !error && <p role="status">Loading terms…</p>}
       {terms && <section className="space-y-3"><p className="text-sm">Version {terms.version}</p><p>{terms.content}</p></section>}
       {isLoaded && isSignedIn && terms && !alreadyAccepted && (
-        <form onSubmit={submit} className="space-y-4">
+        <form ref={formRef} onSubmit={submit} className="space-y-4">
           <p>Confirm the current terms to finish setting up your Jurix profile or continue using research.</p>
           <label className="flex items-start gap-3"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} className="mt-1" />I accept these terms and understand that Jurix provides research, not legal advice.</label>
           <button disabled={!accepted || saving} className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50">{saving ? "Saving…" : "Accept and continue"}</button>

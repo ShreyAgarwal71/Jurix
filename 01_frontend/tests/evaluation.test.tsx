@@ -27,7 +27,8 @@ vi.mock("@clerk/nextjs", () => ({
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
-vi.mock("../src/lib/api", () => ({ apiRequest: mocks.apiRequest }));
+vi.mock("../src/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/api")>()), apiRequest: mocks.apiRequest }));
 
 // The commits the runs were made on, and the one the app runs now.
 const NEW_COMMIT = "0123456789abcdef0123456789abcdef01234567";

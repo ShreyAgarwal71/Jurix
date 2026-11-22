@@ -1,9 +1,14 @@
 "use client";
 
+import { ApiError } from "@/lib/api";
+import { ErrorNotice } from "@/app/components/error-notice";
+
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useRef, useState } from "react";
 import { ClassificationControls } from "./classification-controls";
+import { ClauseQuestions, useClauseQuestions } from "./clause-questions";
 import { RiskLabel, RiskLegend } from "./risk-labels";
+import { ClauseLaw } from "./clause-law";
 
 import {
   getJob,
@@ -44,6 +49,8 @@ export function ClauseList({ document, progress, onChanged }: Props) {
   const [selectedClause, setSelectedClause] = useState<Clause | null>(null);
 
   const [flaggedOnly, setFlaggedOnly] = useState(false);
+  // Held here, not in a card, so that a question under way survives the cards leaving.
+  const clauseQuestions = useClauseQuestions(document.document_id);
 
   const visibleClauses = flaggedOnly
     ? document.clauses.filter((clause) => Boolean(clause.risk))
@@ -151,8 +158,16 @@ export function ClauseList({ document, progress, onChanged }: Props) {
 
                 <ClauseText clause={clause} />
                 <RiskLabel risk={clause.risk} />
+                {clause.risk && (
+                  <ClauseLaw
+                    lookup={clause.law_lookup}
+                    documentId={document.document_id}
+                  />
+                )}
 
                 <ClauseExplanation clause={clause} progress={progress} />
+
+                <ClauseQuestions clause={clause} state={clauseQuestions} />
               </article>
             ))}
           </div>
@@ -252,7 +267,7 @@ function active(status: string) {
 export function ExplainClauses({ document, progress, onChanged }: Props) {
   const { getToken } = useAuth();
   const [job, setJob] = useState<JobEnvelope | null>(null); // the envelope being followed
-  const [message, setMessage] = useState(""); // the error of a failed start or poll
+  const [message, setMessage] = useState<Error | string | null>(null); // the error of a failed start or poll
   const [stopped, setStopped] = useState(false); // a poll failed: no following until a click
 
   // The id of the job to poll, or null when no job is going or a poll failed. Before this
@@ -288,8 +303,8 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
         if (live) {
           setMessage(
             e instanceof Error
-              ? e.message
-              : "Unable to check the explanations.",
+              ? e
+              : "Unable to check the explanations. Reload the page or check your input.",
           );
           setStopped(true);
         }
@@ -322,7 +337,9 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
       }
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : "Unable to start the explanations.",
+        e instanceof Error
+          ? e
+          : "Unable to start the explanations. Reload the page or check your input.",
       );
     }
   }
@@ -334,7 +351,13 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
 
   // The newest error first: a failed start or poll, else the failed job's own message (only
   // a failed job has one).
-  const error = message || job?.error?.message;
+  const error =
+    message ||
+    (job?.error
+      ? new ApiError(job.error.message, 0, job.error.code, [], {
+          retryable: job.error.retryable,
+        })
+      : null);
 
   const allExplained = progress.explained === progress.total;
 
@@ -366,11 +389,7 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
         </p>
       )}
 
-      {error && (
-        <p role="alert" className="text-red-700 dark:text-red-300">
-          {error}
-        </p>
-      )}
+      {error && <ErrorNotice error={error} onRetry={start} />}
     </div>
   );
 }

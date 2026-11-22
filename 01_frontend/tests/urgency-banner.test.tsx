@@ -108,11 +108,11 @@ it.each([{ flags: [], dismissed: false }, { ...flagged, dismissed: true }])("hid
 });
 
 it("keeps the warning visible on directory failure and retries contacts", async () => {
-  mocks.apiRequest.mockRejectedValueOnce(new Error("Contacts unavailable"));
+  mocks.apiRequest.mockRejectedValueOnce(new ApiError("Contacts unavailable", 503, "model_unavailable", [], {retryable: true, requestId: "req-retry"}));
   render(<UrgencyBanner queryId="query-1" jurisdiction="US-IN" urgency={flagged} onChanged={vi.fn()} />);
   await screen.findByText("Contacts unavailable");
   expect(screen.getByText("Possible deadline:")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Retry loading contacts" }));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("link", { name: /Indiana fixture/ });
   expect(screen.queryByText("Contacts unavailable")).toBeNull();
 });
@@ -150,10 +150,10 @@ it("keeps the notice visible when saving dismissal fails", async () => {
 });
 
 it("retries a failed saved-request lookup", async () => {
-  mocks.apiRequest.mockRejectedValueOnce(new Error("Request unavailable"));
+  mocks.apiRequest.mockRejectedValueOnce(new ApiError("Request unavailable", 503, "model_unavailable", [], {retryable: true, requestId: "req-retry"}));
   render(<SavedUrgencyBanner queryId="query-1" />);
   await screen.findByText("Request unavailable");
-  fireEvent.click(screen.getByRole("button", { name: "Retry loading urgency notice" }));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("complementary", { name: "Urgency notice" });
 });
 
@@ -162,7 +162,7 @@ it("renders nothing when the saved request is not found", async () => {
   const view = render(<SavedUrgencyBanner queryId="query-1" />);
   await waitFor(() => expect(view.container.innerHTML).toBe(""));
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Retry loading urgency notice" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 });
 
 it("ignores an older directory response after jurisdiction changes", async () => {
