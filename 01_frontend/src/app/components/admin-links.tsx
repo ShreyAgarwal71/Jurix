@@ -44,10 +44,10 @@ export function AdminLinks() {
   // a sign-out hides the links at once, without waiting for another check
   if (!isSignedIn || !isAdmin) return null;
   return (
-    <nav aria-label="Admin" className="flex flex-wrap items-center gap-4 text-sm">
-      <span className="font-semibold">Admin:</span>
+    <nav aria-label="Admin" className="jx-row jx-small">
+      <span className="jx-label">Admin:</span>
       {ADMIN_PAGES.map((page) => (
-        <Link key={page.href} className="underline" href={page.href}>
+        <Link key={page.href} className="jx-link" href={page.href}>
           {page.label}
         </Link>
       ))}

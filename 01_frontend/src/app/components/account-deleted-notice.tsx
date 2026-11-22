@@ -32,5 +32,9 @@ export function AccountDeletedNotice() {
       active = false;
     };
   }, []);
-  return visible ? <p role="status">{DELETED_MESSAGE}</p> : null;
+  return visible ? (
+    <p role="status" className="jx-callout jx-callout-success mb-6">
+      {DELETED_MESSAGE}
+    </p>
+  ) : null;
 }

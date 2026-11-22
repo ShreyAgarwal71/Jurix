@@ -177,30 +177,30 @@ export function Walkthrough({ onClose }: { onClose: () => void }) {
           aria-labelledby="walkthrough-title"
           aria-describedby="walkthrough-body"
           data-side={spot.side}
-          className="fixed space-y-3 rounded-lg border bg-background p-5 shadow-lg wrap-break-word"
+          className="jx-card jx-stack-sm fixed shadow-lg wrap-break-word"
           style={{ width: spot.width, left: spot.left, top: spot.top, bottom: spot.bottom }}
         >
           {spot.side !== "center" && (
             <span
               aria-hidden="true"
-              className={`absolute h-3 w-3 rotate-45 bg-background ${
+              className={`absolute h-3 w-3 rotate-45 bg-(--jx-surface) border-(--jx-rule) ${
                 spot.side === "below" ? "-top-1.5 border-l border-t" : "-bottom-1.5 border-b border-r"
               }`}
               style={{ left: spot.arrow - 6 }}
             />
           )}
-          <p className="text-sm font-semibold">Step {(shown?.step ?? 0) + 1} of {STEPS.length}</p>
-          <h2 id="walkthrough-title" className="text-xl font-bold">{current.title}</h2>
-          <p id="walkthrough-body">{current.body}</p>
-          <div className="flex flex-wrap justify-end gap-3">
-            <button type="button" className="rounded-lg border px-4 py-2" onClick={onClose}>
+          <p className="jx-eyebrow">Step {(shown?.step ?? 0) + 1} of {STEPS.length}</p>
+          <h2 id="walkthrough-title">{current.title}</h2>
+          <p id="walkthrough-body" className="jx-small">{current.body}</p>
+          <div className="jx-actions flex-wrap justify-end">
+            <button type="button" className="jx-btn jx-btn-ghost" onClick={onClose}>
               Skip
             </button>
             {last ? (
               <Link
                 ref={tryLink}
                 href="/research"
-                className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
+                className="jx-btn jx-btn-primary"
                 onClick={onClose}
               >
                 Try it
@@ -209,7 +209,7 @@ export function Walkthrough({ onClose }: { onClose: () => void }) {
               <button
                 ref={nextButton}
                 type="button"
-                className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
+                className="jx-btn jx-btn-primary"
                 onClick={() => setStep((shown?.step ?? 0) + 1)}
               >
                 Next

@@ -103,25 +103,27 @@ export function CannotAnswerPanel({
     <section
       role="status"
       aria-labelledby={titleId}
-      className="space-y-4 rounded-lg border p-6"
+      className="jx-stack"
     >
-      <h2 id={titleId} className="text-xl font-bold">
-        Jurix cannot answer this yet
-      </h2>
+      <h2 id={titleId}>Jurix cannot answer this yet</h2>
 
-      <p>{outcome.message}</p>
-      <p>{outcome.reason}</p>
+      <div className="jx-callout jx-callout-warning">
+        <div>
+          <strong>{outcome.message}</strong>
+          <p>{outcome.reason}</p>
+        </div>
+      </div>
 
       {error && <ErrorNotice error={error} onRetry={broaden} retrying={busy} />}
 
-      <div className="flex flex-wrap gap-4">
+      <div className="jx-form-actions">
         {outcome.actions.includes("broaden_scope") &&
           outcome.suggested_jurisdiction === "US-IN" && (
             <button
               type="button"
               disabled={busy}
               onClick={broaden}
-              className="rounded border px-4 py-2 font-semibold"
+              className="jx-btn jx-btn-primary"
             >
               {busy
                 ? "Searching Indiana and federal law…"
@@ -131,7 +133,7 @@ export function CannotAnswerPanel({
 
         {outcome.actions.includes("edit_details") && (
           <Link
-            className="underline"
+            className="jx-btn"
             href={`/research/review/${encodeURIComponent(queryId)}`}
           >
             Edit the details
@@ -140,14 +142,14 @@ export function CannotAnswerPanel({
       </div>
 
       {availableSources.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="font-semibold">Available sources</h3>
-          <p>These sources did not support a validated answer.</p>
-          <ul>
+        <div className="jx-stack-sm">
+          <h3>Available sources</h3>
+          <p className="jx-small jx-muted">These sources did not support a validated answer.</p>
+          <ul className="jx-list">
             {availableSources.map((source) => (
               <li key={source.source_id}>
                 <Link
-                  className="underline"
+                  className="jx-link wrap-break-word"
                   href={`/sources/${encodeURIComponent(source.source_id)}?retrieval_id=${encodeURIComponent(retrievalId)}`}
                 >
                   {source.citation} · {source.title}

@@ -14,6 +14,13 @@ import { CorpusStamp } from "../../components/corpus-stamp";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { SaveAsMatterButton } from "../../components/save-as-matter-button";
 import { historyHref, type HistoryEntry } from "@/lib/research-history";
+import {
+  Badge,
+  EmptyState,
+  Loading,
+  PageHead,
+  ResearchSteps,
+} from "@/app/components/ui";
 
 type Hit = {
   rank: number;
@@ -108,11 +115,13 @@ export default function ResultsPage() {
 
 function ResultsLoading() {
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Research results</h1>
-      <DisclaimerBanner />
-      <p role="status">Loading…</p>
-    </main>
+    <div className="jx-read mx-auto">
+      <PageHead title="Research results" />
+      <div className="jx-stack">
+        <DisclaimerBanner />
+        <Loading label="Loading…" />
+      </div>
+    </div>
   );
 }
 
@@ -141,34 +150,41 @@ function ResultsView({
   const { isLoaded, isSignedIn } = useAuth();
 
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Research results</h1>
-      <DisclaimerBanner />
+    <div className="jx-read mx-auto">
+      {isSignedIn && queryId && <ResearchSteps current={2} />}
+      <PageHead
+        eyebrow={isSignedIn && queryId ? "Step 3 of 4" : undefined}
+        title="Research results"
+        description={
+          queryId
+            ? "The sources that best match your confirmed facts, ranked by how closely they match. Open one to read its full text, or get an answer written from them."
+            : "Choose one of your confirmed searches to see the law Jurix found for it."
+        }
+        actions={
+          isSignedIn && (
+            <Link href="/research/history" className="jx-btn jx-btn-ghost">
+              Past searches
+            </Link>
+          )
+        }
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
 
-      {isSignedIn && (
-        <Link href="/research/history" className="underline">
-          Past searches
-        </Link>
-      )}
+        {!isLoaded && <Loading label="Loading…" />}
 
-      {!isLoaded && <p role="status">Loading…</p>}
+        {isLoaded && !isSignedIn && (
+          <EmptyState sentence="Sign in to see your results." action="Sign in" href="/authentication/sign-in" />
+        )}
 
-      {isLoaded && !isSignedIn && (
-        <p>
-          <Link className="underline" href="/authentication/sign-in">
-            Sign in
-          </Link>{" "}
-          to see your results.
-        </p>
-      )}
-
-      {isSignedIn &&
-        (queryId ? (
-          <Results queryId={queryId} retrievalId={retrievalId} />
-        ) : (
-          <QueryPicker />
-        ))}
-    </main>
+        {isSignedIn &&
+          (queryId ? (
+            <Results queryId={queryId} retrievalId={retrievalId} />
+          ) : (
+            <QueryPicker />
+          ))}
+      </div>
+    </div>
   );
 }
 
@@ -263,14 +279,14 @@ function Results({
 
   if (!retrieval) {
     if (!failure) {
-      return <p role="status">Finding the most relevant law…</p>;
+      return <Loading label="Finding the most relevant law…" />;
     }
 
     return (
       <>
         <FailureAlert failure={failure} onRetry={retryLoading} />
-        <div className="flex flex-wrap items-center gap-3">
-          <Link className="underline" href="/research/results">
+        <div className="jx-form-actions">
+          <Link className="jx-btn jx-btn-ghost" href="/research/results">
             Your confirmed searches
           </Link>
         </div>
@@ -284,30 +300,29 @@ function Results({
     <>
       {failure && <FailureAlert failure={failure} onRetry={runAgain} retrying={running} />}
 
-      <p className="text-lg">
-        {SCOPES[retrieval.jurisdiction] ?? retrieval.jurisdiction} ·{" "}
-        {CATEGORIES[retrieval.issue_category] ?? retrieval.issue_category}
-      </p>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          className="rounded border px-3 py-1 font-semibold"
-          onClick={runAgain}
-          disabled={running}
-        >
-          {running ? "Running…" : "↻ Run again"}
-        </button>
-
-        {found && <SaveAsMatterButton queryId={retrieval.query_id} />}
-        {comparison && <ComparisonNote comparison={comparison} />}
+      <div className="jx-spread">
+        <p className="jx-label">
+          {SCOPES[retrieval.jurisdiction] ?? retrieval.jurisdiction} ·{" "}
+          {CATEGORIES[retrieval.issue_category] ?? retrieval.issue_category}
+        </p>
+        <div className="jx-actions">
+          {comparison && <ComparisonNote comparison={comparison} />}
+          <button
+            type="button"
+            className="jx-btn jx-btn-sm"
+            onClick={runAgain}
+            disabled={running}
+          >
+            {running ? "Running…" : "↻ Run again"}
+          </button>
+        </div>
       </div>
 
       {found ? (
         <>
-          <p className="text-sm">{retrieval.case_treatment_notice}</p>
+          <p className="jx-small jx-muted">{retrieval.case_treatment_notice}</p>
 
-          <ol className="space-y-4">
+          <ol className="jx-stack">
             {retrieval.hits.map((hit) => (
               <HitCard
                 key={hit.source_id}
@@ -319,12 +334,20 @@ function Results({
             ))}
           </ol>
 
-          <Link
-            className="inline-block rounded border px-4 py-2 font-semibold"
-            href={`/research/answer?retrieval_id=${encodeURIComponent(retrieval.retrieval_id)}`}
-          >
-            Get an answer →
-          </Link>
+          <div className="jx-form-actions">
+            {queryId && (
+              <Link className="jx-btn jx-btn-ghost" href={`/research/review/${encodeURIComponent(queryId)}`}>
+                Edit facts
+              </Link>
+            )}
+            <SaveAsMatterButton queryId={retrieval.query_id} />
+            <Link
+              className="jx-btn jx-btn-primary"
+              href={`/research/answer?retrieval_id=${encodeURIComponent(retrieval.retrieval_id)}`}
+            >
+              Get an answer →
+            </Link>
+          </div>
         </>
       ) : (
         <CannotAnswerPanel
@@ -356,27 +379,25 @@ function compare(before: Hit[], after: Hit[]): Comparison {
 
 function ComparisonNote({ comparison }: { comparison: Comparison }) {
   const { before, after, moved } = comparison;
-  const amber = "text-amber-700 dark:text-amber-400";
-
   let text: string;
-  let tone = "";
+  let tone: "neutral" | "warning" | "success" = "neutral";
 
   if (before === 0 && after === 0) {
     text = "No relevant results either time";
   } else if (moved.size > 0) {
     text = `⚠ ${moved.size} ${moved.size === 1 ? "hit" : "hits"} changed position`;
-    tone = amber;
+    tone = "warning";
   } else if (before !== after) {
     text = `⚠ The number of hits changed (${before} → ${after})`;
-    tone = amber;
+    tone = "warning";
   } else {
     text = `✓ Same order as the last run (${after} of ${after} hits)`;
-    tone = "text-green-700 dark:text-green-400";
+    tone = "success";
   }
 
   return (
-    <p role="status" className={`font-semibold ${tone}`.trim()}>
-      {text}
+    <p role="status">
+      <Badge tone={tone}>{text}</Badge>
     </p>
   );
 }
@@ -401,26 +422,31 @@ function HitCard({
 
   return (
     <li
-      className={`space-y-2 rounded border p-4 ${
-        moved ? "border-amber-500 bg-amber-50 dark:bg-amber-950" : ""
-      }`}
+      className="jx-card jx-stack-sm"
+      style={moved ? { borderColor: "var(--jx-warning)", background: "var(--jx-warning-soft)" } : undefined}
     >
-      <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-lg font-bold">{hit.rank}</span>
-        <h2 className="text-lg font-semibold">{hit.title}</h2>
+      <div className="jx-spread">
+        <div className="jx-row">
+          <span className="jx-clause-num">{hit.rank}</span>
+          <Badge tone="info">{hit.source_type === "case" ? "Case" : "Statute"}</Badge>
+          <Badge>{JURISDICTIONS[hit.jurisdiction] ?? hit.jurisdiction}</Badge>
+        </div>
+        <span className="jx-xs jx-muted">Score {hit.score.toFixed(4)}</span>
       </div>
 
-      <p className="text-sm">{hit.citation}</p>
+      <h2>
+        <Link className="jx-link" href={sourceHref(hit.source_id, { retrievalId, queryId })}>
+          {hit.title}
+        </Link>
+      </h2>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Badge>{hit.source_type === "case" ? "Case" : "Statute"}</Badge>
-        <Badge>{JURISDICTIONS[hit.jurisdiction] ?? hit.jurisdiction}</Badge>
-        <span>Score {hit.score.toFixed(4)}</span>
-      </div>
+      <p className="jx-small jx-muted">{hit.citation}</p>
 
       <FoundBy hit={hit} />
 
-      <p className="text-sm wrap-break-word">&ldquo;{excerpt}&rdquo;</p>
+      <figure className="jx-quote">
+        <blockquote className="jx-small wrap-break-word">&ldquo;{excerpt}&rdquo;</blockquote>
+      </figure>
 
       <CorpusStamp
         corpus={{
@@ -430,27 +456,20 @@ function HitCard({
         }}
       />
 
-      <Link
-        className="text-sm underline"
-        href={sourceHref(hit.source_id, { retrievalId, queryId })}
-      >
-        Open source →
-      </Link>
-
-      <AddToMatterButton
-        itemType={hit.source_type}
-        itemId={hit.source_id}
-        label={hit.title}
-      />
+      <div className="jx-row">
+        <Link
+          className="jx-btn jx-btn-sm"
+          href={sourceHref(hit.source_id, { retrievalId, queryId })}
+        >
+          Open source →
+        </Link>
+        <AddToMatterButton
+          itemType={hit.source_type}
+          itemId={hit.source_id}
+          label={hit.title}
+        />
+      </div>
     </li>
-  );
-}
-
-function Badge({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="rounded border px-2 py-0.5 text-xs font-semibold">
-      {children}
-    </span>
   );
 }
 
@@ -468,9 +487,9 @@ function FoundBy({ hit }: { hit: Hit }) {
         : "▲ words only";
 
   return (
-    <p className="text-sm">
+    <p className="jx-xs jx-muted">
       Found by: {ranks.join(" · ")}{" "}
-      <span className="font-semibold">{label}</span>
+      <span className="jx-label">{label}</span>
     </p>
   );
 }
@@ -490,10 +509,10 @@ function FailureAlert({failure, onRetry, retrying = false}: {
   retrying?: boolean;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="jx-stack-sm">
       <ErrorNotice error={failure.error} onRetry={onRetry} retrying={retrying} />
       {failure.needsTerms && (
-        <Link className="underline" href="/terms">Open the research terms</Link>
+        <Link className="jx-btn jx-btn-primary" href="/terms">Open the research terms</Link>
       )}
     </div>
   );
@@ -541,30 +560,26 @@ function QueryPicker() {
     setFailure(null);
     setLoadRetry((previous) => previous + 1);
   }} />;
-  if (!queries) return <p role="status">Loading your searches…</p>;
+  if (!queries) return <Loading label="Loading your searches…" />;
 
   if (queries.length === 0) {
     return (
-      <p>
-        No confirmed searches on this page.{" "}
-        <Link className="underline" href="/research">
-          Start your research
-        </Link>{" "}
-        and confirm the facts first.
-      </p>
+      <EmptyState
+        sentence="No confirmed searches on this page. Start your research and confirm the facts first."
+        action="Start your research"
+        href="/research"
+      />
     );
   }
 
   return (
-    <section aria-labelledby="your-searches" className="space-y-2">
-      <h2 id="your-searches" className="text-xl font-bold">
-        Your confirmed searches
-      </h2>
+    <section aria-labelledby="your-searches" className="jx-stack-sm">
+      <h2 id="your-searches">Your confirmed searches</h2>
 
-      <ul className="space-y-2">
+      <ul className="jx-list">
         {queries.map((query) => (
-          <li key={query.query_id}>
-            <Link className="underline" href={historyHref(query)}>
+          <li key={query.query_id} className="jx-stack-sm">
+            <Link className="jx-link font-semibold" href={historyHref(query)}>
               {SCOPES[query.jurisdiction] ?? query.jurisdiction} ·{" "}
               {CATEGORIES[query.issue_category] ?? query.issue_category}
               {query.created_at && (
@@ -579,12 +594,12 @@ function QueryPicker() {
             </Link>
 
             {query.answer_status === "no_answer" && (
-              <span className="ml-2 rounded border px-2 py-1 text-sm">
-                No answer
+              <span className="ml-2 align-middle">
+                <Badge tone="warning">No answer</Badge>
               </span>
             )}
 
-            <p className="text-sm">{query.description}</p>
+            <p className="jx-small jx-muted">{query.description}</p>
           </li>
         ))}
       </ul>

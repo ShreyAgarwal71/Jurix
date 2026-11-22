@@ -45,6 +45,10 @@ The Sprint 2 variables (`--background`, `--foreground`, `--surface`, `--border`,
 | `Loading` | A spinner and a label, announced to screen readers. |
 | `ErrorMessage` | An error box with an optional "Try again" (`onRetry`) and reference. |
 | `ErrorText` | One line of error text under a field. |
+| `ResearchSteps` | The four research steps (Describe, Review facts, Results, Answer); `current` is the step's index. |
+| `AiWritten` | A box with a tag such as "Answer (AI-written)" around text a model wrote. |
+| `Stats` | A row of numbers with their labels, for status and report pages. |
+| `CopyButton` | Copies `text` as plain text and says "Copied"; if the browser blocks it, the text is shown selected to copy by hand. `disabledLabel` shows a disabled button such as "No sources to copy". |
 
 The header, footer and page container come from the layout (`SiteShell`), so a page renders
 only its own content.

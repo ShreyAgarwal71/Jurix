@@ -16,6 +16,7 @@ import {
   getIntakeUrgency,
   type IntakeUrgency,
 } from "@/lib/urgency";
+import { Loading } from "@/app/components/ui";
 
 type Props = {
   queryId: string;
@@ -73,38 +74,40 @@ export function UrgencyBanner({
   return (
     <aside
       aria-label="Urgency notice"
-      className="space-y-3 rounded-lg border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+      className="jx-callout jx-callout-danger"
     >
-      <h2 className="text-lg font-semibold">
-        Your description may need prompt legal attention
-      </h2>
+      <div className="jx-stack-sm">
+        <h2>
+          Your description may need prompt legal attention
+        </h2>
 
-      <ul className="list-disc space-y-2 pl-5">
-        {urgency.flags.map((flag, index) => (
-          <li key={`${flag.kind}-${index}`}>
-            <strong>{REASON_LABELS[flag.kind]}:</strong>{" "}
-            <q className="whitespace-pre-wrap break-words">{flag.evidence}</q>
-          </li>
-        ))}
-      </ul>
+        <ul className="jx-bullets">
+          {urgency.flags.map((flag, index) => (
+            <li key={`${flag.kind}-${index}`}>
+              <strong>{REASON_LABELS[flag.kind]}:</strong>{" "}
+              <q className="whitespace-pre-wrap wrap-break-word">{flag.evidence}</q>
+            </li>
+          ))}
+        </ul>
 
-      <p>
-        Consider contacting a licensed attorney promptly. Jurix cannot determine
-        your legal deadlines or replace legal advice.
-      </p>
+        <p>
+          Consider contacting a licensed attorney promptly. Jurix cannot determine
+          your legal deadlines or replace legal advice.
+        </p>
 
-      <LegalAidContacts jurisdiction={jurisdiction} />
+        <LegalAidContacts jurisdiction={jurisdiction} />
 
-      <button
-        type="button"
-        disabled={saving}
-        onClick={dismiss}
-        className="rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
-      >
-        {saving ? "Saving dismissal…" : "Dismiss notice"}
-      </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={dismiss}
+          className="jx-btn jx-btn-sm"
+        >
+          {saving ? "Saving dismissal…" : "Dismiss notice"}
+        </button>
 
-      {error && <ErrorNotice error={error} onRetry={dismiss} retrying={saving} />}
+        {error && <ErrorNotice error={error} onRetry={dismiss} retrying={saving} />}
+      </div>
     </aside>
   );
 }
@@ -164,7 +167,7 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
 
   if (error) {
     return (
-      <div className="space-y-2">
+      <div className="jx-stack-sm">
         <ErrorNotice error={error} onRetry={() => {
           setError(null); setRetry(previous => previous + 1);
         }} />
@@ -173,7 +176,7 @@ export function SavedUrgencyBanner({ queryId }: { queryId: string }) {
   }
 
   if (!current) {
-    return <p role="status">Loading urgency notice…</p>;
+    return <Loading label="Loading urgency notice…" />;
   }
 
   return (

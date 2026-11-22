@@ -20,10 +20,10 @@ export function CorpusStamp({ corpus }: { corpus?: Corpus | null }) {
   const time = iso ? formatTime(iso) : null;
   const currentThrough = corpus?.current_through ?? null;
   return (
-    <p className="text-xs">
+    <p className="jx-xs jx-muted">
       {name && (
         <>
-          Source: <span className="font-semibold">{name}</span> ·{" "}
+          Source: <span className="jx-label">{name}</span> ·{" "}
         </>
       )}
       {iso && time ? (
