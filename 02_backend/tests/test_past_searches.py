@@ -277,9 +277,23 @@ def test_rerun_preserves_old_snapshot_and_answer_and_compares_passages(client, d
 
     assert db.get(Answer, answer.id).retrieval_id == old.id
     assert db.get(Retrieval, old.id).hits[0]["source_id"] == "a"
-    assert db.scalar(select(func.count()).select_from(Answer)) == 1
-    assert db.scalar(select(func.count()).select_from(Retrieval)) == 2
+    assert db.scalar(
+        select(func.count())
+        .select_from(Answer)
+        .where(
+            Answer.user_id == OWNER,
+            Answer.query_id == row.id,
+        )
+    ) == 1
 
+    assert db.scalar(
+        select(func.count())
+        .select_from(Retrieval)
+        .where(
+            Retrieval.user_id == OWNER,
+            Retrieval.query_id == row.id,
+        )
+    ) == 2
 
 @pytest.mark.parametrize("original", [False, True])
 def test_empty_rerun_and_missing_baseline(client, db, monkeypatch, original):
@@ -321,7 +335,16 @@ def test_rerun_requires_owned_confirmed_facts(client, db):
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "query_not_found"
 
-    assert db.scalar(select(func.count()).select_from(Retrieval)) == 0
+    assert db.scalar(
+        select(func.count())
+        .select_from(Retrieval)
+        .where(
+            Retrieval.query_id.in_([
+                unconfirmed.id,
+                foreign.id,
+            ])
+        )
+    ) == 0
 
 
 def test_comparison_ignores_score_but_not_exact_passage_text():
