@@ -23,7 +23,7 @@ function ScheduleDate({ at }: { at: string }) {
 export function RefreshSchedule({ dates }: { dates: RefreshDates }) {
   if (!dates.next_scheduled_at) return null;
   return (
-    <p>
+    <p className="jx-small jx-muted">
       Next scheduled refresh: <ScheduleDate at={dates.next_scheduled_at} />. The refresh runs on
       the first day of each month.{" "}
       {dates.last_succeeded_at ? (

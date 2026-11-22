@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { RUN_STATUS, type RunList, type RunSummary } from "@/lib/evaluation";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { Loading, PageHead } from "../../components/ui";
 
 // The retrieval benchmark (US-04-D, T-27, acceptance criterion 5): the 10 questions and their
 // expected sources, and a "Run benchmark" button that runs them through retrieval now and shows
@@ -110,55 +111,60 @@ export default function RetrievalBenchmarkPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Retrieval benchmark</h1>
-      <DisclaimerBanner />
-      {!isLoaded && <p role="status">Loading…</p>}
-      {isLoaded && !isSignedIn && (
-        <p>
-          <Link className="underline" href="/authentication/sign-in">Sign in</Link> as an
-          administrator to see this page.
-        </p>
-      )}
-      {isSignedIn && (
-        <>
-          {error && <ErrorNotice error={error} onRetry={questions ? run : () => { setError(null); setLoadRetry(n => n + 1); }} retrying={running} />}
-          {role === null && !error && <p role="status">Checking your account…</p>}
-          {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
-          {role === "admin" && !questions && !error && (
-            <p role="status">Loading the benchmark questions…</p>
-          )}
-          {role === "admin" && questions && (
-            <>
-              <p>
-                Each question is searched the way <code>POST /research/retrieve</code> searches a
-                request. It passes when a known relevant source is in the top 5: a named
-                section, or another section of the same act that deals with the same problem.
-                The benchmark passes when at least 8 of 10 do.
-              </p>
-              {lastEvaluation !== null && (
+    <>
+      <PageHead
+        title="Retrieval benchmark"
+        description="Run the benchmark questions against the search and see which ones find their expected sources."
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
+        {!isLoaded && <Loading label="Loading…" />}
+        {isLoaded && !isSignedIn && (
+          <p>
+            <Link className="jx-link" href="/authentication/sign-in">Sign in</Link> as an
+            administrator to see this page.
+          </p>
+        )}
+        {isSignedIn && (
+          <>
+            {error && <ErrorNotice error={error} onRetry={questions ? run : () => { setError(null); setLoadRetry(n => n + 1); }} retrying={running} />}
+            {role === null && !error && <Loading label="Checking your account…" />}
+            {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
+            {role === "admin" && !questions && !error && (
+              <Loading label="Loading the benchmark questions…" />
+            )}
+            {role === "admin" && questions && (
+              <>
                 <p>
-                  Last evaluation: {lastEvaluation} ·{" "}
-                  <Link className="underline" href="/admin/evaluation">
-                    Open the evaluation runs
-                  </Link>
+                  Each question is searched the way <code>POST /research/retrieve</code> searches a
+                  request. It passes when a known relevant source is in the top 5: a named
+                  section, or another section of the same act that deals with the same problem.
+                  The benchmark passes when at least 8 of 10 do.
                 </p>
-              )}
-              <button
-                type="button"
-                className="rounded border px-4 py-2 font-semibold"
-                onClick={run}
-                disabled={running}
-              >
-                {running ? "Running…" : "▶ Run benchmark"}
-              </button>
-              {report && <Summary report={report} />}
-              <BenchmarkTable questions={questions} report={report} />
-            </>
-          )}
-        </>
-      )}
-    </main>
+                {lastEvaluation !== null && (
+                  <p>
+                    Last evaluation: {lastEvaluation} ·{" "}
+                    <Link className="jx-link" href="/admin/evaluation">
+                      Open the evaluation runs
+                    </Link>
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="jx-btn"
+                  onClick={run}
+                  disabled={running}
+                >
+                  {running ? "Running…" : "▶ Run benchmark"}
+                </button>
+                {report && <Summary report={report} />}
+                <BenchmarkTable questions={questions} report={report} />
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -167,12 +173,12 @@ function Summary({ report }: { report: Report }) {
     ? new Date(report.ran_at).toLocaleString(undefined, { timeZoneName: "short" })
     : "";
   return (
-    <p role="status" className="text-lg font-semibold">
+    <p role="status" className="jx-label">
       Result: {report.passed_count} / {report.total} in the top {report.top_n}{" "}
       {report.passed ? (
-        <span className="text-green-700 dark:text-green-400">✓ PASS</span>
+        <span>✓ PASS</span>
       ) : (
-        <span className="text-red-700 dark:text-red-300">✗ FAIL</span>
+        <span className="jx-error-text">✗ FAIL</span>
       )}{" "}
       (needs {report.required}) · run at {ranAt} · {report.seconds.toFixed(2)} s
     </p>
@@ -184,47 +190,49 @@ function BenchmarkTable({ questions, report }: { questions: Question[]; report: 
   const results = new Map(report?.results.map((result) => [result.id, result]));
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
+      <div className="jx-table-wrap" role="region" tabIndex={0} aria-label="Benchmark questions">
+        <table className="jx-table">
         <thead>
-          <tr className="border-b">
-            <th className="py-1 pr-3">#</th>
-            <th className="py-1 pr-3">Question</th>
-            <th className="py-1 pr-3">Scope</th>
-            <th className="py-1 pr-3">Expected source</th>
-            <th className="py-1 pr-3">Rank</th>
-            <th className="py-1 pr-3">Pass</th>
-            <th className="py-1">Top 5 found</th>
+          <tr>
+            <th>#</th>
+            <th>Question</th>
+            <th>Scope</th>
+            <th>Expected source</th>
+            <th>Rank</th>
+            <th>Pass</th>
+            <th>Top 5 found</th>
           </tr>
         </thead>
         <tbody>
           {questions.map((question, index) => {
             const result = results.get(question.id);
             return (
-              <tr key={question.id} className="border-b align-top last:border-0">
-                <td className="py-2 pr-3">{index + 1}</td>
-                <td className="py-2 pr-3">{question.question}</td>
-                <td className="py-2 pr-3">{question.jurisdiction}</td>
-                <td className="py-2 pr-3">
+              <tr key={question.id} className="align-top">
+                <td>{index + 1}</td>
+                <td>{question.question}</td>
+                <td>{question.jurisdiction}</td>
+                <td>
                   {question.expected.join(" or ")}
                   {question.related.length > 0 && (
-                    <span className="block text-xs">also: {question.related.join(", ")}</span>
+                    <span className="jx-xs block">also: {question.related.join(", ")}</span>
                   )}
                 </td>
-                <td className="py-2 pr-3">
+                <td>
                   {result ? (result.found_rank ?? "—") : ""}
                   {result?.found_citation && (
-                    <span className="block text-xs">{result.found_citation}</span>
+                    <span className="jx-xs block">{result.found_citation}</span>
                   )}
                 </td>
-                <td className="py-2 pr-3 font-semibold">
+                <td>
                   {result ? (result.passed ? "✓" : "✗") : ""}
                 </td>
-                <td className="py-2 text-xs">{result?.top_citations.join("; ")}</td>
+                <td className="jx-xs">{result?.top_citations.join("; ")}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
+          </div>
     </div>
   );
 }

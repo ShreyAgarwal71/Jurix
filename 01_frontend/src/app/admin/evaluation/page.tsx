@@ -18,6 +18,7 @@ import {
 } from "@/lib/evaluation";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { RunDetailView } from "./run-detail";
+import { Loading, PageHead } from "../../components/ui";
 
 // The stored evaluation runs (US-07-H, T-90, acceptance criteria 59 to 64): every run of the
 // command `python -m app.eval`, newest first, with its scores, and under the list the run that
@@ -126,57 +127,66 @@ export default function EvaluationPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Evaluation runs</h1>
-      <DisclaimerBanner />
-      {!isLoaded && <p role="status">Loading…</p>}
-      {isLoaded && !isSignedIn && (
-        <p>
-          <Link className="underline" href="/authentication/sign-in">Sign in</Link> as an
-          administrator to see this page.
-        </p>
-      )}
-      {isSignedIn && (
-        <>
-          {error && <ErrorNotice error={error} onRetry={() => { if (failedRunId) void openRun(failedRunId); else { setError(null); setLoadRetry(n => n + 1); } }} />}
-          {role === null && !error && <p role="status">Checking your account…</p>}
-          {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
-          {role === "admin" && !list && !error && (
-            <p role="status">Loading the evaluation runs…</p>
-          )}
-          {role === "admin" && list && (
-            <>
-              {/* Acceptance criterion 63: how the newest run's commit relates to the app's. */}
-              <p className="text-lg font-semibold">
-                {list.runs.length > 0
-                  ? freshnessSentence(list.runs[0], list.current_commit)
-                  : "No evaluation run stored yet"}
-              </p>
-              <p>
-                A run is made by the command <code>python -m app.eval</code> in 02_backend: the
-                10 benchmark questions, the 8 answer cases and the 2 sample contracts through
-                the whole pipeline. Open a run to see each question and case.
-              </p>
-              {list.runs.length > 0 && <RunsTable runs={list.runs} onOpen={openRun} />}
-              {moreError && (
-                <ErrorNotice error={moreError} onRetry={loadMore} retrying={loadingMore} />
-              )}
-              {list.next_cursor && !moreError && (
-                <button
-                  type="button"
-                  className="rounded border px-4 py-2 font-semibold"
-                  onClick={loadMore}
-                  disabled={loadingMore}
-                >
-                  {loadingMore ? "Loading older runs…" : "Show older runs"}
-                </button>
-              )}
-              {detail && <RunDetailView detail={detail} />}
-            </>
-          )}
-        </>
-      )}
-    </main>
+    <>
+      <PageHead
+        title="Evaluation runs"
+        description="Each run of the answer evaluation suite and how its answers scored. Open a run to see every question."
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
+        {!isLoaded && <Loading label="Loading…" />}
+        {isLoaded && !isSignedIn && (
+          <p>
+            <Link className="jx-link" href="/authentication/sign-in">Sign in</Link> as an
+            administrator to see this page.
+          </p>
+        )}
+        {isSignedIn && (
+          <>
+            {error && <ErrorNotice error={error} onRetry={() => { if (failedRunId) void openRun(failedRunId); else { setError(null); setLoadRetry(n => n + 1); } }} />}
+            {role === null && !error && <Loading label="Checking your account…" />}
+            {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
+            {role === "admin" && !list && !error && (
+              <Loading label="Loading the evaluation runs…" />
+            )}
+            {role === "admin" && list && (
+              <>
+                {/* Acceptance criterion 63: how the newest run's commit relates to the app's. */}
+                <div className={list.runs.length > 0 ? "jx-callout" : "jx-empty"}>
+                  <div className="jx-stack-sm">
+                    <p className="jx-label">
+                      {list.runs.length > 0
+                        ? freshnessSentence(list.runs[0], list.current_commit)
+                        : "No evaluation run stored yet"}
+                    </p>
+                    <p className="jx-small">
+                      A run is made by the command <code>python -m app.eval</code> in 02_backend: the
+                      10 benchmark questions, the 8 answer cases and the 2 sample contracts through
+                      the whole pipeline. Open a run to see each question and case.
+                    </p>
+                  </div>
+                </div>
+                {list.runs.length > 0 && <RunsTable runs={list.runs} onOpen={openRun} />}
+                {moreError && (
+                  <ErrorNotice error={moreError} onRetry={loadMore} retrying={loadingMore} />
+                )}
+                {list.next_cursor && !moreError && (
+                  <button
+                    type="button"
+                    className="jx-btn"
+                    onClick={loadMore}
+                    disabled={loadingMore}
+                  >
+                    {loadingMore ? "Loading older runs…" : "Show older runs"}
+                  </button>
+                )}
+                {detail && <RunDetailView detail={detail} />}
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -196,19 +206,20 @@ function averageGrade(answers: AnswerScores) {
 function RunsTable({ runs, onOpen }: { runs: RunSummary[]; onOpen: (runId: string) => void }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
+      <div className="jx-table-wrap" role="region" tabIndex={0} aria-label="Evaluation runs">
+        <table className="jx-table">
         <thead>
-          <tr className="border-b">
-            <th className="py-1 pr-3">Date</th>
-            <th className="py-1 pr-3">Commit</th>
-            <th className="py-1 pr-3">Status</th>
-            <th className="py-1 pr-3">Found in the top 5</th>
-            <th className="py-1 pr-3">Every sentence cited</th>
-            <th className="py-1 pr-3">Within 200 words</th>
-            <th className="py-1 pr-3">Not flagged by the advice check</th>
-            <th className="py-1 pr-3">Average readability grade</th>
-            <th className="py-1 pr-3">Contracts passed</th>
-            <th className="py-1" />
+          <tr>
+            <th>Date</th>
+            <th>Commit</th>
+            <th>Status</th>
+            <th>Found in the top 5</th>
+            <th>Every sentence cited</th>
+            <th>Within 200 words</th>
+            <th>Not flagged by the advice check</th>
+            <th>Average readability grade</th>
+            <th>Contracts passed</th>
+            <th />
           </tr>
         </thead>
         <tbody>
@@ -218,25 +229,25 @@ function RunsTable({ runs, onOpen }: { runs: RunSummary[]; onOpen: (runId: strin
             const answers = completed ? run.answers : null;
             const contracts = completed ? run.contracts : null;
             return (
-              <tr key={run.run_id} className="border-b align-top last:border-0">
-                <td className="py-2 pr-3">
+              <tr key={run.run_id} className="align-top">
+                <td>
                   {new Date(run.created_at).toLocaleString(undefined, { timeZoneName: "short" })}
                 </td>
-                <td className="py-2 pr-3">
+                <td>
                   {shortCommit(run.git_commit) +
                     (run.working_tree_dirty ? " (uncommitted changes)" : "")}
                 </td>
-                <td className="py-2 pr-3">{RUN_STATUS[run.status]}</td>
-                <td className="py-2 pr-3">{outOf(retrieval?.passed, retrieval?.total)}</td>
-                <td className="py-2 pr-3">{outOf(answers?.all_sentences_cited, answers?.total)}</td>
-                <td className="py-2 pr-3">{outOf(answers?.within_200_words, answers?.total)}</td>
-                <td className="py-2 pr-3">{outOf(answers?.advice_not_flagged, answers?.total)}</td>
-                <td className="py-2 pr-3">{answers ? averageGrade(answers) : "—"}</td>
-                <td className="py-2 pr-3">{outOf(contracts?.passed, contracts?.total)}</td>
-                <td className="py-2">
+                <td>{RUN_STATUS[run.status]}</td>
+                <td>{outOf(retrieval?.passed, retrieval?.total)}</td>
+                <td>{outOf(answers?.all_sentences_cited, answers?.total)}</td>
+                <td>{outOf(answers?.within_200_words, answers?.total)}</td>
+                <td>{outOf(answers?.advice_not_flagged, answers?.total)}</td>
+                <td>{answers ? averageGrade(answers) : "—"}</td>
+                <td>{outOf(contracts?.passed, contracts?.total)}</td>
+                <td>
                   <button
                     type="button"
-                    className="rounded border px-3 py-1 font-semibold"
+                    className="jx-btn jx-btn-sm"
                     onClick={() => onOpen(run.run_id)}
                   >
                     Open
@@ -247,6 +258,7 @@ function RunsTable({ runs, onOpen }: { runs: RunSummary[]; onOpen: (runId: strin
           })}
         </tbody>
       </table>
+          </div>
     </div>
   );
 }

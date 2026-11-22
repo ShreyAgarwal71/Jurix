@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { type RefreshDates, RefreshSchedule } from "../../components/refresh-schedule";
+import { Loading, PageHead } from "../../components/ui";
 
 // The types below mirror the response of GET /admin/statute-status, whose schema is
 // 02_backend/app/schemas/statute_status.py. A time is a UTC string such as
@@ -139,33 +140,38 @@ export default function StatuteStatusPage() {
   // Everything after sign-in is shown only while signed in: Clerk ends the session in every
   // tab at once, and a stale report must not stay next to the sign-in link.
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Statute corpus status</h1>
-      <DisclaimerBanner />
-      {!isLoaded && <p role="status">Loading…</p>}
-      {isLoaded && !isSignedIn && (
-        <p>
-          <Link className="underline" href="/authentication/sign-in">Sign in</Link> as an
-          administrator to see this page.
-        </p>
-      )}
-      {isSignedIn && (
-        <>
-          {error && <ErrorNotice error={error} onRetry={() => { setError(null); setLoadRetry(n => n + 1); }} />}
-          {role === null && !error && <p role="status">Checking your account…</p>}
-          {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
-          {role === "admin" && !status && !error && (
-            <p role="status">Loading the statute status…</p>
-          )}
-          {status && (
-            <>
-              <StatusReport status={status} />
-              <RefreshRuns runs={status.recent_runs ?? []} dates={status} />
-            </>
-          )}
-        </>
-      )}
-    </main>
+    <>
+      <PageHead
+        title="Statute corpus status"
+        description="Which Indiana Code and U.S. Code titles are loaded, and when each was last refreshed."
+      />
+      <div className="jx-stack">
+        <DisclaimerBanner />
+        {!isLoaded && <Loading label="Loading…" />}
+        {isLoaded && !isSignedIn && (
+          <p>
+            <Link className="jx-link" href="/authentication/sign-in">Sign in</Link> as an
+            administrator to see this page.
+          </p>
+        )}
+        {isSignedIn && (
+          <>
+            {error && <ErrorNotice error={error} onRetry={() => { setError(null); setLoadRetry(n => n + 1); }} />}
+            {role === null && !error && <Loading label="Checking your account…" />}
+            {role !== null && role !== "admin" && <p>This page is for Jurix administrators.</p>}
+            {role === "admin" && !status && !error && (
+              <Loading label="Loading the statute status…" />
+            )}
+            {status && (
+              <>
+                <StatusReport status={status} />
+                <RefreshRuns runs={status.recent_runs ?? []} dates={status} />
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -174,9 +180,9 @@ function StatusReport({ status }: { status: StatuteStatus }) {
   const codes = status.jurisdictions.map((entry) => entry.jurisdiction);
   return (
     <>
-      <section aria-labelledby="totals" className="space-y-2">
-        <h2 id="totals" className="text-xl font-bold">Totals</h2>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
+      <section aria-labelledby="totals" className="jx-card jx-stack-sm">
+        <h2 id="totals">Totals</h2>
+        <dl className="jx-dl">
           <dt>Sections</dt>
           <dd>{formatCount(status.section_count)}</dd>
           <dt>Chunks</dt>
@@ -190,15 +196,15 @@ function StatusReport({ status }: { status: StatuteStatus }) {
       {status.jurisdictions.map((entry) => {
         const code = entry.jurisdiction;
         return (
-          <section key={code} aria-labelledby={`jurisdiction-${code}`} className="space-y-2">
-            <h2 id={`jurisdiction-${code}`} className="text-xl font-bold">
+          <section key={code} aria-labelledby={`jurisdiction-${code}`} className="jx-card jx-stack-sm">
+            <h2 id={`jurisdiction-${code}`}>
               {JURISDICTION_NAMES[code] ?? code}
             </h2>
             <p>
               {formatCount(entry.section_count)} sections in{" "}
               {formatCount(entry.chunk_count)} chunks.
             </p>
-            <ul className="list-disc pl-6">
+            <ul className="jx-bullets">
               {entry.sources.map((source) => (
                 <li key={source.source_name}>
                   {source.source_name}: {formatCount(source.chunk_count)} chunks, last run{" "}
@@ -209,12 +215,12 @@ function StatusReport({ status }: { status: StatuteStatus }) {
           </section>
         );
       })}
-      <section aria-labelledby="samples" className="space-y-2">
-        <h2 id="samples" className="text-xl font-bold">Sample sections</h2>
+      <section aria-labelledby="samples" className="jx-card jx-stack-sm">
+        <h2 id="samples">Sample sections</h2>
         {status.samples.length === 0 ? (
           <p>No sections stored yet.</p>
         ) : (
-          <ol className="list-decimal pl-6">
+          <ol>
             {status.samples.map((sample) => (
               <li key={sample.source_id}>
                 {sample.citation} ({sample.jurisdiction}): {sample.title}
@@ -231,37 +237,39 @@ function StatusReport({ status }: { status: StatuteStatus }) {
 // current through, and why a failed run failed.
 function RefreshRuns({ runs, dates }: { runs: RefreshRun[]; dates: RefreshDates }) {
   return (
-    <section aria-labelledby="runs" className="space-y-2">
-      <h2 id="runs" className="text-xl font-bold">Refresh runs</h2>
+    <section aria-labelledby="runs" className="jx-card jx-stack-sm">
+      <h2 id="runs">Refresh runs</h2>
       <RefreshSchedule dates={dates} />
       {runs.length === 0 ? (
         <p>No runs recorded yet.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <div className="jx-table-wrap" role="region" tabIndex={0} aria-label="Refresh runs">
+            <table className="jx-table">
             <thead>
-              <tr className="border-b">
-                <th className="py-1 pr-3">Started</th>
-                <th className="py-1 pr-3">Source</th>
-                <th className="py-1 pr-3">Outcome</th>
-                <th className="py-1 pr-3 text-right">Added</th>
-                <th className="py-1 pr-3 text-right">Removed</th>
-                <th className="py-1">Current through</th>
+              <tr>
+                <th>Started</th>
+                <th>Source</th>
+                <th>Outcome</th>
+                <th>Added</th>
+                <th>Removed</th>
+                <th>Current through</th>
               </tr>
             </thead>
             <tbody>
               {runs.map((run) => (
-                <tr key={run.run_id} className="border-b last:border-0">
-                  <td className="py-1 pr-3"><RunTime at={run.started_at} /></td>
-                  <td className="py-1 pr-3">{run.source_name}</td>
-                  <td className="py-1 pr-3">{outcome(run)}</td>
-                  <td className="py-1 pr-3 text-right">{countOrDash(run.sections_added)}</td>
-                  <td className="py-1 pr-3 text-right">{countOrDash(run.sections_removed)}</td>
-                  <td className="py-1">{run.current_through ?? "—"}</td>
+                <tr key={run.run_id}>
+                  <td><RunTime at={run.started_at} /></td>
+                  <td>{run.source_name}</td>
+                  <td>{outcome(run)}</td>
+                  <td>{countOrDash(run.sections_added)}</td>
+                  <td>{countOrDash(run.sections_removed)}</td>
+                  <td>{run.current_through ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </section>
