@@ -14,6 +14,7 @@ import {
   DELETION_UNCONFIRMED,
   type DeletionPreview,
 } from "@/lib/account-deletion";
+import { Loading } from "@/app/components/ui";
 
 export function DeleteAccount() {
   const { getToken, signOut } = useAuth();
@@ -127,9 +128,9 @@ export function DeleteAccount() {
   return (
     <section
       aria-labelledby="delete-account-heading"
-      className="space-y-3 border-t pt-6"
+      className="jx-card jx-stack-sm"
     >
-      <h2 id="delete-account-heading" className="text-xl font-semibold">
+      <h2 id="delete-account-heading">
         Delete account
       </h2>
       <p>Permanently remove your account and its private data.</p>
@@ -137,7 +138,7 @@ export function DeleteAccount() {
         ref={trigger}
         type="button"
         onClick={open}
-        className="rounded-lg border border-red-700 px-5 py-3 font-semibold text-red-700 dark:text-red-300"
+        className="jx-btn jx-btn-danger"
       >
         Delete my account
       </button>
@@ -150,17 +151,17 @@ export function DeleteAccount() {
             event.preventDefault();
             close();
           }}
-          className="m-auto max-h-[90vh] w-full max-w-lg overflow-auto rounded-lg border bg-background p-6 text-foreground backdrop:bg-black/50"
+          className="jx-dialog"
         >
-          <form onSubmit={submit} className="space-y-4">
-            <h2 id="deletion-title" className="text-xl font-bold">
+          <form onSubmit={submit} className="jx-dialog-body jx-stack">
+            <h2 id="deletion-title">
               Delete my account
             </h2>
             <p id="deletion-description">
               This permanently removes the account itself and the data listed
               below. This cannot be undone.
             </p>
-            {loading && <p role="status">Loading deletion preview…</p>}
+            {loading && <Loading label="Loading deletion preview…" />}
             {preview && (
               <dl className="grid grid-cols-2 gap-2">
                 <dt>Matters</dt>
@@ -181,7 +182,7 @@ export function DeleteAccount() {
               <>
                 <label
                   htmlFor="deletion-confirmation"
-                  className="block font-semibold"
+                  className="jx-label"
                 >
                   Type DELETE to confirm
                 </label>
@@ -192,9 +193,9 @@ export function DeleteAccount() {
                   value={confirmation}
                   onChange={(event) => setConfirmation(event.target.value)}
                   disabled={busy}
-                  className="w-full rounded border p-3"
+                  className="jx-input"
                 />
-                <p className="text-sm">
+                <p className="jx-small">
                   Counts are a preview. Confirmation removes your current data,
                   including anything added since the preview.
                 </p>
@@ -207,18 +208,18 @@ export function DeleteAccount() {
                 <button
                   type="button"
                   onClick={finishSignOut}
-                  className="rounded border px-4 py-3"
+                  className="jx-btn"
                 >
                   Sign out
                 </button>
               </>
             ) : (
-              <div className="flex flex-wrap gap-3">
+              <div className="jx-actions">
                 <button
                   type="button"
                   onClick={close}
                   disabled={busy || pending}
-                  className="rounded border px-4 py-3 disabled:opacity-50"
+                  className="jx-btn"
                 >
                   Cancel
                 </button>
@@ -229,7 +230,7 @@ export function DeleteAccount() {
                     confirmation !== "DELETE" ||
                     busy
                   }
-                  className="rounded bg-red-700 px-4 py-3 text-white disabled:opacity-50"
+                  className="jx-btn jx-btn-danger jx-btn-solid"
                 >
                   {busy
                     ? "Deleting…"
@@ -239,7 +240,7 @@ export function DeleteAccount() {
                 </button>
               </div>
             )}
-            <p className="text-sm">Research, not legal advice.</p>
+            <p className="jx-small">Research, not legal advice.</p>
           </form>
         </dialog>
       )}

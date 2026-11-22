@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { noteTitle, renderMarkdown } from "@/lib/markdown";
 import { createNote, deleteNote, getNotes, updateNote, type MatterNote } from "@/lib/notes";
 import { NoteEditor } from "./note-editor";
+import { Loading } from "@/app/components/ui";
 
 // The notes inside a matter (US-03-F, T-63), newest first, each titled by its first line. A note
 // is written in Markdown, edited in place, and deleted only after a confirmation.
@@ -76,18 +77,18 @@ export function MatterNotes({ matterId }: { matterId: string }) {
   }
 
   return (
-    <section aria-labelledby="matter-notes" className="space-y-4">
-      <h2 id="matter-notes" className="text-xl font-semibold">Notes</h2>
+    <section aria-labelledby="matter-notes" className="jx-stack">
+      <h2 id="matter-notes">Notes</h2>
       {error && (
-        <div className="space-y-2">
+        <div className="jx-stack-sm">
           <ErrorNotice error={error} onRetry={retry} />
         </div>
       )}
-      {!notes && !error && <p role="status">Loading notes…</p>}
+      {!notes && !error && <Loading label="Loading notes…" />}
       {notes && !writing && (
         <button
           type="button"
-          className="rounded-lg border px-4 py-2 font-semibold"
+          className="jx-btn"
           onClick={() => setWriting(true)}
         >
           New note
@@ -104,9 +105,9 @@ export function MatterNotes({ matterId }: { matterId: string }) {
       {deleteError && <ErrorNotice error={deleteError} onRetry={confirming ? () => remove(confirming) : undefined} retrying={deleting} />}
       {notes && notes.length === 0 && !writing && <p>No notes in this matter yet.</p>}
       {notes && notes.length > 0 && (
-        <ul className="space-y-3">
+        <ul className="jx-stack">
           {notes.map((note) => (
-            <li key={note.id} className="space-y-3 rounded-lg border p-4">
+            <li key={note.id} className="jx-card jx-stack">
               {editing === note.id ? (
                 <NoteEditor
                   id={`edit-note-${note.id}`}
@@ -117,9 +118,9 @@ export function MatterNotes({ matterId }: { matterId: string }) {
                 />
               ) : (
                 <>
-                  <h3 className="font-semibold wrap-break-word">{noteTitle(note.body)}</h3>
-                  <div className="space-y-2">{renderMarkdown(note.body)}</div>
-                  <p className="text-sm">
+                  <h3 className="wrap-break-word">{noteTitle(note.body)}</h3>
+                  <div className="jx-stack-sm">{renderMarkdown(note.body)}</div>
+                  <p className="jx-small">
                     Saved <time dateTime={note.created_at}>{when(note.created_at)}</time>
                     {note.updated_at !== note.created_at && (
                       <>
@@ -128,11 +129,11 @@ export function MatterNotes({ matterId }: { matterId: string }) {
                     )}
                   </p>
                   {confirming === note.id ? (
-                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <div className="jx-small flex flex-wrap items-center gap-3">
                       <p>Delete this note?</p>
                       <button
                         type="button"
-                        className="rounded-lg border px-3 py-1 font-semibold disabled:opacity-50"
+                        className="jx-btn jx-btn-sm"
                         disabled={deleting}
                         onClick={() => remove(note.id)}
                       >
@@ -140,7 +141,7 @@ export function MatterNotes({ matterId }: { matterId: string }) {
                       </button>
                       <button
                         type="button"
-                        className="rounded-lg border px-3 py-1"
+                        className="jx-btn jx-btn-sm"
                         disabled={deleting}
                         onClick={() => setConfirming(null)}
                       >
@@ -148,10 +149,10 @@ export function MatterNotes({ matterId }: { matterId: string }) {
                       </button>
                     </div>
                   ) : (
-                    <div className="flex flex-wrap gap-3 text-sm">
+                    <div className="jx-small jx-actions">
                       <button
                         type="button"
-                        className="underline"
+                        className="jx-btn jx-btn-sm jx-btn-ghost"
                         aria-label={`Edit ${noteTitle(note.body)}`}
                         onClick={() => { setEditing(note.id); setConfirming(null); }}
                       >
@@ -159,7 +160,7 @@ export function MatterNotes({ matterId }: { matterId: string }) {
                       </button>
                       <button
                         type="button"
-                        className="underline"
+                        className="jx-btn jx-btn-sm jx-btn-ghost"
                         aria-label={`Delete ${noteTitle(note.body)}`}
                         onClick={() => { setConfirming(note.id); setDeleteError(""); }}
                       >

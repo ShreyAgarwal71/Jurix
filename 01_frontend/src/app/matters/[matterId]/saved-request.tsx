@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { JURISDICTIONS } from "@/lib/matters";
 import type { Jurisdiction } from "@/lib/settings";
+import { Loading } from "@/app/components/ui";
 
 // The research request a matter was saved from (US-01-F, T-57): its scope and description from
 // GET /intake/{query_id}, and a link to its results, where its answer opens.
@@ -50,20 +51,20 @@ export function SavedRequest({ queryId }: { queryId: string }) {
   }, [getToken, queryId, loadRetry]);
 
   return (
-    <section aria-labelledby="saved-request" className="space-y-2 rounded-lg border p-4">
-      <h2 id="saved-request" className="text-xl font-semibold">Saved research request</h2>
+    <section aria-labelledby="saved-request" className="jx-card jx-stack-sm">
+      <h2 id="saved-request">Saved research request</h2>
       {error && <ErrorNotice error={error} onRetry={() => { setError(null); setLoadRetry(n => n + 1); }} />}
-      {!intake && !error && <p role="status">Loading the saved request…</p>}
+      {!intake && !error && <Loading label="Loading the saved request…" />}
       {intake && (
         <>
-          <p className="text-sm font-semibold">
+          <p className="jx-small">
             {JURISDICTIONS[intake.jurisdiction] ?? intake.jurisdiction}
             {" · "}
             {CATEGORIES[intake.issue_category] ?? intake.issue_category}
           </p>
           <p className="whitespace-pre-wrap wrap-break-word">{intake.description}</p>
           <Link
-            className="font-semibold underline"
+            className="jx-link"
             href={`/research/results?query_id=${encodeURIComponent(intake.query_id)}`}
           >
             Open this request&apos;s results and answer

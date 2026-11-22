@@ -20,17 +20,17 @@ export function PassageSection({
   onJump: () => void;
 }) {
   return (
-    <section aria-labelledby="passage-heading" className="space-y-3">
-      <h2 id="passage-heading" className="text-xl font-bold">
+    <section aria-labelledby="passage-heading" className="jx-stack-sm">
+      <h2 id="passage-heading">
         {cited ? "Cited passage" : "Passage this search matched"}
       </h2>
       <blockquote className="jx-quote whitespace-pre-wrap">{excerpt}</blockquote>
       {location ? (
-        <button type="button" className="jx-link underline" onClick={onJump}>
+        <button type="button" className="jx-btn jx-btn-sm" onClick={onJump}>
           Jump to the passage
         </button>
       ) : (
-        <p className="text-sm">
+        <p className="jx-small jx-muted">
           The text below has changed since this passage was found, so it cannot be shown in
           place.
         </p>
@@ -63,7 +63,7 @@ export function FullText({
   }, [jumps, marked]);
 
   return (
-    <blockquote className="whitespace-pre-wrap border-l-4 border-amber-600 bg-amber-50 p-5 font-serif text-base leading-relaxed text-amber-950 dark:bg-amber-950/30 dark:text-amber-50">
+    <blockquote className="jx-card jx-full-text whitespace-pre-wrap">
       {parts ? (
         <>
           {parts.before}

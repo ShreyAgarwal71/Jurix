@@ -16,6 +16,7 @@ import {
 import { DeleteAccount } from "./delete-account";
 import { THEME_CHANGED } from "../components/theme-sync";
 import { ErrorNotice } from "../components/error-notice";
+import { Loading, PageHead } from "../components/ui";
 
 // The settings page (US-04-A, T-76): display name, sign-in email, default jurisdiction and
 // display theme, saved through PATCH /users/me.
@@ -146,114 +147,121 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Settings</h1>
-      <ErrorNotice error={error} onRetry={retrySettings} retrying={saving} />
-      {needsTerms && (
-        <p>
-          Accept the{" "}
-          <Link className="underline" href="/terms">
-            current research terms
-          </Link>{" "}
-          to see your settings.
-        </p>
-      )}
-      {!settings && !error && !needsTerms && (
-        <p role="status">Loading your settings…</p>
-      )}
-      {settings && (
-        <form ref={formRef} onSubmit={submit} className="space-y-5">
-          <div>
-            <label htmlFor="display-name" className="block font-semibold">
-              Display name
-            </label>
-            <input
-              id="display-name"
-              value={name}
-              onChange={(e) => edited(setName)(e.target.value)}
-              maxLength={80}
-              aria-invalid={nameError ? true : undefined}
-              aria-describedby={nameError ? "display-name-error" : undefined}
-              className="mt-2 w-full rounded-lg border p-3"
-            />
-            {nameError && (
-              <p
-                id="display-name-error"
-                className="text-sm text-red-700 dark:text-red-300"
-              >
-                {nameError}
+    <>
+      <PageHead
+        title="Settings"
+        description="Your display name, the jurisdiction new research starts with, how Jurix looks, and your account."
+      />
+      <div className="jx-stack jx-read">
+        <ErrorNotice error={error} onRetry={retrySettings} retrying={saving} />
+        {needsTerms && (
+          <p>
+            Accept the{" "}
+            <Link className="jx-link" href="/terms">
+              current research terms
+            </Link>{" "}
+            to see your settings.
+          </p>
+        )}
+        {!settings && !error && !needsTerms && (
+          <Loading label="Loading your settings…" />
+        )}
+        {settings && (
+          <form ref={formRef} onSubmit={submit} className="jx-card jx-stack">
+            <div className="jx-field">
+              <label htmlFor="display-name" className="jx-label">
+                Display name
+              </label>
+              <input
+                id="display-name"
+                value={name}
+                onChange={(e) => edited(setName)(e.target.value)}
+                maxLength={80}
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? "display-name-error" : undefined}
+                className="jx-input"
+              />
+              {nameError && (
+                <p
+                  id="display-name-error"
+                  className="jx-error-text"
+                >
+                  {nameError}
+                </p>
+              )}
+            </div>
+            <div>
+              <p className="jx-label">Email</p>
+              <p>{settings.email}</p>
+              <p className="jx-small">
+                Your sign-in email can&apos;t be changed here.
               </p>
-            )}
-          </div>
-          <div>
-            <p className="font-semibold">Email</p>
-            <p className="mt-2">{settings.email}</p>
-            <p className="text-sm">
-              Your sign-in email can&apos;t be changed here.
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor="default-jurisdiction"
-              className="block font-semibold"
+            </div>
+            <div className="jx-field">
+              <label
+                htmlFor="default-jurisdiction"
+                className="jx-label"
+              >
+                Default jurisdiction
+              </label>
+              <select
+                id="default-jurisdiction"
+                value={jurisdiction}
+                onChange={(e) =>
+                  edited(setJurisdiction)(e.target.value as Jurisdiction | "")
+                }
+                className="jx-select"
+              >
+                <option value="">No default</option>
+                <option value="US-IN">Indiana + federal law</option>
+                <option value="US-FED">Federal law only</option>
+              </select>
+            </div>
+            <div className="jx-field">
+              <label htmlFor="theme" className="jx-label">
+                Display theme
+              </label>
+              <select
+                id="theme"
+                value={theme}
+                onChange={(e) => edited(setTheme)(e.target.value as Theme)}
+                className="jx-select"
+              >
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="system">System</option>
+              </select>
+            </div>
+            <div className="jx-actions justify-end">
+              {saved && <p role="status" className="jx-badge jx-badge-success">Saved</p>}
+              <button
+                disabled={saving}
+                className="jx-btn jx-btn-primary"
+              >
+                {saving ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </form>
+        )}
+        {settings && (
+          <section aria-labelledby="walkthrough-heading" className="jx-card jx-stack-sm">
+            <h2 id="walkthrough-heading">
+              Walkthrough
+            </h2>
+            <p>Go back to the home page and see what each of its buttons does.</p>
+            <button
+              type="button"
+              disabled={restarting}
+              className="jx-btn"
+              onClick={showTour}
             >
-              Default jurisdiction
-            </label>
-            <select
-              id="default-jurisdiction"
-              value={jurisdiction}
-              onChange={(e) =>
-                edited(setJurisdiction)(e.target.value as Jurisdiction | "")
-              }
-              className="mt-2 w-full rounded-lg border p-3 bg-background"
-            >
-              <option value="">No default</option>
-              <option value="US-IN">Indiana + federal law</option>
-              <option value="US-FED">Federal law only</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="theme" className="block font-semibold">
-              Display theme
-            </label>
-            <select
-              id="theme"
-              value={theme}
-              onChange={(e) => edited(setTheme)(e.target.value as Theme)}
-              className="mt-2 w-full rounded-lg border p-3 bg-background"
-            >
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-              <option value="system">System</option>
-            </select>
-          </div>
-          <button
-            disabled={saving}
-            className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-          {saved && <p role="status">Saved</p>}
-        </form>
-      )}
-      {settings && (
-        <section aria-labelledby="walkthrough-heading" className="space-y-2">
-          <h2 id="walkthrough-heading" className="text-xl font-semibold">
-            Walkthrough
-          </h2>
-          <p>Go back to the home page and see what each of its buttons does.</p>
-          <button
-            type="button"
-            disabled={restarting}
-            className="rounded-lg border px-5 py-3 font-semibold disabled:opacity-50"
-            onClick={showTour}
-          >
-            Show the tour again
-          </button>
-          <ErrorNotice error={tourError} onRetry={showTour} retrying={restarting} />
-        </section>
-      )}
-      <DeleteAccount />
-    </main>
+              Show the tour again
+            </button>
+            <ErrorNotice error={tourError} onRetry={showTour} retrying={restarting} />
+          </section>
+        )}
+        <DeleteAccount />
+      </div>
+    </>
   );
 }

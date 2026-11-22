@@ -70,9 +70,9 @@ export function ClauseList({ document, progress, onChanged }: Props) {
   }
 
   return (
-    <section aria-labelledby="clauses" className="space-y-4">
+    <section aria-labelledby="clauses" className="jx-stack">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="clauses" className="text-xl font-semibold">
+        <h2 id="clauses">
           Clauses ({document.clause_count})
         </h2>
 
@@ -81,7 +81,7 @@ export function ClauseList({ document, progress, onChanged }: Props) {
           aria-pressed={showFullText}
           aria-controls="document-content"
           onClick={() => setShowFullText((previous) => !previous)}
-          className="rounded-lg border px-4 py-2 font-semibold"
+          className="jx-btn"
         >
           {showFullText ? "Show clauses" : "Full text"}
         </button>
@@ -100,7 +100,7 @@ export function ClauseList({ document, progress, onChanged }: Props) {
       />
 
       {hasClassification && (
-        <p className="font-semibold">
+        <p className="jx-label">
           {flaggedCount} of {document.clause_count} clauses flagged
         </p>
       )}
@@ -108,7 +108,7 @@ export function ClauseList({ document, progress, onChanged }: Props) {
       <RiskLegend />
 
       {!showFullText && (
-        <label className="flex min-h-11 items-center gap-2">
+        <label className="jx-check">
           <input
             type="checkbox"
             checked={flaggedOnly}
@@ -125,7 +125,7 @@ export function ClauseList({ document, progress, onChanged }: Props) {
             selectedClause={selectedClause}
           />
         ) : (
-          <div className="space-y-4">
+          <div className="jx-stack">
             {document.clauses.length === 0 && (
               <p>No saved clauses are available for this document.</p>
             )}
@@ -143,14 +143,14 @@ export function ClauseList({ document, progress, onChanged }: Props) {
             {visibleClauses.map((clause) => (
               <article
                 key={clause.clause_id}
-                className="space-y-3 rounded-lg border p-4"
+                className="jx-card jx-stack"
               >
                 <h3>
                   <button
                     type="button"
+                    className="jx-link text-left"
                     onClick={() => openClause(clause)}
                     title="Show this clause in full text"
-                    className="font-semibold underline"
                   >
                     Clause {clause.position}
                   </button>
@@ -203,7 +203,7 @@ function FullDocumentText({
   }, [selectedClause, validSelection]);
 
   return (
-    <div className="whitespace-pre-wrap break-words rounded-lg border p-4">
+    <div className="jx-card whitespace-pre-wrap break-words">
       {validSelection && selectedClause ? (
         <>
           {characters.slice(0, selectedClause.start_char).join("")}
@@ -211,7 +211,7 @@ function FullDocumentText({
             ref={highlightedText}
             tabIndex={-1}
             aria-label={`Clause ${selectedClause.position}`}
-            className="scroll-mt-24 rounded bg-yellow-200 text-black outline-offset-4"
+            className="scroll-mt-24 rounded bg-(--jx-brass-soft) outline-offset-4"
           >
             {characters
               .slice(selectedClause.start_char, selectedClause.end_char)
@@ -237,7 +237,7 @@ function ClauseText({ clause }: { clause: Clause }) {
   const textId = `clause-text-${clause.clause_id}`;
 
   return (
-    <div className="space-y-2">
+    <div className="jx-stack-sm">
       <div id={textId} className="whitespace-pre-wrap break-words">
         {visibleText}
         {isLong && !expanded && "…"}
@@ -246,10 +246,10 @@ function ClauseText({ clause }: { clause: Clause }) {
       {isLong && (
         <button
           type="button"
+          className="jx-btn jx-btn-sm jx-btn-ghost self-start"
           aria-expanded={expanded}
           aria-controls={textId}
           onClick={() => setExpanded((previous) => !previous)}
-          className="font-semibold underline"
         >
           {expanded ? "Show less" : "Show more"}
         </button>
@@ -362,13 +362,13 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
   const allExplained = progress.explained === progress.total;
 
   return (
-    <div className="space-y-2">
+    <div className="jx-stack-sm">
       {!(allExplained && followedJobId === null) && (
         <button
           type="button"
           onClick={start}
           disabled={followedJobId !== null}
-          className="rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
+          className="jx-btn"
         >
           {progress.status === "failed"
             ? "Continue explaining"
@@ -406,17 +406,17 @@ export function ClauseExplanation({
 }) {
   if (clause.explanation) {
     return (
-      <div className="space-y-1 border-l-4 pl-4">
-        <p className="font-semibold">Plain-language explanation (AI-written)</p>
+      <div className="jx-stack-sm">
+        <p className="jx-label">Plain-language explanation (AI-written)</p>
         <p>{clause.explanation.text}</p>
-        <p className="text-sm">{clause.explanation.word_count} words</p>
-        <p className="text-sm">✓ Advice check: not flagged</p>
+        <p className="jx-small">{clause.explanation.word_count} words</p>
+        <p className="jx-small">✓ Advice check: not flagged</p>
       </div>
     );
   }
 
   if (progress.status !== "not_started") {
-    return <p className="text-sm">Not explained yet</p>;
+    return <p className="jx-small">Not explained yet</p>;
   }
 
   return null;

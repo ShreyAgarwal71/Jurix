@@ -129,20 +129,20 @@ export default function Page() {
   }, [clerk, signIn, signUp, getToken, router]);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
+    <main className="jx-auth flex-col gap-6">
       {errorMessage ? (
         <>
-          <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
+          <ErrorNotice error={errorMessage} />
 
           <a
             href="/authentication/sign-in"
-            className="rounded-lg border border-neutral-800 px-4 py-3"
+            className="jx-callout"
           >
             Try signing in again
           </a>
         </>
       ) : (
-        <p className="text-neutral-400">Signing you in...</p>
+        <p className="jx-muted">Signing you in...</p>
       )}
 
       <div id="clerk-captcha" />

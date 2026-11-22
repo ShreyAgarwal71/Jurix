@@ -82,22 +82,22 @@ export function NewMatterForm({ onSaved, onCancel }: Props) {
   }
 
   return (
-    <section aria-labelledby="new-matter" className="space-y-4 rounded-lg border p-4">
-      <h2 id="new-matter" className="text-xl font-semibold">New matter</h2>
+    <section aria-labelledby="new-matter" className="jx-card jx-stack">
+      <h2 id="new-matter">New matter</h2>
       <form ref={formRef} onSubmit={submit} noValidate>
-        <fieldset disabled={saving} className="space-y-4">
-          <div>
-            <label htmlFor="matter-name" className="block font-semibold">Name</label>
+        <fieldset disabled={saving} className="jx-stack">
+          <div className="jx-field">
+            <label htmlFor="matter-name" className="jx-label">Name</label>
             <input
               id="matter-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-input"
             />
           </div>
-          <div>
-            <label htmlFor="matter-description" className="block font-semibold">
+          <div className="jx-field">
+            <label htmlFor="matter-description" className="jx-label">
               Description (optional)
             </label>
             <textarea
@@ -105,18 +105,18 @@ export function NewMatterForm({ onSaved, onCancel }: Props) {
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-textarea"
             />
           </div>
-          <div>
-            <label htmlFor="matter-jurisdiction" className="block font-semibold">
+          <div className="jx-field">
+            <label htmlFor="matter-jurisdiction" className="jx-label">
               Jurisdiction (optional)
             </label>
             <select
               id="matter-jurisdiction"
               value={jurisdiction}
               onChange={(e) => setJurisdiction(e.target.value as Jurisdiction | "")}
-              className="mt-2 w-full rounded-lg border p-3 bg-background"
+              className="jx-select"
             >
               <option value="">None</option>
               {Object.entries(JURISDICTIONS).map(([code, label]) => (
@@ -124,39 +124,39 @@ export function NewMatterForm({ onSaved, onCancel }: Props) {
               ))}
             </select>
           </div>
-          <div>
-            <label htmlFor="matter-status" className="block font-semibold">Status</label>
+          <div className="jx-field">
+            <label htmlFor="matter-status" className="jx-label">Status</label>
             <select
               id="matter-status"
               value={status}
               onChange={(e) => setStatus(e.target.value as MatterStatus)}
-              className="mt-2 w-full rounded-lg border p-3 bg-background"
+              className="jx-select"
             >
               <option value="open">Open</option>
               <option value="archived">Archived</option>
             </select>
           </div>
-          <div>
-            <label htmlFor="matter-tags" className="block font-semibold">
+          <div className="jx-field">
+            <label htmlFor="matter-tags" className="jx-label">
               Tags (optional, separated by commas)
             </label>
             <input
               id="matter-tags"
               value={tags}
               onChange={(e) => setTags(e.target.value)}
-              className="mt-2 w-full rounded-lg border p-3"
+              className="jx-input"
             />
           </div>
           {error && <ErrorNotice error={error} onRetry={() => formRef.current?.requestSubmit()} retrying={saving} />}
-          <div className="flex flex-wrap gap-3">
+          <div className="jx-form-actions">
+            <button type="button" className="jx-btn jx-btn-ghost" onClick={onCancel}>
+              Cancel
+            </button>
             <button
               type="submit"
-              className="rounded-lg bg-blue-700 px-5 py-3 text-white disabled:opacity-50"
+              className="jx-btn jx-btn-primary"
             >
               {saving ? "Saving…" : "Save matter"}
-            </button>
-            <button type="button" className="rounded-lg border px-5 py-3" onClick={onCancel}>
-              Cancel
             </button>
           </div>
         </fieldset>

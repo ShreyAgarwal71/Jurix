@@ -29,11 +29,11 @@ export function RiskLabel({ risk }: { risk: ClauseRisk | null | undefined }) {
   if (!risk) return null;
 
   return (
-    <aside aria-label="Clause risk label" className="space-y-2 border-l-4 pl-4">
-      <span className="inline-block rounded-full border px-3 py-1 text-sm font-semibold">
+    <aside aria-label="Clause risk label" className="jx-stack-sm">
+      <span className="jx-small">
         {CATEGORIES[risk.category].label}
       </span>
-      <p className="text-sm font-semibold">Risk label (AI-written)</p>
+      <p className="jx-small">Risk label (AI-written)</p>
       <p className="whitespace-pre-wrap break-words">{risk.reason}</p>
     </aside>
   );
@@ -41,14 +41,14 @@ export function RiskLabel({ risk }: { risk: ClauseRisk | null | undefined }) {
 
 export function RiskLegend() {
   return (
-    <details className="rounded-lg border p-4">
-      <summary className="min-h-11 cursor-pointer font-semibold">
+    <details className="jx-card">
+      <summary className="jx-label cursor-pointer">
         What the five risk categories mean
       </summary>
-      <dl className="mt-3 space-y-3">
+      <dl className="jx-stack">
         {Object.entries(CATEGORIES).map(([category, item]) => (
           <div key={category}>
-            <dt className="font-semibold">{item.label}</dt>
+            <dt className="jx-label">{item.label}</dt>
             <dd>{item.meaning}</dd>
           </div>
         ))}

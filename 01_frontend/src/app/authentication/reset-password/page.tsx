@@ -201,8 +201,8 @@ export default function Page() {
 
   if (!isLoaded) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-black text-white">
-        <p className="text-neutral-400">Loading...</p>
+      <main className="jx-auth">
+        <p className="jx-muted">Loading...</p>
       </main>
     );
   }
@@ -210,18 +210,18 @@ export default function Page() {
   // Password reset, waiting on the backend check (or it failed and can be retried)
   if (finishing) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-6 text-white">
-        <p className="text-neutral-400">Signing you in...</p>
+      <main className="jx-auth flex-col gap-6">
+        <p className="jx-muted">Signing you in...</p>
 
         {errorMessage && (
-          <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
+          <ErrorNotice error={errorMessage} />
         )}
 
         {errorMessage && (
           <button
             type="button"
             onClick={checkSession}
-            className="flex h-[50px] w-full max-w-xl items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99]"
+            className="jx-btn jx-btn-primary"
           >
             <span>Try again</span>
           </button>
@@ -233,33 +233,34 @@ export default function Page() {
   // Step 3: New password
   if (signIn.status === "needs_new_password") {
     return (
-      <main className="min-h-screen bg-black px-6 text-white">
-        <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col">
+      <main className="jx-auth">
+        <div className="jx-card jx-auth-card">
           {/* Main content */}
-          <div className="flex flex-1 flex-col justify-center py-12">
+          <div className="jx-stack">
             {/* Header */}
-            <div className="text-center">
-              <h1 className="text-[40px] font-semibold leading-tight tracking-[-0.03em]">
+            <div className="jx-stack-sm text-center">
+              <span className="jx-seal mx-auto" aria-hidden="true">§</span>
+              <h1>
                 Set a new password
               </h1>
 
-              <p className="mt-4 text-[16px] leading-6 text-neutral-400">
+              <p className="jx-small jx-muted">
                 Choose a new password for your account.
               </p>
             </div>
 
             {/* Form */}
-            <div className="mt-12">
+            <div className="jx-stack">
               <form
-                className="space-y-6"
+                className="jx-stack"
                 onSubmit={submitNewPassword}
                 noValidate
               >
                 {/* Password */}
-                <div>
+                <div className="jx-field">
                   <label
                     htmlFor="password"
-                    className="mb-2 block text-[15px] font-medium"
+                    className="jx-label"
                   >
                     New password
                   </label>
@@ -278,27 +279,24 @@ export default function Page() {
                         setErrorMessage("");
                       }
                     }}
-                    className={`h-[52px] w-full rounded-[9px] border bg-neutral-900 px-4 text-[16px] text-white outline-none placeholder:text-neutral-500 transition focus:ring-2 focus:ring-white/10 ${
-                      errorMessage
-                        ? "border-red-700 focus:border-red-500"
-                        : "border-neutral-800 focus:border-neutral-500"
-                    }`}
+                    className="jx-input"
+                    aria-invalid={Boolean(errorMessage)}
                   />
 
-                  <p className="mt-2 text-[13px] text-neutral-500">
+                  <p className="jx-hint">
                     Must be at least 8 characters.
                   </p>
                 </div>
 
                 {errorMessage && (
-                  <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
+                  <ErrorNotice error={errorMessage} />
                 )}
 
                 {/* Set password */}
                 <button
                   type="submit"
                   disabled={fetchStatus === "fetching"}
-                  className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="jx-btn jx-btn-primary w-full"
                 >
                   <span>
                     {fetchStatus === "fetching"
@@ -317,31 +315,32 @@ export default function Page() {
   // Step 2: Verify code
   if (codeSent) {
     return (
-      <main className="min-h-screen bg-black px-6 text-white">
-        <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col">
+      <main className="jx-auth">
+        <div className="jx-card jx-auth-card">
           {/* Main content */}
-          <div className="flex flex-1 flex-col justify-center py-12">
+          <div className="jx-stack">
             {/* Header */}
-            <div className="text-center">
-              <h1 className="text-[40px] font-semibold leading-tight tracking-[-0.03em]">
+            <div className="jx-stack-sm text-center">
+              <span className="jx-seal mx-auto" aria-hidden="true">§</span>
+              <h1>
                 Check your email
               </h1>
 
-              <p className="mt-4 text-[16px] leading-6 text-neutral-400">
+              <p className="jx-small jx-muted">
                 We sent a password reset code to
               </p>
 
-              <p className="mt-1 text-[16px] font-medium">{emailAddress}</p>
+              <p className="jx-label">{emailAddress}</p>
             </div>
 
             {/* Form */}
-            <div className="mt-12">
-              <form className="space-y-6" onSubmit={verifyCode} noValidate>
+            <div className="jx-stack">
+              <form className="jx-stack" onSubmit={verifyCode} noValidate>
                 {/* Code */}
-                <div>
+                <div className="jx-field">
                   <label
                     htmlFor="code"
-                    className="mb-2 block text-[15px] font-medium"
+                    className="jx-label"
                   >
                     Reset code
                   </label>
@@ -362,27 +361,24 @@ export default function Page() {
                         setErrorMessage("");
                       }
                     }}
-                    className={`h-[52px] w-full rounded-[9px] border bg-neutral-900 px-4 text-center text-[18px] tracking-[0.2em] text-white outline-none placeholder:text-neutral-500 placeholder:tracking-normal transition focus:ring-2 focus:ring-white/10 ${
-                      errorMessage
-                        ? "border-red-700 focus:border-red-500"
-                        : "border-neutral-800 focus:border-neutral-500"
-                    }`}
+                    className="jx-input text-center tracking-[0.2em]"
+                    aria-invalid={Boolean(errorMessage)}
                   />
                 </div>
 
                 {errorMessage && (
-                  <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
+                  <ErrorNotice error={errorMessage} />
                 )}
 
                 {notice && (
-                  <p className="text-[14px] text-neutral-400">{notice}</p>
+                  <p className="jx-small jx-muted">{notice}</p>
                 )}
 
                 {/* Verify */}
                 <button
                   type="submit"
                   disabled={fetchStatus === "fetching" || code.length !== 6}
-                  className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="jx-btn jx-btn-primary w-full"
                 >
                   <span>
                     {fetchStatus === "fetching"
@@ -396,15 +392,15 @@ export default function Page() {
                   type="button"
                   onClick={handleBack}
                   disabled={fetchStatus === "fetching"}
-                  className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] border border-neutral-800 bg-neutral-900 text-[16px] transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="jx-btn w-full"
                 >
                   <span>Use a different email</span>
                 </button>
               </form>
 
               {/* Resend */}
-              <div className="mt-6 text-center">
-                <p className="text-[14px] text-neutral-500">
+              <div className="jx-stack-sm text-center">
+                <p className="jx-small jx-muted">
                   Didn&apos;t receive the code?
                 </p>
 
@@ -412,7 +408,7 @@ export default function Page() {
                   type="button"
                   onClick={handleResend}
                   disabled={fetchStatus === "fetching"}
-                  className="mt-1 text-[14px] font-medium text-white underline underline-offset-4 transition hover:text-neutral-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="jx-btn jx-btn-sm jx-btn-ghost"
                 >
                   Send a new code
                 </button>
@@ -426,29 +422,30 @@ export default function Page() {
 
   // Step 1: Email
   return (
-    <main className="min-h-screen bg-black px-6 text-white">
-      <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col">
+    <main className="jx-auth">
+      <div className="jx-card jx-auth-card">
         {/* Main content */}
-        <div className="flex flex-1 flex-col justify-center py-12">
+        <div className="jx-stack">
           {/* Header */}
-          <div className="text-center">
-            <h1 className="text-[40px] font-semibold leading-tight tracking-[-0.03em]">
+          <div className="jx-stack-sm text-center">
+            <span className="jx-seal mx-auto" aria-hidden="true">§</span>
+            <h1>
               Reset your password
             </h1>
 
-            <p className="mt-4 text-[16px] leading-6 text-neutral-400">
+            <p className="jx-small jx-muted">
               Enter your email and we&apos;ll send you a reset code.
             </p>
           </div>
 
           {/* Form */}
-          <div className="mt-12">
-            <form className="space-y-6" onSubmit={sendCode} noValidate>
+          <div className="jx-stack">
+            <form className="jx-stack" onSubmit={sendCode} noValidate>
               {/* Email */}
-              <div>
+              <div className="jx-field">
                 <label
                   htmlFor="email"
-                  className="mb-2 block text-[15px] font-medium"
+                  className="jx-label"
                 >
                   Email address
                 </label>
@@ -467,23 +464,20 @@ export default function Page() {
                       setErrorMessage("");
                     }
                   }}
-                  className={`h-[52px] w-full rounded-[9px] border bg-neutral-900 px-4 text-[16px] text-white outline-none placeholder:text-neutral-500 transition focus:ring-2 focus:ring-white/10 ${
-                    errorMessage
-                      ? "border-red-700 focus:border-red-500"
-                      : "border-neutral-800 focus:border-neutral-500"
-                  }`}
+                  className="jx-input"
+                    aria-invalid={Boolean(errorMessage)}
                 />
               </div>
 
               {errorMessage && (
-                <ErrorNotice messageClassName="text-red-300" error={errorMessage} />
+                <ErrorNotice error={errorMessage} />
               )}
 
               {/* Send code */}
               <button
                 type="submit"
                 disabled={fetchStatus === "fetching"}
-                className="flex h-[50px] w-full items-center justify-center gap-3 rounded-[9px] bg-white text-[16px] text-black transition hover:bg-[#d9d8d8] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                className="jx-btn jx-btn-primary w-full"
               >
                 <span>
                   {fetchStatus === "fetching"
@@ -494,11 +488,11 @@ export default function Page() {
             </form>
 
             {/* Back to sign in */}
-            <p className="mt-8 text-center text-[14px] text-neutral-500">
+            <p className="jx-small jx-muted text-center">
               Remembered your password?{" "}
               <Link
                 href="/authentication/sign-in"
-                className="font-medium text-white underline underline-offset-2 hover:text-neutral-300"
+                className="jx-link font-semibold"
               >
                 Sign in
               </Link>

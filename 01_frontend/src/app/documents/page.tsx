@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api";
 import { getDocuments, type DocumentList } from "@/lib/documents";
 import { DocumentPasteForm } from "./document-paste-form";
 import { DocumentUploadForm } from "./document-upload-form";
+import { Loading, PageHead } from "../components/ui";
 
 export default function DocumentsPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
@@ -113,109 +114,114 @@ export default function DocumentsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-6 px-6 py-10">
-      <h1 className="text-3xl font-bold">Documents</h1>
+    <>
+      <PageHead
+        title="Documents"
+        description="Upload or paste a lease, terms of service or offer letter. Jurix splits it into numbered clauses and explains each one in plain language."
+      />
+      <div className="jx-stack">
 
-      <DisclaimerBanner />
+        <DisclaimerBanner />
 
-      <p>
-        Upload a PDF, DOCX, or TXT file up to 20 MB, or paste up to 100,000
-        characters.
-      </p>
-
-      {isLoaded && isSignedIn && !needsTerms && (
-        <div className="space-y-8">
-          <DocumentUploadForm onSaved={retryLoading} />
-          <DocumentPasteForm onSaved={retryLoading} />
-        </div>
-      )}
-
-      {needsTerms && (
-        <p>
-          Accept the{" "}
-          <Link href="/terms" className="underline">
-            current research terms
-          </Link>{" "}
-          to access your documents.
+        <p className="jx-small jx-muted">
+          Upload a PDF, DOCX, or TXT file up to 20 MB, or paste up to 100,000
+          characters.
         </p>
-      )}
 
-      <ErrorNotice error={error} onRetry={retryLoading} />
+        {isLoaded && isSignedIn && !needsTerms && (
+          <div className="jx-grid jx-grid-2 items-start">
+            <DocumentUploadForm onSaved={retryLoading} />
+            <DocumentPasteForm onSaved={retryLoading} />
+          </div>
+        )}
 
-      {!page && !error && !needsTerms && (
-        <p role="status">Loading your documents…</p>
-      )}
+        {needsTerms && (
+          <p>
+            Accept the{" "}
+            <Link href="/terms" className="jx-link">
+              current research terms
+            </Link>{" "}
+            to access your documents.
+          </p>
+        )}
 
-      {page && (
-        <section aria-labelledby="saved-documents" className="space-y-4">
-          <h2 id="saved-documents" className="text-xl font-semibold">
-            Your documents
-          </h2>
+        <ErrorNotice error={error} onRetry={retryLoading} />
 
-          {page.documents.length === 0 ? (
-            <div className="space-y-3 rounded-lg border p-4">
-              <p>
-                You haven’t uploaded or pasted any documents yet, so start with a
-                contract or lease to see its clauses explained in plain language.
-              </p>
+        {!page && !error && !needsTerms && (
+          <Loading label="Loading your documents…" />
+        )}
+
+        {page && (
+          <section aria-labelledby="saved-documents" className="jx-stack">
+            <h2 id="saved-documents">
+              Your documents
+            </h2>
+
+            {page.documents.length === 0 ? (
+              <div className="jx-empty">
+                <p>
+                  You haven’t uploaded or pasted any documents yet, so start with a
+                  contract or lease to see its clauses explained in plain language.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => document.getElementById("document-file")?.focus()}
+                  className="jx-btn jx-btn-primary"
+                >
+                  Upload a document
+                </button>
+              </div>
+            ) : (
+              <ul className="jx-grid jx-grid-2">
+                {page.documents.map((document) => (
+                  <li
+                    key={document.document_id}
+                    className="jx-card jx-stack-sm"
+                  >
+                    <h3 className="jx-card-title wrap-break-word">{document.title}</h3>
+
+                    <p className="jx-small">
+                      {document.format.toUpperCase()}
+                      {" · "}
+                      {document.size_bytes !== null
+                        ? `${(document.size_bytes / 1_000_000).toFixed(2)} MB`
+                        : `${document.character_count.toLocaleString()} characters`}
+                      {" · "}
+                      {document.clause_count} clauses
+                      {" · "}
+                      {new Date(document.created_at).toLocaleDateString()}
+                    </p>
+
+                    <Link
+                      href={`/documents/${encodeURIComponent(document.document_id)}`}
+                      className="jx-btn jx-btn-sm self-start"
+                      aria-label={`Open ${document.title}`}
+                    >
+                      Open
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ErrorNotice
+              error={moreError}
+              onRetry={loadMore}
+              retrying={loadingMore}
+            />
+
+            {page.next_cursor && !moreError && (
               <button
                 type="button"
-                onClick={() => document.getElementById("document-file")?.focus()}
-                className="rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white"
+                onClick={loadMore}
+                disabled={loadingMore}
+                className="jx-btn"
               >
-                Upload a document
+                {loadingMore ? "Loading more…" : "Load more"}
               </button>
-            </div>
-          ) : (
-            <ul className="space-y-3">
-              {page.documents.map((document) => (
-                <li
-                  key={document.document_id}
-                  className="space-y-2 rounded-lg border p-4"
-                >
-                  <h3 className="font-semibold">{document.title}</h3>
-
-                  <p className="text-sm">
-                    {document.format.toUpperCase()}
-                    {" · "}
-                    {document.size_bytes !== null
-                      ? `${(document.size_bytes / 1_000_000).toFixed(2)} MB`
-                      : `${document.character_count.toLocaleString()} characters`}
-                    {" · "}
-                    {document.clause_count} clauses
-                    {" · "}
-                    {new Date(document.created_at).toLocaleDateString()}
-                  </p>
-
-                  <Link
-                    href={`/documents/${encodeURIComponent(document.document_id)}`}
-                    className="inline-block font-semibold underline"
-                    aria-label={`Open ${document.title}`}
-                  >
-                    Open
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          <ErrorNotice
-            error={moreError}
-            onRetry={loadMore}
-            retrying={loadingMore}
-          />
-
-          {page.next_cursor && !moreError && (
-            <button
-              type="button"
-              onClick={loadMore}
-              disabled={loadingMore}
-              className="rounded-lg border px-4 py-2 font-semibold disabled:opacity-50"
-            >
-              {loadingMore ? "Loading more…" : "Load more"}
-            </button>
-          )}
-        </section>
-      )}
-    </main>
+            )}
+          </section>
+        )}
+      </div>
+    </>
   );
 }
