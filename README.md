@@ -76,6 +76,16 @@ uv run python -m app.services.seed_legal_aid
 
 The seed validates and inserts or updates three maintained entries using stable IDs; rerunning it does not create duplicates and does not remove other entries. Public source pages were checked on 2026-11-03 and are linked in each entry's website field. Update and reverify the seed when contact details change. `GET /legal-aid?jurisdiction=US-IN` returns Indiana entries; `US-FED` returns national resources, ordered by name then ID. Sign-in and current terms acceptance are required. National locators help users find providers; listing a resource does not guarantee eligibility, representation, or federal-case coverage. Phone numbers may be null for website-based directories.
 
+## Glossary
+
+From `02_backend`, after `uv run alembic upgrade head`, fill the glossary on every database (the laptop, the host):
+
+```bash
+uv run python -m app.services.seed_glossary
+```
+
+It prints how many terms it seeded and makes the table `app.glossary_terms` mirror `app/services/glossary_terms.json`: terms added to the file are inserted, changed ones updated and removed ones deleted. Run it again after editing the file. `GET /glossary` is public and returns the terms sorted alphabetically ignoring case. A database that has not been seeded shows no marks and an empty glossary page.
+
 ## Backend layout
 
 ```
