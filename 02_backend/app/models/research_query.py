@@ -88,3 +88,7 @@ class ResearchQuery(Base):
         nullable=True,
         index=True,
     )
+
+    history_recorded: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )

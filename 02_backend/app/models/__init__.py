@@ -10,6 +10,7 @@ from app.models.clause_risk import ClauseClassification, ClauseRisk
 from app.models.corpus_run import CorpusRun
 from app.models.documents import Document
 from app.models.evaluation_run import EvaluationRun
+from app.models.history_deletion import HistoryDeletion
 from app.models.legal_aid import LegalAidOrganization
 from app.models.matter import Matter
 from app.models.matter_item import MatterItem
@@ -34,6 +35,7 @@ __all__ = [
     "CorpusRun",
     "Document",
     "EvaluationRun",
+    "HistoryDeletion",
     "LegalAidOrganization",
     "Matter",
     "MatterItem",
