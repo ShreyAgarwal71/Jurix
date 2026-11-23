@@ -1,0 +1,316 @@
+[
+  {
+    "term": "arbitration",
+    "definition": "A way to settle a dispute outside court. A neutral person, the arbitrator, hears both sides and decides. Many contracts require it in place of a lawsuit.",
+    "see_also": [
+      "class action",
+      "waiver"
+    ]
+  },
+  {
+    "term": "assignment",
+    "definition": "Handing a contract's rights or duties over to another person. A lease often allows it only with the landlord's consent.",
+    "see_also": [
+      "sublet"
+    ]
+  },
+  {
+    "term": "attorney's fees",
+    "definition": "What a lawyer charges for work on a case. Each side usually pays its own, unless a statute or the contract makes one side pay the other's.",
+    "see_also": [
+      "damages"
+    ]
+  },
+  {
+    "term": "breach",
+    "definition": "Breaking a contract by not doing what it requires, or by doing what it forbids.",
+    "see_also": [
+      "default",
+      "remedy"
+    ]
+  },
+  {
+    "term": "class action",
+    "definition": "A lawsuit that one person or a few people bring for a large group with the same claim. Some contracts make people give up the right to join one.",
+    "see_also": [
+      "arbitration",
+      "waiver"
+    ]
+  },
+  {
+    "term": "clause",
+    "definition": "One part of a contract, often numbered, that deals with a single subject, such as rent, repairs or how the agreement ends.",
+    "see_also": [
+      "contract"
+    ]
+  },
+  {
+    "term": "consideration",
+    "definition": "What each side gives or promises the other in a contract, such as rent in return for the use of a home.",
+    "see_also": [
+      "contract"
+    ]
+  },
+  {
+    "term": "consumer reporting agency",
+    "definition": "A business that gathers information about people's credit and payment history and sells it in reports. It is often called a credit bureau.",
+    "see_also": []
+  },
+  {
+    "term": "contract",
+    "definition": "An agreement that the law will enforce. Each side promises something, and a side that breaks its promise can be held responsible.",
+    "see_also": [
+      "breach",
+      "clause",
+      "party"
+    ]
+  },
+  {
+    "term": "damages",
+    "definition": "Money that a court orders one side to pay another to make up for a loss or a harm.",
+    "see_also": [
+      "liability",
+      "remedy"
+    ]
+  },
+  {
+    "term": "debt collector",
+    "definition": "A person or business whose work is collecting debts owed to someone else. Federal law limits how such a collector may contact people; a lender collecting its own debt is usually not covered.",
+    "see_also": []
+  },
+  {
+    "term": "default",
+    "definition": "Failing to do what a contract or a court order requires, such as missing a payment or a deadline.",
+    "see_also": [
+      "breach"
+    ]
+  },
+  {
+    "term": "defendant",
+    "definition": "The person or business that a lawsuit is brought against.",
+    "see_also": [
+      "plaintiff"
+    ]
+  },
+  {
+    "term": "eviction",
+    "definition": "The court process a landlord must generally use to have a tenant removed from a rented home. Removing a tenant without a court order, such as by changing the locks, is generally not allowed.",
+    "see_also": [
+      "notice",
+      "possession"
+    ]
+  },
+  {
+    "term": "governing law",
+    "definition": "The clause that names which state's or country's law is used to read a contract and to decide disputes about it.",
+    "see_also": [
+      "jurisdiction"
+    ]
+  },
+  {
+    "term": "holding",
+    "definition": "The court's answer to the legal question it had to decide in a case. Later courts treat it as the rule of that case.",
+    "see_also": [
+      "opinion"
+    ]
+  },
+  {
+    "term": "indemnify",
+    "definition": "To promise to cover another person's losses or legal costs if a named event happens, such as a claim by someone else.",
+    "see_also": [
+      "liability"
+    ]
+  },
+  {
+    "term": "injunction",
+    "definition": "A court order that tells someone to do a specific thing or to stop doing it.",
+    "see_also": [
+      "remedy"
+    ]
+  },
+  {
+    "term": "jurisdiction",
+    "definition": "A court's power to hear a kind of case, or a government's power to make laws. It also names the place where that power applies, such as Indiana or the whole United States.",
+    "see_also": [
+      "governing law"
+    ]
+  },
+  {
+    "term": "landlord",
+    "definition": "The person or business that rents out a home or other property, usually its owner. A lease may call the landlord the lessor.",
+    "see_also": [
+      "lessor",
+      "tenant"
+    ]
+  },
+  {
+    "term": "lease",
+    "definition": "A contract in which an owner lets someone use property, such as an apartment, for a set time in return for rent.",
+    "see_also": [
+      "premises",
+      "rental agreement"
+    ]
+  },
+  {
+    "term": "lessee",
+    "definition": "The person who rents property under a lease. For a home, the lessee is the tenant.",
+    "see_also": [
+      "lessor",
+      "tenant"
+    ]
+  },
+  {
+    "term": "lessor",
+    "definition": "The person who rents property out under a lease. For a home, the lessor is the landlord.",
+    "see_also": [
+      "landlord",
+      "lessee"
+    ]
+  },
+  {
+    "term": "liability",
+    "definition": "Legal responsibility for a harm, a debt or a broken promise, which can mean having to pay for it.",
+    "see_also": [
+      "damages",
+      "liable"
+    ]
+  },
+  {
+    "term": "liable",
+    "definition": "Legally responsible for something, so that a court can order the person to pay for it or to fix it.",
+    "see_also": [
+      "liability"
+    ]
+  },
+  {
+    "term": "minimum wage",
+    "definition": "The lowest hourly pay the law allows an employer to pay a covered worker. Federal law sets one, and a state or city may set a higher one.",
+    "see_also": [
+      "overtime"
+    ]
+  },
+  {
+    "term": "notice",
+    "definition": "A formal message that tells someone about a fact or a planned step, such as ending a lease. The law or the contract often says how and when it must be given.",
+    "see_also": [
+      "termination"
+    ]
+  },
+  {
+    "term": "opinion",
+    "definition": "A court's written explanation of its decision in a case: the facts, the law it applied and its reasons.",
+    "see_also": [
+      "holding"
+    ]
+  },
+  {
+    "term": "overtime",
+    "definition": "Extra pay the law requires for covered workers who work more than a set number of hours. Under federal law, it is one and a half times the regular rate for hours over 40 in a workweek.",
+    "see_also": [
+      "minimum wage"
+    ]
+  },
+  {
+    "term": "party",
+    "definition": "A person or business that signed a contract, or one of the sides in a lawsuit.",
+    "see_also": [
+      "contract"
+    ]
+  },
+  {
+    "term": "plaintiff",
+    "definition": "The person or business that starts a lawsuit by filing a claim against someone else.",
+    "see_also": [
+      "defendant"
+    ]
+  },
+  {
+    "term": "possession",
+    "definition": "Having control of a property and the right to use it. A tenant has possession of a rented home during the lease.",
+    "see_also": [
+      "premises"
+    ]
+  },
+  {
+    "term": "premises",
+    "definition": "The property a lease covers: the rented home or space, usually with the land and shared areas that go with it.",
+    "see_also": [
+      "lease"
+    ]
+  },
+  {
+    "term": "remedy",
+    "definition": "What a court can order to put a wrong right, such as a payment of money or an order to do or stop doing something.",
+    "see_also": [
+      "damages",
+      "injunction"
+    ]
+  },
+  {
+    "term": "rental agreement",
+    "definition": "The agreement between a landlord and a tenant that sets the terms for renting a home, such as the rent, the length of the stay and each side's duties.",
+    "see_also": [
+      "lease"
+    ]
+  },
+  {
+    "term": "security deposit",
+    "definition": "Money a tenant pays a landlord at the start of a lease to cover costs such as unpaid rent or damage beyond normal wear and tear. After the tenancy ends, the landlord returns what is left after lawful deductions.",
+    "see_also": [
+      "wear and tear"
+    ]
+  },
+  {
+    "term": "statute",
+    "definition": "A written law passed by a legislature, such as Congress or a state's general assembly.",
+    "see_also": [
+      "statute of limitations"
+    ]
+  },
+  {
+    "term": "statute of limitations",
+    "definition": "A law that sets the deadline for starting a lawsuit. After the deadline, the claim can usually no longer be brought.",
+    "see_also": [
+      "statute"
+    ]
+  },
+  {
+    "term": "sublet",
+    "definition": "To rent a home that one rents oneself, or part of it, to another person, while staying responsible to the landlord under the original lease.",
+    "see_also": [
+      "assignment"
+    ]
+  },
+  {
+    "term": "tenant",
+    "definition": "A person who rents a home or other property from its owner. A lease may call the tenant the lessee.",
+    "see_also": [
+      "landlord",
+      "lessee"
+    ]
+  },
+  {
+    "term": "termination",
+    "definition": "The ending of a contract or a lease, by its own terms, by agreement or because one side ends it.",
+    "see_also": [
+      "notice"
+    ]
+  },
+  {
+    "term": "waiver",
+    "definition": "Giving up a legal right on purpose, for example by signing a clause that says so. The law does not let people give up some rights, even in a signed contract.",
+    "see_also": []
+  },
+  {
+    "term": "warranty",
+    "definition": "A promise that something is true or will work as described, such as a promise that a product has no defects.",
+    "see_also": []
+  },
+  {
+    "term": "wear and tear",
+    "definition": "The gradual wearing that comes from living in a home in the usual way, such as faded paint or worn carpet, as opposed to damage a tenant causes.",
+    "see_also": [
+      "security deposit"
+    ]
+  }
+]

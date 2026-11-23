@@ -2,6 +2,7 @@
 
 import { ApiError } from "@/lib/api";
 import { ErrorNotice } from "@/app/components/error-notice";
+import { GlossaryText } from "@/app/components/glossary";
 
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useRef, useState } from "react";
@@ -408,7 +409,7 @@ export function ClauseExplanation({
     return (
       <div className="space-y-1 border-l-4 pl-4">
         <p className="font-semibold">Plain-language explanation (AI-written)</p>
-        <p>{clause.explanation.text}</p>
+        <p className="relative"><GlossaryText text={clause.explanation.text} /></p>
         <p className="text-sm">{clause.explanation.word_count} words</p>
         <p className="text-sm">✓ Advice check: not flagged</p>
       </div>

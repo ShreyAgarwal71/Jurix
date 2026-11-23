@@ -319,7 +319,7 @@ describe("answer page: the validation report", () => {
     );
     expect(line.getAttribute("role")).toBe("status");
     // The answer's paragraph holds one span per kept sentence, and the rejected one is not there.
-    const paragraph = screen.getByText(TWO_CHECK.sentences[0].text).parentElement!;
+    const paragraph = screen.getByText(TWO_CHECK.sentences[0].text).closest("p")!;
     within(paragraph).getByText(TWO_CHECK.sentences[1].text);
     expect(paragraph.children).toHaveLength(2);
     expect(paragraph.textContent).not.toContain(REJECTED);

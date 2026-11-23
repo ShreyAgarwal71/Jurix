@@ -16,6 +16,7 @@ export function SiteFooter() {
         </div>
         <nav aria-label="Footer">
           <Link href="/terms">Research terms</Link>
+          <Link href="/glossary">Glossary</Link>
         </nav>
       </div>
     </footer>
