@@ -1355,3 +1355,68 @@ def test_the_simple_retry_logs_its_reason_and_never_the_reply(facts, passages, c
         f"Simple draft 2 of {MAX_ATTEMPTS} is citing no passage",
     ]
     assert "w1" not in caplog.text  # no word of a drafted sentence
+
+
+# --- The Simple caps in finish_answer (T-142) ----------------------------------------------------
+
+SENTENCE_LENGTH_MESSAGE = (
+    "The sentence had more than 25 words, the limit for one sentence in this style."
+)
+
+
+def test_a_sentence_over_the_cap_is_removed_before_any_judge_call():
+    too_long, at_the_cap = sentence(1, 26), sentence(2, 25)
+    draft = [
+        DraftSentence(sentence=too_long, source_ids=["1"]),
+        DraftSentence(sentence=at_the_cap, source_ids=["1"]),
+    ]
+    # Enough for the 25-word sentence alone: its support check, then its second check.
+    judge = FakeAiClient([NOTHING_UNSTATED], verdicts=[SUPPORTED])
+
+    finished = finish_answer(draft, [passage("1")], judge, max_sentence_words=25)
+
+    assert [item.text for item in finished.sentences] == [at_the_cap]
+    assert finished.report.removed_sentences == [
+        RemovedSentence(
+            sentence_id="sent_1",
+            text=too_long,
+            reasons=[
+                RemovalReason(
+                    code="sentence_length_exceeded",
+                    source_id=None,
+                    message=SENTENCE_LENGTH_MESSAGE,
+                )
+            ],
+        )
+    ]
+    # The judge read the 25-word sentence only: no classify and no generate call for the other.
+    assert judge.judged == [support_text(at_the_cap, [passage("1")])]
+    assert judge.prompts == [claim_text(at_the_cap, [passage("1")])]
+    assert_report_invariants(finished)
+
+
+def test_without_a_sentence_cap_a_long_sentence_is_not_removed_for_its_length():
+    long_sentence = sentence(1, 26)
+    draft = [DraftSentence(sentence=long_sentence, source_ids=["1"])]
+
+    finished = finish_answer(draft, [passage("1")], ApprovingJudge())
+
+    assert [item.text for item in finished.sentences] == [long_sentence]
+    assert finished.report.removed_sentences == []
+
+
+def test_the_simple_word_limit_cuts_whole_sentences_from_the_end_and_names_120():
+    texts = [sentence(1, 25), sentence(2, 25), sentence(3, 25), sentence(4, 25), sentence(5, 21)]
+    draft = [DraftSentence(sentence=text, source_ids=["1"]) for text in texts]  # 121 words
+
+    finished = finish_answer(
+        draft, [passage("1")], ApprovingJudge(), max_words=120, max_sentence_words=25
+    )
+
+    assert [item.text for item in finished.sentences] == texts[:4]
+    [cut] = finished.report.removed_sentences
+    assert cut.sentence_id == "sent_5"
+    [reason] = cut.reasons
+    assert reason.code == "word_limit_exceeded"
+    assert reason.message == "The answer reached its 120-word limit before this sentence."
+    assert_report_invariants(finished)
