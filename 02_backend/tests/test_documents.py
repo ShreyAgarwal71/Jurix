@@ -168,6 +168,7 @@ def test_paste_limit_checked_before_normalization(client, db, text):
     )
     assert "100,000" in response.json()["error"]["message"]
 
+
 def test_paste_accepts_exact_character_limit_and_unicode(client):
     text = "🏠" * 100_000
     response = client.post("/documents", json={"text": text})
