@@ -157,13 +157,16 @@ def test_file_size_limit_names_limit_and_stores_nothing(client, db):
     assert "20 MB" in response.json()["error"]["message"]
 
 
-@pytest.mark.parametrize("text", ["x" * 100_001, "x\r\n" * 33_334])
+@pytest.mark.parametrize(
+    "text",
+    ["x" * 100_001, "x\r\n" * 33_334],
+    ids=["over-limit-plain", "over-limit-crlf"],
+)
 def test_paste_limit_checked_before_normalization(client, db, text):
     response = assert_rejected(
         client, db, status=422, code="paste_too_long", request={"json": {"text": text}}
     )
     assert "100,000" in response.json()["error"]["message"]
-
 
 def test_paste_accepts_exact_character_limit_and_unicode(client):
     text = "🏠" * 100_000
