@@ -4,15 +4,18 @@ one row of app.evaluation_runs with its Markdown report.
 
 How it runs (run_evaluation): a running row is stored first, with the commit it runs on. Then the
 ten benchmark questions (app/retrieval/benchmark.py); then each answer case as a user's request
-runs: a live search for its description and facts, the draft and the checks of every sentence
+runs: a live search for its description and facts, then, from those passages, an answer in each
+style, Detailed then Simple (T-140), each a draft and the checks of every sentence
 (app/services/generation.py); then each contract's clauses, explained ten per model call with the
 checks of the explanation job (app/services/explanations.py). The scores, the evidence of every
 case and the report are stored in one commit, and the row ends completed, or failed.
 
 What a reader must know:
-- A case's model error ends that case, not the run: the case fails with the safe error the API
-  would answer (the code's message in ERROR_MESSAGES, never the exception's text) and counts as
-  a failure in the scores, whose denominators stay the suite's 10, 8 and 2. Anything else that
+- A case's model error ends that style of that case, not the run, and the other style still
+  runs: the style fails with the safe error the API would answer (the code's message in
+  ERROR_MESSAGES, never the exception's text) and counts as a failure in the scores, whose
+  denominators stay the suite's 10, 8 and 2. A case whose search finds nothing fails in both
+  styles without a model call. Anything else that
   goes wrong (the benchmark, the database, writing the report, Ctrl-C) fails the whole run with
   internal_error, and the error is raised again for the command to report.
 - The row is committed as running before any work and completed in one commit with everything,
@@ -60,6 +63,9 @@ from app.schemas.evaluation import (
     Readability,
     ReadabilityTarget,
     RetrievalScore,
+    SimpleScores,
+    StyleComparison,
+    StyleResult,
 )
 from app.schemas.operations import JobError
 from app.schemas.retrieval_benchmark import BenchmarkReport
@@ -71,6 +77,9 @@ from app.services.clause_splitting import split_clauses
 from app.services.documents import normalize_document_text
 from app.services.explanations import explain_clause_batch
 from app.services.generation import (
+    DETAILED,
+    SIMPLE,
+    STYLE_LIMITS,
     GenerationOutputError,
     MalformedReplyError,
     NoVerdictError,
@@ -219,8 +228,9 @@ def evaluate_answer_case(
     db: Session, case: dict, client: AiClient, search_passages: PassageSearch
 ) -> dict:
     """One answer case as a user's request runs: a search with the case's description and facts,
-    then the draft and its checks, the same model judging (finish_answer). Returns the case's
-    entry of the run's detail, an AnswerCase of app/schemas/evaluation.py as a dict.
+    then an answer in each style from the same passages, Detailed first (answer_in_style).
+    Returns the case's entry of the run's detail, an AnswerCase of app/schemas/evaluation.py as
+    a dict: its old fields are the Detailed result's, and `simple` is the Simple result.
     """
     # A research request in memory only, never added to the session: search_text reads it.
     query = ResearchQuery(
@@ -232,27 +242,62 @@ def evaluate_answer_case(
     # the model calls that follow (as generate_answer in app/services/answers.py).
     db.commit()
     if not passages:
-        return failed_answer_case(case, "no_retrieval_results")  # nothing to answer from
+        # Nothing to answer from, in either style: no model call is made.
+        detailed = failed_style_result(case, DETAILED, "no_retrieval_results")
+        simple = failed_style_result(case, SIMPLE, "no_retrieval_results")
+    else:
+        detailed = answer_in_style(case, passages, client, DETAILED)
+        simple = answer_in_style(case, passages, client, SIMPLE)
+    return AnswerCase(
+        case_id=case["case_id"],
+        label=case["label"],
+        status=detailed.status,
+        error=detailed.error,
+        answer=detailed.answer,
+        word_count=detailed.word_count,
+        every_sentence_cited=detailed.every_sentence_cited,
+        within_200_words=detailed.within_word_limit,
+        advice_check=detailed.advice_check,
+        readability=detailed.readability,
+        answer_text=detailed.answer_text,
+        simple=simple,
+    ).model_dump(mode="json")
+
+
+def answer_in_style(
+    case: dict, passages: list[Passage], client: AiClient, style: str
+) -> StyleResult:
+    """The case answered in `style` from `passages`: the draft and its checks with the style's
+    limits (STYLE_LIMITS in app/services/generation.py), the same model judging. A model error
+    fails this style of the case with its safe error; the caller still runs the other style.
+    """
+    limits = STYLE_LIMITS[style]
     # The errors are mapped as checked_answer in app/services/answers.py maps them.
     try:
-        draft = draft_answer(client, case["facts"], passages)
+        draft = draft_answer(client, case["facts"], passages, limits.target_words, style)
     except ModelUnavailableError:
-        return failed_answer_case(case, "model_unavailable")
+        return failed_style_result(case, style, "model_unavailable")
     except ModelTimeoutError:
-        return failed_answer_case(case, "generation_timeout")
+        return failed_style_result(case, style, "generation_timeout")
     except GenerationOutputError:
-        return failed_answer_case(case, "generation_invalid_output")
+        return failed_style_result(case, style, "generation_invalid_output")
     try:
-        finished = finish_answer(draft, passages, client)
+        finished = finish_answer(
+            draft, passages, client, limits.max_words, limits.max_sentence_words
+        )
     except (ModelUnavailableError, ModelTimeoutError, NoVerdictError):
-        return failed_answer_case(case, "validation_unavailable")
+        return failed_style_result(case, style, "validation_unavailable")
     kept = finished.sentences
     texts = [sentence.text for sentence in kept]
     answer_text = " ".join(texts) if kept else None
     words = word_count(texts)
+    longest = max((word_count([text]) for text in texts), default=0)
     # An answer without sentences passes no gate: nothing in it is cited, short or clean.
     every_sentence_cited = bool(kept) and all(sentence.citations for sentence in kept)
-    within_200_words = bool(kept) and words <= generation.MAX_WORDS
+    within_word_limit = bool(kept) and words <= limits.max_words
+    within_sentence_limit = bool(kept) and (
+        limits.max_sentence_words is None or longest <= limits.max_sentence_words
+    )
     if not kept:
         advice_check = "unavailable"
     elif check_text(answer_text):
@@ -260,10 +305,13 @@ def evaluate_answer_case(
     else:
         advice_check = "not_flagged"
     grade = flesch_kincaid_grade(texts)
-    passed = every_sentence_cited and within_200_words and advice_check == "not_flagged"
-    return AnswerCase(
-        case_id=case["case_id"],
-        label=case["label"],
+    passed = (
+        every_sentence_cited
+        and within_word_limit
+        and within_sentence_limit
+        and advice_check == "not_flagged"
+    )
+    return StyleResult(
         status="passed" if passed else "failed",
         error=None,
         answer=EvaluatedAnswer(
@@ -277,42 +325,42 @@ def evaluate_answer_case(
             message=None if kept else NO_SUPPORT_MESSAGE,
         ),
         word_count=words,
+        longest_sentence_words=longest,
         every_sentence_cited=every_sentence_cited,
-        within_200_words=within_200_words,
+        within_word_limit=within_word_limit,
+        within_sentence_limit=within_sentence_limit,
         advice_check=advice_check,
         readability=Readability(
             formula=READABILITY_FORMULA, grade=grade, status=readability_status(grade)
         ),
         answer_text=answer_text,
-    ).model_dump(mode="json")
+    )
 
 
-def failed_answer_case(case: dict, code: str) -> dict:
-    """The entry of an answer case that could not be evaluated: the safe error of `code`, no
-    answer, every gate unmet and no grade."""
-    log.warning("Answer case %s failed: %s", case["case_id"], code)
-    return AnswerCase(
-        case_id=case["case_id"],
-        label=case["label"],
+def failed_style_result(case: dict, style: str, code: str) -> StyleResult:
+    """The result of a case that could not be evaluated in `style`: the safe error of `code`,
+    no answer, every gate unmet and no grade. The log names the code, never a model's words."""
+    log.warning("Answer case %s failed in the %s style: %s", case["case_id"], style, code)
+    return StyleResult(
         status="failed",
         error=safe_error(code),
         answer=None,
         word_count=None,
+        longest_sentence_words=None,
         every_sentence_cited=False,
-        within_200_words=False,
+        within_word_limit=False,
+        within_sentence_limit=False,
         advice_check="unavailable",
         readability=Readability(formula=READABILITY_FORMULA, grade=None, status="unavailable"),
         answer_text=None,
-    ).model_dump(mode="json")
+    )
 
 
 def answer_scores(cases: list[dict]) -> dict:
     """The answers' part of the summary: each gate's count out of every case, and the average
-    grade of the cases that have one (an answer without sentences has none)."""
-    grades = [
-        case["readability"]["grade"] for case in cases if case["readability"]["grade"] is not None
-    ]
-    average = round(mean(grades), 1) if grades else None
+    grade of the cases that have one (an answer without sentences has none); `simple` holds the
+    same for the Simple style (simple_scores)."""
+    average, measured = average_grade([case["readability"] for case in cases])
     return AnswerScores(
         total=len(cases),
         all_sentences_cited=sum(case["every_sentence_cited"] for case in cases),
@@ -320,10 +368,62 @@ def answer_scores(cases: list[dict]) -> dict:
         advice_not_flagged=sum(case["advice_check"] == "not_flagged" for case in cases),
         readability_formula=READABILITY_FORMULA,
         average_grade=average,
-        readability_measured_cases=len(grades),
+        readability_measured_cases=measured,
         readability_target=ReadabilityTarget(min=TARGET_MIN, max=TARGET_MAX),
         readability_status=readability_status(average),
+        simple=simple_scores(cases),
     ).model_dump(mode="json")
+
+
+def average_grade(readabilities: list[dict]) -> tuple[float | None, int]:
+    """The average of the grades that exist, to one decimal (None when there is none), and how
+    many grades it is taken over."""
+    grades = [
+        readability["grade"] for readability in readabilities if readability["grade"] is not None
+    ]
+    return (round(mean(grades), 1) if grades else None), len(grades)
+
+
+def simple_scores(cases: list[dict]) -> SimpleScores:
+    """The Simple style's scores: each gate's count out of every case, the limits measured
+    against, the average grade of the Simple answers that have one, and the comparison."""
+    simple = [case["simple"] for case in cases]
+    limits = STYLE_LIMITS[SIMPLE]
+    average, measured = average_grade([result["readability"] for result in simple])
+    return SimpleScores(
+        all_sentences_cited=sum(result["every_sentence_cited"] for result in simple),
+        within_word_limit=sum(result["within_word_limit"] for result in simple),
+        within_sentence_limit=sum(result["within_sentence_limit"] for result in simple),
+        advice_not_flagged=sum(result["advice_check"] == "not_flagged" for result in simple),
+        max_words=limits.max_words,
+        max_sentence_words=limits.max_sentence_words,
+        average_grade=average,
+        readability_measured_cases=measured,
+        comparison=style_comparison(cases),
+    )
+
+
+def style_comparison(cases: list[dict]) -> StyleComparison:
+    """The two styles' average grades over the cases that passed in both (the contract's
+    "paired successful cases", section 26), so that both averages are about the same cases. A
+    passed answer has kept sentences, so each paired case has a grade in both styles."""
+    paired = [
+        case
+        for case in cases
+        if case["status"] == "passed" and case["simple"]["status"] == "passed"
+    ]
+    if not paired:
+        return StyleComparison(
+            paired_cases=0, detailed_average=None, simple_average=None, simple_is_lower=None
+        )
+    detailed_average = round(mean(case["readability"]["grade"] for case in paired), 1)
+    simple_average = round(mean(case["simple"]["readability"]["grade"] for case in paired), 1)
+    return StyleComparison(
+        paired_cases=len(paired),
+        detailed_average=detailed_average,
+        simple_average=simple_average,
+        simple_is_lower=simple_average < detailed_average,
+    )
 
 
 # --- A contract case -----------------------------------------------------------------------------

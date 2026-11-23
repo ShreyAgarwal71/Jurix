@@ -7,6 +7,7 @@ always FakeAiClient below, which hands out canned replies and verdicts, or Appro
 test calls a real model.
 """
 
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -28,18 +29,24 @@ from app.services.generation import (
     CLAIM_REPLY_FORMAT,
     CLAIM_RETRY_NOTE,
     CLAIM_TASK,
+    DETAILED,
     INVALID_JSON,
+    LENGTH_RETRY_NOTE,
     MAX_ATTEMPTS,
     MAX_WORDS,
     NO_JSON_OBJECT,
     NOT_SUPPORTED,
+    READING_RULE,
     REASON_MESSAGES,
     REPLY_EXAMPLE,
     REPLY_FORMAT,
     RETRY_NOTE,
     RULES,
+    SIMPLE,
+    SOURCE_ID_RETRY_NOTE,
     STATES_NONE,
     STATES_PART,
+    STYLE_LIMITS,
     SUPPORT_QUESTION,
     SUPPORT_TASK,
     SUPPORTED,
@@ -52,6 +59,7 @@ from app.services.generation import (
     MalformedReplyError,
     NoVerdictError,
     Passage,
+    StyleLimits,
     build_prompt,
     citation_text,
     claim_text,
@@ -1224,3 +1232,126 @@ def test_a_malformed_first_reply_is_retried_then_finished(facts, passages):
     assert word_count([item.text for item in sentences]) == 62
     # The draft twice (one retry), then the second check of each of its two sentences (T-86).
     assert len(client.prompts) == 4
+
+
+# --- The styles (T-140) --------------------------------------------------------------------------
+
+
+def fingerprint(text: str) -> str:
+    """The first sixteen hex digits of the text's SHA-256: a change of one character changes it."""
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ((150,), "eec405764a605d28"),  # the research answer's rules, as before styles existed
+        ((120,), "bc84d02b8886a52e"),  # a clause question's rules, as before styles existed
+        ((100, SIMPLE), "f031a3d26ccc9fcd"),  # the Simple wording measured on 11/23
+    ],
+    ids=["detailed 150", "detailed 120", "simple 100"],
+)
+def test_the_rules_keep_their_pinned_text(arguments, expected):
+    # Adding a style must never change a Detailed prompt; the Simple text is the one measured.
+    assert fingerprint(rules(*arguments)) == expected
+
+
+def test_a_prompt_without_a_style_is_the_detailed_prompt(facts, passages):
+    assert build_prompt(facts, passages) == build_prompt(facts, passages, style=DETAILED)
+    assert build_prompt(facts, passages, 120) == build_prompt(facts, passages, 120, DETAILED)
+
+
+def test_the_simple_rules_differ_from_the_detailed_ones_in_rule_6_alone():
+    simple = rules(100, SIMPLE)
+
+    assert READING_RULE[DETAILED] in rules(100)
+    assert simple.replace(READING_RULE[SIMPLE], READING_RULE[DETAILED]) == rules(100)
+    assert "Every\n   sentence has at most 22 words" in READING_RULE[SIMPLE]
+    assert len(simple) == 2269
+
+
+def test_the_style_limits_are_todays_numbers_and_the_measured_simple_ones():
+    assert STYLE_LIMITS[DETAILED] == StyleLimits(TARGET_WORDS, MAX_WORDS, None, None)
+    assert STYLE_LIMITS[SIMPLE] == StyleLimits(100, 120, 22, 25)
+
+
+def reply_of(*sentences: tuple[int, list[str]]) -> str:
+    """A model reply whose sentences have these word counts and these source ids."""
+    items = [
+        {"sentence": sentence(number, words), "source_ids": source_ids}
+        for number, (words, source_ids) in enumerate(sentences, start=1)
+    ]
+    return json.dumps({"sentences": items})
+
+
+# Simple drafts for draft_answer's scenarios. 1637 and 1641 are passages of the fixture; 9999 is
+# no passage of it.
+WITHIN_LIMITS = reply_of((22, ["1637"]), (18, ["1641"]))
+SENTENCE_OF_26 = reply_of((26, ["1637"]))
+MALFORMED = "not json"
+
+
+@pytest.mark.parametrize(
+    ("style", "replies", "notes", "returned"),
+    [
+        (SIMPLE, [WITHIN_LIMITS], [""], 0),
+        (SIMPLE, [SENTENCE_OF_26, WITHIN_LIMITS], ["", LENGTH_RETRY_NOTE], 1),
+        (SIMPLE, [reply_of((25, ["1637"]))], [""], 0),
+        (SIMPLE, [reply_of(*[(25, ["1637"])] * 5), WITHIN_LIMITS], ["", LENGTH_RETRY_NOTE], 1),
+        (SIMPLE, [reply_of(*[(24, ["1637"])] * 5)], [""], 0),
+        (SIMPLE, [reply_of((20, ["9999"])), WITHIN_LIMITS], ["", SOURCE_ID_RETRY_NOTE], 1),
+        (SIMPLE, [reply_of((20, [])), WITHIN_LIMITS], ["", SOURCE_ID_RETRY_NOTE], 1),
+        (SIMPLE, [reply_of((20, ["9999"]), (20, ["1637"]))], [""], 0),
+        (SIMPLE, [reply_of((26, ["9999"])), WITHIN_LIMITS], ["", LENGTH_RETRY_NOTE], 1),
+        (SIMPLE, [SENTENCE_OF_26, reply_of(*[(25, ["1637"])] * 5)], ["", LENGTH_RETRY_NOTE], 1),
+        (SIMPLE, [SENTENCE_OF_26, MALFORMED], ["", LENGTH_RETRY_NOTE], 0),
+        (SIMPLE, [MALFORMED, WITHIN_LIMITS], ["", RETRY_NOTE], 1),
+        (SIMPLE, ['{"sentences": []}'], [""], 0),
+        (DETAILED, [reply_of((40, ["9999"]))], [""], 0),
+    ],
+    ids=[
+        "simple within its limits costs one call",
+        "a 26-word sentence sends the length note",
+        "a 25-word sentence costs one call",
+        "125 words in all sends the length note",
+        "120 words in all costs one call",
+        "citing only an id that is no passage sends the id note",
+        "citing nothing sends the id note",
+        "one sentence citing a passage costs one call",
+        "too long and citing no passage sends the length note",
+        "still too long after the retry returns the second draft",
+        "a readable draft then a malformed reply returns the readable draft",
+        "a malformed reply then a good one sends the malformed note",
+        "an empty simple draft is valid",
+        "a detailed draft with a long sentence costs one call",
+    ],
+)
+def test_draft_answer_in_a_style(facts, passages, style, replies, notes, returned):
+    client = FakeAiClient(replies)
+    prompt = build_prompt(facts, passages, STYLE_LIMITS[style].target_words, style)
+
+    draft = draft_answer(client, facts, passages, STYLE_LIMITS[style].target_words, style)
+
+    assert draft == parse_reply(replies[returned])
+    assert client.prompts == [prompt + note for note in notes]
+
+
+def test_a_simple_draft_malformed_twice_is_a_generation_error(facts, passages):
+    client = FakeAiClient([MALFORMED, MALFORMED])
+
+    with pytest.raises(GenerationOutputError):
+        draft_answer(client, facts, passages, 100, SIMPLE)
+    assert len(client.prompts) == MAX_ATTEMPTS
+
+
+def test_the_simple_retry_logs_its_reason_and_never_the_reply(facts, passages, caplog):
+    client = FakeAiClient([SENTENCE_OF_26, reply_of((20, ["9999"]))])
+
+    with caplog.at_level(logging.WARNING, logger="app.services.generation"):
+        draft_answer(client, facts, passages, 100, SIMPLE)
+
+    assert caplog.messages == [
+        f"Simple draft 1 of {MAX_ATTEMPTS} is over its limits",
+        f"Simple draft 2 of {MAX_ATTEMPTS} is citing no passage",
+    ]
+    assert "w1" not in caplog.text  # no word of a drafted sentence
