@@ -15,6 +15,7 @@ import {
 import { AiWritten, Loading, PageHead } from "@/app/components/ui";
 import { DisclaimerBanner } from "../../../../components/disclaimer-banner";
 import { CannotAnswerPanel } from "../../../../components/cannot-answer-panel";
+import { GlossaryText } from "../../../../components/glossary";
 import {
   CheckedLine,
   RemovedList,
@@ -164,10 +165,10 @@ function Saved({ answerId }: { answerId: string }) {
         />
       ) : (
         <AiWritten label="Answer (AI-written, every sentence cited)">
-          <p className="jx-answer whitespace-pre-wrap">
+          <p className="jx-answer relative whitespace-pre-wrap">
             {answer.sentences.map((sentence) => (
               <span key={sentence.sentence_id}>
-                {sentence.text}
+                <GlossaryText text={sentence.text} />
                 {sentence.citations.map((citation) => (
                   <Link
                     key={citation.citation_number}

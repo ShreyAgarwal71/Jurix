@@ -1,4 +1,5 @@
 import { CitationMarker } from "./citation-marker";
+import { GlossaryText } from "./glossary";
 
 // An answer's sentences, each followed by its citation markers (US-07-D, T-134). The research
 // answer and the clause answer both render their sentences with it.
@@ -34,7 +35,7 @@ export function AnswerSentences({
     <p className="jx-answer relative">
       {sentences.map((sentence) => (
         <span key={sentence.sentence_id}>
-          {sentence.text}
+          <GlossaryText text={sentence.text} />
           {sentence.citations.map((citation) => (
             <CitationMarker
               key={citation.citation_number}
