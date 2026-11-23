@@ -264,7 +264,16 @@ def test_success_cleans_every_private_table_and_preserves_other_user_and_corpus(
             assert db.scalar(select(func.count()).select_from(model).where(predicate)) == 0
         assert owned_snapshot(db, fixture.subjects[1], other) == other_before
         after = snapshot(db)
+        # T-149's delete trigger writes one fence per deleted request (its kind and its id, no
+        # user text), so that a late write cannot bring the request back. That fence is the one
+        # row an account deletion adds outside the recovery journal.
+        new_fences = {tuple(row) for row in after["history_deletions"]} - {
+            tuple(row) for row in before["history_deletions"]
+        }
+        assert new_fences == {("query", owner["query"])}
         for name, rows in before.items():
+            if name == "history_deletions":
+                continue
             # Deleted-owner rows are gone; every surviving row remains byte-for-byte equal.
             assert all(row in rows for row in after[name])
             if name in LAW_TABLES or name in {"terms_versions", "legal_aid_organizations"}:
