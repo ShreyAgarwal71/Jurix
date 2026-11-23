@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.research_query import ResearchQuery
 from app.schemas.intake import IntakeReadResponse, IntakeRequest
 from app.schemas.urgency import UrgencyDismissalResponse, UrgencyFlag, UrgencyResponse
+from app.services.history_controls import lock_history
 
 
 def create_intake(db: Session, user_id: str, request: IntakeRequest) -> ResearchQuery:
@@ -31,6 +32,7 @@ def update_urgency_dismissal(
     query_id: str,
     dismissed: bool,
 ) -> UrgencyDismissalResponse:
+    lock_history(db, user_id)
     query = db.scalar(
         select(ResearchQuery)
         .where(
