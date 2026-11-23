@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints, field_validator
 
 from app.schemas.intake import Jurisdiction
 
@@ -29,6 +29,7 @@ class UserSettings(BaseModel):
     default_jurisdiction: Jurisdiction | None
     theme: Theme
     walkthrough_seen: bool
+    history_paused: bool
     disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
 
 
@@ -39,9 +40,10 @@ class UserSettingsUpdate(BaseModel):
     display_name: DisplayName | None = None
     default_jurisdiction: Jurisdiction | None = None
     theme: Theme | None = None
+    history_paused: StrictBool | None = None
     walkthrough_seen: bool | None = None
 
-    @field_validator("display_name", "theme", "walkthrough_seen")
+    @field_validator("display_name", "theme", "walkthrough_seen", "history_paused")
     @classmethod
     def not_null(cls, value):
         if value is None:

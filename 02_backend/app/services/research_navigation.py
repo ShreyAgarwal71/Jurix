@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.schemas.intake import IntakeReadResponse
+from app.services.history_controls import lock_history
 
 
 def _owned(db: Session, user_id: str, query_id: str, *, lock: bool = False) -> ResearchQuery:
@@ -54,6 +55,7 @@ def read_intake(db: Session, user_id: str, query_id: str) -> IntakeReadResponse:
 
 
 def broaden_intake(db: Session, user_id: str, query_id: str) -> IntakeReadResponse:
+    lock_history(db, user_id)
     original = _owned(db, user_id, query_id, lock=True)
 
     latest = db.scalar(

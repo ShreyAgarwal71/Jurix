@@ -40,6 +40,7 @@ def error_response(
 
 
 ERROR_MESSAGES = {
+    "research_query_busy": "This research request is still processing. Wait for it to finish, then try again.",
     "database_unavailable": "The database could not be reached. Try again.",
     "database_setup_required": (
         "Database setup is incomplete. Ask the project maintainer to apply the migrations."
@@ -221,6 +222,13 @@ class UnhandledErrorMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         except Exception as error:
             original = getattr(error, "orig", None)
+            if getattr(original, "sqlstate", None) in {"55000", "55006"}:
+                for code, status in [
+                    ("research_query_not_found", 404),
+                    ("research_query_busy", 409),
+                ]:
+                    if str(original).startswith(code):
+                        return error_response(status, code, ERROR_MESSAGES[code])
             if getattr(original, "sqlstate", None) == "55000" and str(original).startswith(
                 "account_deletion_pending"
             ):

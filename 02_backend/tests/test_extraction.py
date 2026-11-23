@@ -24,17 +24,19 @@ class FakeClient:
 
 
 class FakeSession:
-    """Stands in for the database: finds the one saved request and accepts the commit."""
-
     def __init__(self, query):
         self.query = query
+        self.commits = 0
+
+    def execute(self, statement, params=None):
+        assert str(statement) == "SELECT app.lock_history_owner(:owner)"
+        assert params == {"owner": self.query.user_id}
 
     def scalar(self, statement):
         return self.query
 
     def commit(self):
-        pass
-
+        self.commits += 1
 
 def extract_intake(monkeypatch, client):
     """Runs the service behind POST /intake/{query_id}/extract on one saved request."""
