@@ -462,6 +462,66 @@ def test_strip_id_markers_drops_a_sentence_that_was_only_a_marker():
     assert strip_id_markers(sentences) == [DraftSentence(sentence="A rule.")]
 
 
+# The unbracketed tail the Simple draft of one evaluation case wrote (live run of 11/23).
+LOCKS = "A landlord may not change the locks"
+
+
+def test_parse_reply_moves_an_unbracketed_tail_id_into_the_list_and_ends_the_sentence():
+    reply = json.dumps({"sentences": [{"sentence": f"{LOCKS}, source_id: 1657"}]})
+
+    assert parse_reply(reply) == [DraftSentence(sentence=f"{LOCKS}.", source_ids=["1657"])]
+
+
+def test_strip_id_markers_does_not_list_a_tail_id_twice():
+    marked = DraftSentence(sentence=f"{LOCKS}, source_id: 1657", source_ids=["1657"])
+
+    assert strip_id_markers([marked]) == [DraftSentence(sentence=f"{LOCKS}.", source_ids=["1657"])]
+
+
+def test_strip_id_markers_keeps_every_id_of_a_tail_in_order():
+    marked = DraftSentence(sentence=f"{LOCKS}, source_ids: 1657, 1658")
+
+    assert strip_id_markers([marked]) == [
+        DraftSentence(sentence=f"{LOCKS}.", source_ids=["1657", "1658"])
+    ]
+
+
+@pytest.mark.parametrize("tail", [" source_id: 1657", " Source id 1657."])
+def test_strip_id_markers_keeps_one_period_before_a_tail(tail):
+    marked = DraftSentence(sentence=f"{LOCKS}.{tail}")
+
+    assert strip_id_markers([marked]) == [DraftSentence(sentence=f"{LOCKS}.", source_ids=["1657"])]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # The label without brackets anywhere but the end: the pattern is anchored to the end.
+        "The source_id: 1657 passage says the landlord must wait.",
+        # A longer word that ends in "source": the word boundary.
+        "The records are kept in the resource_id: 5",
+    ],
+)
+def test_strip_id_markers_leaves_an_unbracketed_label_alone_unless_it_ends_the_sentence(text):
+    sentence = DraftSentence(sentence=text, source_ids=["1637"])
+
+    assert strip_id_markers([sentence]) == [sentence]
+
+
+def test_strip_id_markers_drops_a_sentence_that_was_only_a_tail():
+    sentences = [DraftSentence(sentence="source_id: 1657"), DraftSentence(sentence="A rule.")]
+
+    assert strip_id_markers(sentences) == [DraftSentence(sentence="A rule.")]
+
+
+def test_strip_id_markers_removes_a_bracketed_marker_and_a_tail_together():
+    marked = DraftSentence(sentence=f"{LOCKS} (source_id: 1640), source_id: 1657")
+
+    assert strip_id_markers([marked]) == [
+        DraftSentence(sentence=f"{LOCKS}.", source_ids=["1640", "1657"])
+    ]
+
+
 # --- Calling the model ---------------------------------------------------------------------------
 
 

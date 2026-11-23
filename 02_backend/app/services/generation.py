@@ -29,8 +29,9 @@ What a reader must know:
   asked for once more; failing twice, the draft raises GenerationOutputError (the contract's 502
   generation_invalid_output) and the second check NoVerdictError (503 validation_unavailable).
   An id marker the model puts inside a sentence despite the prompt, such as "(source_id: 1637)",
-  is removed and counted as a citation instead. The client's own errors (a timeout, the service
-  down) pass through untouched: the endpoint reports them as 504 and 503.
+  or ", source_id: 1637" without brackets at the sentence's end, is removed and counted as a
+  citation instead. The client's own errors (a timeout, the service down) pass through
+  untouched: the endpoint reports them as 504 and 503.
 - Nothing the model or the user wrote is logged: the contract forbids provider output and query
   text in logs. A malformed reply is logged by a fixed reason only. The parts the second check
   names are stored in the validation report instead, the one place a user reads the judge's
@@ -309,6 +310,14 @@ def parse_reply(reply: str) -> list[DraftSentence]:
 ID_MARKER = re.compile(
     r"\s*[\[(]\s*source[ _]?ids?:?\s*(\d+(?:\s*,\s*\d+)*)\s*[\])]", re.IGNORECASE
 )
+# The same label without brackets at the very end of a sentence, as in
+# "... or windows, source_id: 1657". The Simple style's draft of one evaluation case ended
+# every sentence this way (live run of 11/23), and the checks then read the tail as part of
+# the sentence and removed all three. Group 1 is the id list.
+TAIL_ID_MARKER = re.compile(
+    r"[\s,;:]*\bsource[ _]?ids?:?\s*(\d+(?:\s*,\s*\d+)*)\s*\.?\s*$", re.IGNORECASE
+)
+SENTENCE_END = (".", "!", "?")
 
 
 def strip_id_markers(sentences: list[DraftSentence]) -> list[DraftSentence]:
@@ -319,17 +328,32 @@ def strip_id_markers(sentences: list[DraftSentence]) -> list[DraftSentence]:
     are still a good answer, so the marker is removed instead of the reply being refused, and
     its ids join the sentence's source_ids as written, checked or not: whether an id names a
     passage is finish_answer's check (T-36), the same as for an id the model put in the list.
-    Only a marker with the "source_id" label is touched: a bare "(2)" is usually the text's own
-    subsection number. A sentence left with no words is dropped.
+    Two forms are removed: a bracketed marker anywhere in the sentence (ID_MARKER), and the
+    same label without brackets at the very end (TAIL_ID_MARKER), as in "... or windows,
+    source_id: 1657". The second exists because the Simple style's draft of one evaluation case
+    ended every sentence that way (live run of 11/23), and the judge read the tail as part of
+    the sentence and removed all three; such a tail stands where the period belongs, so a
+    period is put back when the sentence has no end mark. Only a marker with the "source_id"
+    label is touched: a bare "(2)" is usually the text's own subsection number, and the label
+    without brackets is left alone anywhere but the end. A sentence left with no words is
+    dropped.
     """
     cleaned = []
     for sentence in sentences:
         source_ids = list(sentence.source_ids)
-        for match in ID_MARKER.finditer(sentence.sentence):
-            for marker_id in re.findall(r"\d+", match.group(1)):
+        id_lists = [match.group(1) for match in ID_MARKER.finditer(sentence.sentence)]
+        text = ID_MARKER.sub("", sentence.sentence)
+        tail = TAIL_ID_MARKER.search(text)
+        if tail:
+            id_lists.append(tail.group(1))
+            text = text[: tail.start()]
+            # The marker stood where the sentence's period belongs.
+            if text and not text.endswith(SENTENCE_END):
+                text += "."
+        for id_list in id_lists:
+            for marker_id in re.findall(r"\d+", id_list):
                 if marker_id not in source_ids:
                     source_ids.append(marker_id)
-        text = ID_MARKER.sub("", sentence.sentence)
         if any(character.isalnum() for character in text):
             cleaned.append(DraftSentence(sentence=text, source_ids=source_ids))
     return cleaned
