@@ -30,6 +30,7 @@ from app.services.documents import (
     list_documents,
 )
 from app.services.explanations import explanation_progress, explanations_by_clause
+from app.services.feedback import my_feedback
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -63,6 +64,11 @@ def build_document_response(
             risk_progress.jurisdiction,
         )
     found = explanations_by_clause(db, document.id)
+    for explanation in found.values():
+        if explanation.explanation_id:
+            explanation.my_feedback = my_feedback(
+                db, user_id, "explanation", explanation.explanation_id
+            )
     progress = explanation_progress(
         db, user_id, document.id, total=len(clauses), explained=len(found)
     )

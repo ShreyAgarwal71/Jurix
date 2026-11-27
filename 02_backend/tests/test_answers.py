@@ -181,6 +181,7 @@ def test_db_generate_stores_and_returns_the_finished_answer(client, session):
     body = response.json()
     # Exactly the contract's keys: in particular no user_id.
     assert set(body) == {
+        "my_feedback",
         "answer_id",
         "query_id",
         "retrieval_id",

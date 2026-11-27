@@ -3,6 +3,7 @@
 import { ApiError } from "@/lib/api";
 import { ErrorNotice } from "@/app/components/error-notice";
 import { GlossaryText } from "@/app/components/glossary";
+import { FeedbackRating } from "@/app/components/feedback-rating";
 
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useRef, useState } from "react";
@@ -140,7 +141,11 @@ export function ClauseList({ document, progress, onChanged }: Props) {
               )}
 
             {visibleClauses.map((clause) => (
-              <article key={clause.clause_id} className="jx-card jx-stack">
+              <article
+                id={`clause-${clause.clause_id}`}
+                key={clause.clause_id}
+                className="jx-card jx-stack"
+              >
                 <h3>
                   <button
                     type="button"
@@ -409,6 +414,13 @@ export function ClauseExplanation({
         </p>
         <p className="text-sm">{clause.explanation.word_count} words</p>
         <p className="text-sm">✓ Advice check: not flagged</p>
+        {clause.explanation.explanation_id && (
+          <FeedbackRating
+            targetType="explanation"
+            targetId={clause.explanation.explanation_id}
+            initial={clause.explanation.my_feedback}
+          />
+        )}
       </div>
     );
   }

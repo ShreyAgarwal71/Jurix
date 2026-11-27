@@ -206,6 +206,8 @@ def test_db_an_answered_question_is_stored_and_returned(client, session, fake):
     assert response.status_code == 201
     body = response.json()
     assert set(body) == {
+        "my_feedback",
+        "answer_id",
         "question_id",
         "document_id",
         "clause_id",

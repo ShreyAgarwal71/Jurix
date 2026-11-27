@@ -38,6 +38,7 @@ from app.routers import (
     statute_status,
     terms,
     users,
+    feedback
 )
 from app.services.jobs import fail_interrupted_jobs
 
@@ -112,3 +113,4 @@ app.include_router(evaluation.router)
 app.include_router(legal_aid.router)
 app.include_router(classifications.router)
 app.include_router(glossary.router)
+app.include_router(feedback.router)

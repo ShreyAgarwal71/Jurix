@@ -41,6 +41,7 @@ from app.services.generation import (
     word_count,
 )
 from app.services.sources import hits_of_search
+from app.services.feedback import my_feedback
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests/fixtures/retrieval_security_deposit.json"
 DEMO_RETRIEVAL_ID = "ret_demo_01"
@@ -317,6 +318,7 @@ def response_for(db: Session, answer: Answer) -> GenerateResponse:
     )
 
     return GenerateResponse(
+        my_feedback=my_feedback(db, answer.user_id, "answer", answer.id),
         answer_id=answer.id,
         query_id=answer.query_id,
         retrieval_id=answer.retrieval_id,
