@@ -56,6 +56,7 @@ class AnswerSentence(BaseModel):
 # Why a candidate sentence was removed, one code per check of finish_answer
 # (app/services/generation.py), in the order the checks run.
 SentenceReasonCode = Literal[
+    "sentence_length_exceeded",  # the style's sentence cap (T-140), checked first
     "no_citation",
     "source_not_in_results",
     "no_supported_citation",

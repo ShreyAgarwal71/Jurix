@@ -27,7 +27,10 @@ def render_report(run: EvaluationRun, summary: dict, detail: dict) -> str:
     """The whole report of `run`, from the summary and the detail the run stores."""
     lines = header(run)
     lines += retrieval_section(summary["retrieval"], detail["retrieval_cases"])
-    lines += answers_section(detail["answer_cases"])
+    # A run stored before T-140 answered in one style and has no Simple scores: its report is
+    # written exactly as it was then.
+    with_simple = summary["answers"].get("simple") is not None
+    lines += answers_section(detail["answer_cases"], with_simple)
     lines += contracts_section(detail["contract_cases"])
     lines += scores_section(summary)
     return "\n".join(lines) + "\n"
@@ -80,41 +83,59 @@ def retrieval_section(score: dict, cases: list[dict]) -> list[str]:
     return [*lines, ""]
 
 
-def answers_section(cases: list[dict]) -> list[str]:
-    """One row per answer case, then each case's sentences."""
-    lines = [
-        "## Answers",
-        "",
-        "| Case | Status | Words | Every sentence cited | Within 200 words | Advice check | Grade |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
-    ]
+def answers_section(cases: list[dict], with_simple: bool) -> list[str]:
+    """One row per answer case, then each case's sentences. `with_simple` adds the Simple
+    style's three columns and each case's "Simple style:" block (T-140)."""
+    columns = (
+        "| Case | Status | Words | Every sentence cited | Within 200 words | Advice check | Grade |"
+    )
+    rule = "| --- | --- | --- | --- | --- | --- | --- |"
+    if with_simple:
+        columns += " Simple words | Simple longest sentence | Simple grade |"
+        rule += " --- | --- | --- |"
+    lines = ["## Answers", "", columns, rule]
     for case in cases:
-        lines.append(
-            table_row(
-                [
-                    case["label"],
-                    case["status"],
-                    "" if case["word_count"] is None else case["word_count"],
-                    YES_NO[case["every_sentence_cited"]],
-                    YES_NO[case["within_200_words"]],
-                    ADVICE[case["advice_check"]],
-                    grade_text(case["readability"]),
-                ]
-            )
-        )
+        cells = [
+            case["label"],
+            case["status"],
+            blank_if_none(case["word_count"]),
+            YES_NO[case["every_sentence_cited"]],
+            YES_NO[case["within_200_words"]],
+            ADVICE[case["advice_check"]],
+            grade_text(case["readability"]),
+        ]
+        if with_simple:
+            simple = case["simple"]
+            cells += [
+                blank_if_none(simple["word_count"]),
+                blank_if_none(simple["longest_sentence_words"]),
+                grade_text(simple["readability"]),
+            ]
+        lines.append(table_row(cells))
     lines.append("")
     for case in cases:
-        lines += answer_case(case)
+        lines += [f"### {case['label']}", ""]
+        lines += answer_case_body(case)
+        if with_simple:
+            lines += ["Simple style:", ""]
+            lines += answer_case_body(case["simple"])
     return lines
 
 
-def answer_case(case: dict) -> list[str]:
-    """One answer case: its safe error, or its kept sentences with their citation numbers and
-    sources, then the sentences the checks removed with the reason for each."""
-    lines = [f"### {case['label']}", ""]
-    if case["error"] is not None:
-        return [*lines, f"Not evaluated: {case['error']['message']} ({case['error']['code']})", ""]
-    answer = case["answer"]
+def blank_if_none(value: object) -> object:
+    """A table cell's value, or an empty cell for a case that could not be evaluated."""
+    return "" if value is None else value
+
+
+def answer_case_body(result: dict) -> list[str]:
+    """One answer case in one style (the case itself for Detailed, its `simple` for Simple): its
+    safe error, or its kept sentences with their citation numbers and sources, then the
+    sentences the checks removed with the reason for each."""
+    lines = []
+    if result["error"] is not None:
+        error = result["error"]
+        return [f"Not evaluated: {error['message']} ({error['code']})", ""]
+    answer = result["answer"]
     if answer["sentences"]:
         lines += ["Kept sentences:", ""]
         sources = {}  # citation number -> the source's citation
@@ -199,7 +220,41 @@ def scores_section(summary: dict) -> list[str]:
         f"- Answers within 200 words: {answers['within_200_words']} of {total}",
         f"- Answers not flagged by the advice check: {answers['advice_not_flagged']} of {total}",
         f"- Average Flesch-Kincaid grade: {readability}",
+        *simple_scores_lines(answers.get("simple"), total),
         f"- Contracts passed: {contracts['passed']} of {contracts['total']}",
+    ]
+
+
+def simple_scores_lines(simple: dict | None, total: int) -> list[str]:
+    """The Simple style's scores and the two averages over the paired cases; nothing for a run
+    stored before T-140. The limits are the ones the run measured against."""
+    if simple is None:
+        return []
+    comparison = simple["comparison"]
+    if comparison["paired_cases"] == 0:
+        paired = "- No case passed in both styles."
+    else:
+        paired = (
+            f"- Average grade over the {comparison['paired_cases']} cases that passed in both "
+            f"styles: Detailed {comparison['detailed_average']}, Simple "
+            f"{comparison['simple_average']}. Simple lower: "
+            f"{YES_NO[comparison['simple_is_lower']]}"
+        )
+    return [
+        f"- Simple answers with every sentence cited: {simple['all_sentences_cited']} of {total}",
+        (
+            f"- Simple answers within {simple['max_words']} words: "
+            f"{simple['within_word_limit']} of {total}"
+        ),
+        (
+            f"- Simple answers within {simple['max_sentence_words']} words a sentence: "
+            f"{simple['within_sentence_limit']} of {total}"
+        ),
+        (
+            f"- Simple answers not flagged by the advice check: "
+            f"{simple['advice_not_flagged']} of {total}"
+        ),
+        paired,
     ]
 
 

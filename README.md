@@ -76,6 +76,16 @@ uv run python -m app.services.seed_legal_aid
 
 The seed validates and inserts or updates three maintained entries using stable IDs; rerunning it does not create duplicates and does not remove other entries. Public source pages were checked on 2026-11-03 and are linked in each entry's website field. Update and reverify the seed when contact details change. `GET /legal-aid?jurisdiction=US-IN` returns Indiana entries; `US-FED` returns national resources, ordered by name then ID. Sign-in and current terms acceptance are required. National locators help users find providers; listing a resource does not guarantee eligibility, representation, or federal-case coverage. Phone numbers may be null for website-based directories.
 
+## Glossary
+
+From `02_backend`, after `uv run alembic upgrade head`, fill the glossary on every database (the laptop, the host):
+
+```bash
+uv run python -m app.services.seed_glossary
+```
+
+It prints how many terms it seeded and makes the table `app.glossary_terms` mirror `app/services/glossary_terms.json`: terms added to the file are inserted, changed ones updated and removed ones deleted. Run it again after editing the file. `GET /glossary` is public and returns the terms sorted alphabetically ignoring case. A database that has not been seeded shows no marks and an empty glossary page.
+
 ## Backend layout
 
 ```
@@ -128,14 +138,14 @@ Once the branch rule for `main` is turned on, `main` takes a change only through
 
 ## Evaluation (T-90, T-91)
 
-The evaluation command runs the whole pipeline on a fixed suite and stores the result: the ten retrieval benchmark questions, the eight answer cases of `02_backend/app/eval/cases.json` (each one searched, answered and checked as a user's request is) and the two sample contracts of `02_backend/tests/fixtures/contracts/` (every clause explained). It needs the database migrated and `GENAI_API_KEY` and `GENAI_MODEL` in `.env`. It makes about 70 to 100 model calls, so a run takes a few minutes; run it while nobody uses the app, since the API's calls and the command's share the provider's limit of 20 a minute. From `02_backend`:
+The evaluation command runs the whole pipeline on a fixed suite and stores the result: the ten retrieval benchmark questions, the eight answer cases of `02_backend/app/eval/cases.json` (each one searched, answered and checked as a user's request is) and the two sample contracts of `02_backend/tests/fixtures/contracts/` (every clause explained). It needs the database migrated and `GENAI_API_KEY` and `GENAI_MODEL` in `.env`. Each answer case is answered in two styles, Detailed and Simple, from one search, so it makes about 160 to 200 model calls and a run takes a few minutes; run it while nobody uses the app, since the API's calls and the command's share the provider's limit of 20 a minute. From `02_backend`:
 
 ```bash
 uv run python -m app.eval                  # the report goes to data/evaluations/
 uv run python -m app.eval --out some/dir   # or to another folder
 ```
 
-Each run is stored in `app.evaluation_runs` with the commit it ran on, and whether the working tree had uncommitted changes, and writes a dated Markdown report (`evaluation-<date>-<id>.md`) to `02_backend/data/evaluations/`, which git ignores. The command prints the run's id, the report's path and the scores, and exits 0 when every gate passed, 3 when the run completed but a gate failed (fewer than 8 of the 10 questions found, or an answer case or a contract that failed), and 1 when the run itself failed. The readability grade (Flesch-Kincaid, against the target of grade 8 to 10) is reported, not gated. The tests run the same code on fixtures with a fake model (`tests/test_eval.py`), so CI never calls the model.
+Each run is stored in `app.evaluation_runs` with the commit it ran on, and whether the working tree had uncommitted changes, and writes a dated Markdown report (`evaluation-<date>-<id>.md`) to `02_backend/data/evaluations/`, which git ignores. The command prints the run's id, the report's path and the scores, and exits 0 when every gate passed, 3 when the run completed but a gate failed (fewer than 8 of the 10 questions found, an answer case that failed in either style, a Simple average grade that is not lower than the Detailed one over the cases that passed in both styles, or a contract that failed), and 1 when the run itself failed. The readability grade (Flesch-Kincaid, against the target of grade 8 to 10) is reported, not gated. The tests run the same code on fixtures with a fake model (`tests/test_eval.py`), so CI never calls the model.
 
 Administrators see the stored runs at `/admin/evaluation`: each run's scores, its cases with the answers as evaluated, the comparison with the previous run and the report; `/admin/retrieval-benchmark` shows the last one. The page says how each run's commit relates to the commit the API runs, and the API reads its commit once, when it starts, so restart it after a pull. A run stopped with Ctrl-C is stored as failed, but a run whose process is killed (a closed terminal, `kill -9`) keeps the status `running`, since nothing marks it failed later. Mark such a row failed on your own database, with its id from the page: `docker compose exec db psql -U jurix -d jurix -c "UPDATE app.evaluation_runs SET status = 'failed', completed_at = now() WHERE id = '<run id>'"`.
 

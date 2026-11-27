@@ -7,14 +7,16 @@ Run from 02_backend, with the database migrated and GENAI_API_KEY and GENAI_MODE
     uv run python -m app.eval --out /some/folder
 
 What a reader must know:
-- It calls the live model about 70 to 100 times (an answer costs its draft and two or more checks
-  per sentence; a contract about four batch calls, plus a re-ask for each clause that fails), so
-  a run takes a few minutes. The calls wait their turn in this process's own pace
-  (app/ai/pacing.py) with no wait ceiling; the API in another process has a pace of its own, so
-  run it while nobody uses the app.
-- The exit status: 0 when every gate passed (the retrieval benchmark, every answer case and every
-  contract), 3 when the run completed but a gate failed, 1 when the run failed (logged, and the
-  run stored as failed), 2 for a wrong command line (argparse's own).
+- It calls the live model about 160 to 200 times (each case is answered in two styles, Detailed
+  and Simple, and an answer costs its draft, a second draft when a Simple one is outside its
+  limits, and two or more checks per sentence; a contract about four batch calls, plus a re-ask
+  for each clause that fails), so a run takes a few minutes. The calls wait their turn in this
+  process's own pace (app/ai/pacing.py) with no wait ceiling; the API in another process has a
+  pace of its own, so run it while nobody uses the app.
+- The exit status: 0 when every gate passed (the retrieval benchmark, every answer case in both
+  styles, a Simple average grade lower than the Detailed one, and every contract), 3 when the
+  run completed but a gate failed, 1 when the run failed (logged, and the run stored as
+  failed), 2 for a wrong command line (argparse's own).
 - The report goes to 02_backend/data/evaluations/ by default, which git ignores; the run stores
   the same text, which the admin page shows.
 - Stopped with Ctrl-C, the run is stored failed; killed by a signal, its row stays running.
@@ -90,12 +92,24 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def every_gate_passed(run: EvaluationRun) -> bool:
-    """Whether the retrieval benchmark passed and so did every answer case and every contract."""
+    """Whether the retrieval benchmark passed and so did every answer case in both styles, the
+    Simple average grade is lower than the Detailed one, and every contract passed. A run
+    without Simple results fails these gates: it did not measure them."""
+    answer_cases = run.detail["answer_cases"]
+    simple_scores = run.summary["answers"].get("simple")
     return (
         run.summary["retrieval"]["result"] == "pass"
-        and all(case["status"] == "passed" for case in run.detail["answer_cases"])
+        and all(case["status"] == "passed" for case in answer_cases)
+        and all(simple_passed(case) for case in answer_cases)
+        and simple_scores is not None
+        and simple_scores["comparison"]["simple_is_lower"] is True
         and all(case["status"] == "passed" for case in run.detail["contract_cases"])
     )
+
+
+def simple_passed(case: dict) -> bool:
+    """Whether the case passed in the Simple style; a case without a Simple result did not."""
+    return case.get("simple") is not None and case["simple"]["status"] == "passed"
 
 
 def print_summary(run: EvaluationRun, out_dir: Path) -> None:
@@ -117,7 +131,30 @@ def print_summary(run: EvaluationRun, out_dir: Path) -> None:
         f"Average Flesch-Kincaid grade: {'not measured' if grade is None else grade} "
         f"({answers['readability_status']}; the target is grade 8 to 10)"
     )
+    simple = answers.get("simple")
+    if simple is not None:
+        print_simple_summary(simple, total)
     print(f"Contracts passed: {contracts['passed']} of {contracts['total']}")
+
+
+def print_simple_summary(simple: dict, total: int) -> None:
+    """Print the Simple style's counts and the two averages over the cases paired."""
+    comparison = simple["comparison"]
+    print(f"Simple, every sentence cited: {simple['all_sentences_cited']} of {total}")
+    print(f"Simple, within {simple['max_words']} words: {simple['within_word_limit']} of {total}")
+    print(
+        f"Simple, within {simple['max_sentence_words']} words a sentence: "
+        f"{simple['within_sentence_limit']} of {total}"
+    )
+    print(f"Simple, not flagged by the advice check: {simple['advice_not_flagged']} of {total}")
+    if comparison["paired_cases"] == 0:
+        print("No case passed in both styles.")
+    else:
+        print(
+            f"Average grade over the {comparison['paired_cases']} cases that passed in both "
+            f"styles: Detailed {comparison['detailed_average']}, "
+            f"Simple {comparison['simple_average']}"
+        )
 
 
 if __name__ == "__main__":

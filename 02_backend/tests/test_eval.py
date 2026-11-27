@@ -35,12 +35,20 @@ from app.eval import git_info
 from app.eval.compare import compare
 from app.eval.git_info import GitState, ancestry, describe, freshness, run_git
 from app.eval.readability import flesch_kincaid_grade, readability_status, syllables
+from app.eval.report import render_report
 from app.eval.run import run_evaluation
 from app.models.evaluation_run import EvaluationRun
 from app.schemas.evaluation import AnswerCase, ContractCase, RunSummary
 from app.schemas.retrieval_benchmark import BenchmarkReport, BenchmarkResult
 from app.services.answers import NO_SUPPORT_MESSAGE
-from app.services.generation import Passage
+from app.services.generation import (
+    SIMPLE,
+    SUPPORTED,
+    DraftSentence,
+    Passage,
+    build_prompt,
+    word_count,
+)
 from tests.test_generation import (
     GOOD_DRAFT,
     GOOD_REPLY,
@@ -63,6 +71,48 @@ LEASE_CLAUSES, TERMS_CLAUSES = 34, 40
 # One answer case's replies when it keeps GOOD_DRAFT's two sentences: the draft, then the second
 # check of each sentence. Its verdicts are GOOD_VERDICTS.
 GOOD_ANSWER = [GOOD_REPLY, NOTHING_UNSTATED, NOTHING_UNSTATED]
+
+# The same case in the Simple style (T-140): GOOD_DRAFT's sentences have 30 and 32 words, over
+# the Simple cap of 25, so the Simple answer gets a draft of its own. Two sentences of 22 and 18
+# words, each citing one passage of the fixture, so each costs its support check (no citation
+# question for a lone citation) and its second check. They read at grade 10.2.
+SIMPLE_DRAFT = [
+    DraftSentence(
+        sentence="A landlord must return a security deposit within 45 days after the rental "
+        "agreement ends and the tenant gives back the unit.",
+        source_ids=["1637"],
+    ),
+    DraftSentence(
+        sentence="A landlord who mails no list of damages within 45 days must return the full "
+        "deposit right away.",
+        source_ids=["1641"],
+    ),
+]
+SIMPLE_REPLY = json.dumps({"sentences": [sentence.model_dump() for sentence in SIMPLE_DRAFT]})
+SIMPLE_ANSWER = [SIMPLE_REPLY, NOTHING_UNSTATED, NOTHING_UNSTATED]
+SIMPLE_VERDICTS = [SUPPORTED, SUPPORTED]
+SIMPLE_GRADE = 10.2
+# A second Simple answer with another grade, for the tests that tell the paired average from
+# an average over every graded case: sentences of 18 and 8 words, citing 1640 and 1637, at grade
+# 4.9.
+OTHER_SIMPLE_DRAFT = [
+    DraftSentence(
+        sentence="A landlord who keeps part of a deposit must send the tenant a written list of "
+        "the damages.",
+        source_ids=["1640"],
+    ),
+    DraftSentence(sentence="The tenant may then get back the rest.", source_ids=["1637"]),
+]
+OTHER_SIMPLE_ANSWER = [
+    json.dumps({"sentences": [sentence.model_dump() for sentence in OTHER_SIMPLE_DRAFT]}),
+    NOTHING_UNSTATED,
+    NOTHING_UNSTATED,
+]
+# One case answered in both styles, as the run asks: the Detailed script, then the Simple one.
+CASE_ANSWER = GOOD_ANSWER + SIMPLE_ANSWER
+CASE_VERDICTS = GOOD_VERDICTS + SIMPLE_VERDICTS
+# The model calls of such a case: three for each style (a draft and two second checks).
+CASE_PROMPTS = 6
 
 # --- Readability ---------------------------------------------------------------------------------
 
@@ -418,9 +468,9 @@ def model(replies: list, verdicts: list) -> FakeAiClient:
 
 
 def good_model(answer_cases: int = 8) -> FakeAiClient:
-    """A model whose every answer case keeps GOOD_DRAFT's two sentences, then explains every
-    clause of both contracts."""
-    return model(GOOD_ANSWER * answer_cases + contract_replies(), GOOD_VERDICTS * answer_cases)
+    """A model whose every answer case keeps GOOD_DRAFT's two sentences in the Detailed style and
+    SIMPLE_DRAFT's two in the Simple style, then explains every clause of both contracts."""
+    return model(CASE_ANSWER * answer_cases + contract_replies(), CASE_VERDICTS * answer_cases)
 
 
 def suite(answer_cases: list[dict] | None = None, contract_cases: list[dict] | None = None) -> dict:
@@ -507,7 +557,7 @@ def test_db_the_run_is_committed_running_before_the_first_model_call_then_comple
 ):
     cases = suite()
     fake = WatchingModel(
-        session, cases["suite_version"], GOOD_ANSWER * 8 + contract_replies(), GOOD_VERDICTS * 8
+        session, cases["suite_version"], CASE_ANSWER * 8 + contract_replies(), CASE_VERDICTS * 8
     )
 
     run = evaluate(fake, cases)
@@ -520,7 +570,8 @@ def test_db_the_run_is_committed_running_before_the_first_model_call_then_comple
     assert row.completed_at is not None
     assert row.error is None
     assert (row.git_commit, row.working_tree_dirty) == (RUN_COMMIT, False)
-    assert len(fake.prompts) == 8 * 3 + 8  # eight answers of three calls, eight batches
+    # Eight cases of two answers of three calls each, eight batches.
+    assert len(fake.prompts) == 8 * CASE_PROMPTS + 8
     assert fake.verdicts == []
 
 
@@ -546,6 +597,22 @@ def test_db_a_good_run_scores_every_case_and_stores_its_evidence(session, evalua
         "readability_measured_cases": 8,
         "readability_target": {"min": 8, "max": 10},
         "readability_status": "above_target",
+        "simple": {
+            "all_sentences_cited": 8,
+            "within_word_limit": 8,
+            "within_sentence_limit": 8,
+            "advice_not_flagged": 8,
+            "max_words": 120,
+            "max_sentence_words": 25,
+            "average_grade": SIMPLE_GRADE,
+            "readability_measured_cases": 8,
+            "comparison": {
+                "paired_cases": 8,
+                "detailed_average": 15.5,
+                "simple_average": SIMPLE_GRADE,
+                "simple_is_lower": True,
+            },
+        },
     }
     assert run.summary["contracts"] == {"passed": 2, "total": 2}
     assert len(run.detail["retrieval_cases"]) == 10
@@ -585,13 +652,13 @@ def test_db_a_good_run_scores_every_case_and_stores_its_evidence(session, evalua
             range(1, clause_count + 1)
         )
         assert {clause["word_count"] for clause in case["clauses"]} == {20}
-    assert len(fake.prompts) == 8 * 3 + 8
+    assert len(fake.prompts) == 8 * CASE_PROMPTS + 8
 
 
 def test_db_the_report_holds_every_row_the_full_commit_and_no_key(evaluate, tmp_path):
     # The first case's second sentence is removed by the second check, which names one part.
-    replies = [GOOD_REPLY, NOTHING_UNSTATED, UNSTATED_DEADLINE, *GOOD_ANSWER * 7]
-    fake = model(replies + contract_replies(), GOOD_VERDICTS * 8)
+    replies = [GOOD_REPLY, NOTHING_UNSTATED, UNSTATED_DEADLINE, *SIMPLE_ANSWER, *CASE_ANSWER * 7]
+    fake = model(replies + contract_replies(), CASE_VERDICTS * 8)
 
     run = evaluate(fake, suite())
 
@@ -613,12 +680,16 @@ def test_db_the_report_holds_every_row_the_full_commit_and_no_key(evaluate, tmp_
     ) in first_case
     assert KEY_MARKER not in markdown
     assert "sk-" not in markdown
-    assert len(fake.prompts) == 8 * 3 + 8
+    assert len(fake.prompts) == 8 * CASE_PROMPTS + 8
 
 
 def test_db_a_model_error_fails_its_case_with_a_safe_error_and_the_run_completes(evaluate):
     unavailable = ModelUnavailableError("the provider's own words")
-    fake = model([unavailable, *GOOD_ANSWER * 7, *contract_replies()], GOOD_VERDICTS * 7)
+    # The first case's Detailed draft fails; its Simple answer still runs and passes.
+    fake = model(
+        [unavailable, *SIMPLE_ANSWER, *CASE_ANSWER * 7, *contract_replies()],
+        SIMPLE_VERDICTS + CASE_VERDICTS * 7,
+    )
 
     run = evaluate(fake, suite())
 
@@ -644,11 +715,14 @@ def test_db_a_model_error_fails_its_case_with_a_safe_error_and_the_run_completes
     assert (answers["within_200_words"], answers["advice_not_flagged"]) == (7, 7)
     assert answers["readability_measured_cases"] == 7
     assert "the provider's own words" not in run.report_markdown + json.dumps(run.detail)
-    assert len(fake.prompts) == 1 + 7 * 3 + 8
+    assert len(fake.prompts) == 1 + 3 + 7 * CASE_PROMPTS + 8
 
 
 def test_db_an_answer_without_sentences_fails_without_an_error_and_has_no_grade(evaluate):
-    fake = model(['{"sentences": []}', *GOOD_ANSWER * 7, *contract_replies()], GOOD_VERDICTS * 7)
+    fake = model(
+        ['{"sentences": []}', *SIMPLE_ANSWER, *CASE_ANSWER * 7, *contract_replies()],
+        SIMPLE_VERDICTS + CASE_VERDICTS * 7,
+    )
 
     run = evaluate(fake, suite())
 
@@ -672,7 +746,7 @@ def test_db_an_answer_without_sentences_fails_without_an_error_and_has_no_grade(
     assert answers["readability_measured_cases"] == 7  # left out of the average
     assert answers["average_grade"] == 15.5
     assert (answers["all_sentences_cited"], answers["advice_not_flagged"]) == (7, 7)
-    assert len(fake.prompts) == 1 + 7 * 3 + 8
+    assert len(fake.prompts) == 1 + 3 + 7 * CASE_PROMPTS + 8
 
 
 def test_db_a_failure_outside_a_case_fails_the_run_and_is_raised_again(session, evaluate, tmp_path):
@@ -721,12 +795,18 @@ def test_db_a_case_whose_search_finds_nothing_fails_without_a_model_call(evaluat
         "retryable": False,
         "details": [],
     }
+    # Failed in the Simple style too, with the same error and no grade.
+    assert result["simple"]["status"] == "failed"
+    assert result["simple"]["error"] == result["error"]
+    assert result["simple"]["longest_sentence_words"] is None
+    assert result["simple"]["readability"]["grade"] is None
     assert fake.prompts == []
     assert fake.judged == []
 
 
 def test_db_a_check_that_times_out_fails_its_case_as_validation_unavailable(evaluate):
-    fake = model([GOOD_REPLY], [ModelTimeoutError()])  # the first sentence's support check
+    # The Detailed first sentence's support check times out; the Simple answer then runs.
+    fake = model([GOOD_REPLY, *SIMPLE_ANSWER], [ModelTimeoutError(), *SIMPLE_VERDICTS])
 
     run = evaluate(fake, suite(answer_cases=SUITE["answer_cases"][:1], contract_cases=[]))
 
@@ -738,7 +818,260 @@ def test_db_a_check_that_times_out_fails_its_case_as_validation_unavailable(eval
         "retryable": True,
         "details": [],
     }
-    assert (len(fake.prompts), len(fake.judged)) == (1, 1)
+    # The Detailed draft and one judge call, then the Simple answer's three calls and two.
+    assert (len(fake.prompts), len(fake.judged)) == (1 + 3, 1 + 2)
+    assert case["simple"]["status"] == "passed"
+
+
+def test_db_a_run_answers_every_case_in_both_styles_from_one_search(evaluate):
+    searched = []
+
+    def counting_search(db, text, jurisdiction):
+        searched.append(text)
+        return fake_search_passages(db, text, jurisdiction)
+
+    fake = good_model()
+
+    run = evaluate(fake, suite(), search=counting_search)
+
+    assert len(searched) == 8  # one search per case, for both styles
+    passages = fake_search_passages(None, "", "")
+    for number, case in enumerate(SUITE["answer_cases"]):
+        # Each case's calls: the Detailed draft and its checks, then the Simple draft and its.
+        first = number * CASE_PROMPTS
+        assert fake.prompts[first] == build_prompt(case["facts"], passages)
+        assert fake.prompts[first + 3] == build_prompt(case["facts"], passages, 100, SIMPLE)
+    for case in run.detail["answer_cases"]:
+        assert case["status"] == "passed"
+        simple = case["simple"]
+        assert simple["status"] == "passed"
+        assert simple["error"] is None
+        assert simple["answer_text"] == " ".join(sentence.sentence for sentence in SIMPLE_DRAFT)
+        assert (simple["word_count"], simple["longest_sentence_words"]) == (40, 22)
+        assert (simple["within_word_limit"], simple["within_sentence_limit"]) == (True, True)
+        assert simple["readability"]["grade"] == SIMPLE_GRADE
+
+
+def test_db_a_model_error_in_the_simple_style_fails_only_that_style(evaluate):
+    # The Detailed answer passes; the Simple draft times out.
+    fake = model([*GOOD_ANSWER, ModelTimeoutError()], GOOD_VERDICTS)
+
+    run = evaluate(fake, suite(answer_cases=SUITE["answer_cases"][:1], contract_cases=[]))
+
+    case = run.detail["answer_cases"][0]
+    assert case["status"] == "passed"
+    assert case["error"] is None
+    simple = case["simple"]
+    assert simple["status"] == "failed"
+    assert simple["error"] == {
+        "code": "generation_timeout",
+        "message": ERROR_MESSAGES["generation_timeout"],
+        "retryable": True,
+        "details": [],
+    }
+    assert (simple["answer"], simple["word_count"], simple["longest_sentence_words"]) == (
+        None,
+        None,
+        None,
+    )
+    # No case passed in both styles: nothing is paired, and the averages are null.
+    assert run.summary["answers"]["simple"]["comparison"] == {
+        "paired_cases": 0,
+        "detailed_average": None,
+        "simple_average": None,
+        "simple_is_lower": None,
+    }
+    assert len(fake.prompts) == 3 + 1
+
+
+def test_db_the_comparison_leaves_out_a_case_that_failed_in_either_style(evaluate):
+    empty = '{"sentences": []}'
+    # The unpaired cases carry other grades than the paired one, so that an average over every
+    # graded case would differ from the paired averages.
+    replies = [
+        *CASE_ANSWER,  # the first case passes in both styles: 15.5 and 10.2
+        empty,  # the second fails in the Detailed style (no sentence kept) ...
+        *OTHER_SIMPLE_ANSWER,  # ... and passes in the Simple one at grade 4.9
+        *SIMPLE_ANSWER,  # the third passes in the Detailed style at grade 10.2 ...
+        empty,  # ... and fails in the Simple one
+    ]
+    verdicts = CASE_VERDICTS + SIMPLE_VERDICTS + SIMPLE_VERDICTS
+    fake = model(replies, verdicts)
+
+    run = evaluate(fake, suite(answer_cases=SUITE["answer_cases"][:3], contract_cases=[]))
+
+    statuses = [(case["status"], case["simple"]["status"]) for case in run.detail["answer_cases"]]
+    assert statuses == [("passed", "passed"), ("failed", "passed"), ("passed", "failed")]
+    simple = run.summary["answers"]["simple"]
+    # Only the first case is paired: each average is over that case alone.
+    assert simple["comparison"] == {
+        "paired_cases": 1,
+        "detailed_average": 15.5,
+        "simple_average": SIMPLE_GRADE,
+        "simple_is_lower": True,
+    }
+    # The Simple scores themselves count every case, and their own average is over every graded
+    # Simple answer: 10.2 and 4.9.
+    assert (simple["all_sentences_cited"], simple["readability_measured_cases"]) == (2, 2)
+    assert simple["average_grade"] == 7.5
+    # Likewise the Detailed average of every graded case: 15.5 and 10.2.
+    assert run.summary["answers"]["average_grade"] == 12.8
+    assert (fake.replies, fake.verdicts) == ([], [])
+
+
+def test_db_equal_averages_are_not_lower(evaluate):
+    # Both styles keep SIMPLE_DRAFT's two sentences (Detailed has no sentence cap), so the two
+    # averages are equal.
+    fake = model([*SIMPLE_ANSWER, *SIMPLE_ANSWER], SIMPLE_VERDICTS + SIMPLE_VERDICTS)
+
+    run = evaluate(fake, suite(answer_cases=SUITE["answer_cases"][:1], contract_cases=[]))
+
+    assert run.summary["answers"]["simple"]["comparison"] == {
+        "paired_cases": 1,
+        "detailed_average": SIMPLE_GRADE,
+        "simple_average": SIMPLE_GRADE,
+        "simple_is_lower": False,
+    }
+
+
+# --- The Simple caps in a run (T-142) ------------------------------------------------------------
+
+# A sentence one word over the Simple cap of 25, citing a passage of the fixture.
+LONG_SIMPLE_SENTENCE = (
+    "A landlord must return a security deposit to the tenant within forty-five days after the "
+    "rental agreement ends and the tenant gives back the whole unit."
+)
+# A Simple draft with that sentence beside SIMPLE_DRAFT's first one (22 words).
+LONG_SIMPLE_REPLY = json.dumps(
+    {
+        "sentences": [
+            {"sentence": LONG_SIMPLE_SENTENCE, "source_ids": ["1637"]},
+            SIMPLE_DRAFT[0].model_dump(),
+        ]
+    }
+)
+
+
+def test_db_a_simple_sentence_still_over_the_cap_after_the_retry_is_removed_and_stored(evaluate):
+    assert word_count([LONG_SIMPLE_SENTENCE]) == 26
+    # The Detailed answer, then the Simple draft twice over the cap (the retry), then the checks
+    # of its one sentence within the cap: the long one costs no judge call.
+    replies = [*GOOD_ANSWER, LONG_SIMPLE_REPLY, LONG_SIMPLE_REPLY, NOTHING_UNSTATED]
+    fake = model(replies, [*GOOD_VERDICTS, SUPPORTED])
+
+    run = evaluate(fake, suite(answer_cases=SUITE["answer_cases"][:1], contract_cases=[]))
+
+    simple = run.detail["answer_cases"][0]["simple"]
+    kept = [sentence["text"] for sentence in simple["answer"]["sentences"]]
+    assert kept == [SIMPLE_DRAFT[0].sentence]
+    [removed] = simple["answer"]["validation_report"]["removed_sentences"]
+    assert removed["sentence_id"] == "sent_1"
+    assert removed["text"] == LONG_SIMPLE_SENTENCE
+    assert [reason["code"] for reason in removed["reasons"]] == ["sentence_length_exceeded"]
+    assert (simple["word_count"], simple["longest_sentence_words"]) == (22, 22)
+    assert (simple["within_word_limit"], simple["within_sentence_limit"]) == (True, True)
+    assert simple["status"] == "passed"
+    assert (fake.replies, fake.verdicts) == ([], [])
+
+
+def test_db_a_simple_answer_without_sentences_is_measured_as_0_and_counted_as_not_met(evaluate):
+    # The first case passes in both styles; the second keeps no Simple sentence.
+    replies = [*CASE_ANSWER, *GOOD_ANSWER, '{"sentences": []}']
+    fake = model(replies, CASE_VERDICTS + GOOD_VERDICTS)
+
+    run = evaluate(fake, suite(answer_cases=SUITE["answer_cases"][:2], contract_cases=[]))
+
+    simple = run.detail["answer_cases"][1]["simple"]
+    assert simple["status"] == "failed"
+    assert simple["error"] is None
+    assert (simple["word_count"], simple["longest_sentence_words"]) == (0, 0)  # not null
+    assert (simple["within_word_limit"], simple["within_sentence_limit"]) == (False, False)
+    assert simple["readability"]["grade"] is None
+    scores = run.summary["answers"]["simple"]
+    # Each count is out of every case: the empty answer meets none of them.
+    assert (
+        scores["all_sentences_cited"],
+        scores["within_word_limit"],
+        scores["within_sentence_limit"],
+        scores["advice_not_flagged"],
+        scores["readability_measured_cases"],
+    ) == (1, 1, 1, 1, 1)
+    assert run.summary["answers"]["total"] == 2
+
+
+# --- Both styles in the report (T-142) -----------------------------------------------------------
+
+
+def test_db_the_report_shows_both_styles_and_the_paired_averages(evaluate):
+    run = evaluate(good_model(2), suite(answer_cases=SUITE["answer_cases"][:2], contract_cases=[]))
+
+    markdown = run.report_markdown
+    assert (
+        "| Case | Status | Words | Every sentence cited | Within 200 words | Advice check | "
+        "Grade | Simple words | Simple longest sentence | Simple grade |\n"
+    ) in markdown
+    rows = table_rows(markdown, "Answers")
+    assert len(rows) == 2
+    assert all(row.endswith("| 40 | 22 | 10.2 (above target) |") for row in rows)
+    # Under each case: the Detailed answer, then the "Simple style:" block with the Simple one.
+    for case in SUITE["answer_cases"][:2]:
+        block = markdown.split(f"\n### {case['label']}\n", 1)[1].split("\n### ", 1)[0]
+        block = block.split("\n## ", 1)[0]
+        detailed, simple = block.split("\nSimple style:\n", 1)
+        assert f"1. {GOOD_DRAFT[0].sentence} [1]\n" in detailed
+        assert SIMPLE_DRAFT[0].sentence not in detailed
+        assert f"1. {SIMPLE_DRAFT[0].sentence} [1]\n" in simple
+        assert f"2. {SIMPLE_DRAFT[1].sentence} [2]\n" in simple
+        assert GOOD_DRAFT[0].sentence not in simple
+    assert "- Simple answers with every sentence cited: 2 of 2\n" in markdown
+    assert "- Simple answers within 120 words: 2 of 2\n" in markdown
+    assert "- Simple answers within 25 words a sentence: 2 of 2\n" in markdown
+    assert "- Simple answers not flagged by the advice check: 2 of 2\n" in markdown
+    assert (
+        "- Average grade over the 2 cases that passed in both styles: Detailed 15.5, Simple "
+        "10.2. Simple lower: yes\n"
+    ) in markdown
+
+
+def test_db_the_report_says_when_the_simple_average_is_not_lower(evaluate):
+    # Both styles keep SIMPLE_DRAFT's sentences: equal averages are not lower.
+    fake = model([*SIMPLE_ANSWER, *SIMPLE_ANSWER], SIMPLE_VERDICTS + SIMPLE_VERDICTS)
+
+    run = evaluate(fake, suite(answer_cases=SUITE["answer_cases"][:1], contract_cases=[]))
+
+    assert (
+        "- Average grade over the 1 cases that passed in both styles: Detailed 10.2, Simple "
+        "10.2. Simple lower: no\n"
+    ) in run.report_markdown
+
+
+def test_db_the_report_says_when_no_case_passed_in_both_styles(evaluate):
+    fake = model([*GOOD_ANSWER, '{"sentences": []}'], GOOD_VERDICTS)
+
+    run = evaluate(fake, suite(answer_cases=SUITE["answer_cases"][:1], contract_cases=[]))
+
+    assert "- No case passed in both styles.\n" in run.report_markdown
+    assert "Average grade over" not in run.report_markdown
+
+
+def test_db_a_report_of_a_run_without_simple_results_names_no_simple_style(evaluate):
+    run = evaluate(good_model(1), suite(answer_cases=SUITE["answer_cases"][:1], contract_cases=[]))
+    # The same run as one stored before T-140 holds it: without the "simple" keys.
+    answers = {key: value for key, value in run.summary["answers"].items() if key != "simple"}
+    cases = [
+        {key: value for key, value in case.items() if key != "simple"}
+        for case in run.detail["answer_cases"]
+    ]
+
+    markdown = render_report(
+        run, {**run.summary, "answers": answers}, {**run.detail, "answer_cases": cases}
+    )
+
+    assert "Simple" not in markdown
+    assert (
+        "| Case | Status | Words | Every sentence cited | Within 200 words | Advice check | "
+        "Grade |\n"
+    ) in markdown
 
 
 def test_db_a_contract_batch_that_times_out_ends_its_case_with_the_rest_unexplained(evaluate):
@@ -773,7 +1106,33 @@ def test_db_a_contract_batch_that_times_out_ends_its_case_with_the_rest_unexplai
 
 def completed_run(**changes) -> EvaluationRun:
     """A completed run in memory, as run_evaluation returns it, with every gate passed unless
-    `changes` say otherwise (retrieval_result, answer_status, contract_status)."""
+    `changes` say otherwise (retrieval_result, answer_status, simple_status, simple_is_lower,
+    contract_status, or without_simple for a run stored before T-140)."""
+    simple_scores = {
+        "all_sentences_cited": 8,
+        "within_word_limit": 8,
+        "within_sentence_limit": 8,
+        "advice_not_flagged": 8,
+        "max_words": 120,
+        "max_sentence_words": 25,
+        "average_grade": SIMPLE_GRADE,
+        "readability_measured_cases": 8,
+        "comparison": {
+            "paired_cases": 8,
+            "detailed_average": 15.5,
+            "simple_average": SIMPLE_GRADE,
+            "simple_is_lower": changes.get("simple_is_lower", True),
+        },
+    }
+    answer_cases = [
+        {
+            "status": changes.get("answer_status", "passed"),
+            "simple": {"status": changes.get("simple_status", "passed")},
+        }
+    ] + [{"status": "passed", "simple": {"status": "passed"}}] * 7
+    if changes.get("without_simple"):
+        simple_scores = None
+        answer_cases = [{"status": "passed", "simple": None}] * 8
     return EvaluationRun(
         id="eval_0123456789abcdef0123456789abcdef",
         status="completed",
@@ -799,13 +1158,13 @@ def completed_run(**changes) -> EvaluationRun:
                 "readability_measured_cases": 8,
                 "readability_target": {"min": 8, "max": 10},
                 "readability_status": "above_target",
+                "simple": simple_scores,
             },
             "contracts": {"passed": 2, "total": 2},
         },
         detail={
             "retrieval_cases": [],
-            "answer_cases": [{"status": changes.get("answer_status", "passed")}]
-            + [{"status": "passed"}] * 7,
+            "answer_cases": answer_cases,
             "contract_cases": [{"status": changes.get("contract_status", "passed")}]
             + [{"status": "passed"}],
         },
@@ -853,7 +1212,22 @@ def test_the_command_exits_0_and_prints_the_run_when_every_gate_passed(
 
 @pytest.mark.parametrize(
     "failed_gate",
-    [{"retrieval_result": "fail"}, {"answer_status": "failed"}, {"contract_status": "failed"}],
+    [
+        {"retrieval_result": "fail"},
+        {"answer_status": "failed"},
+        {"contract_status": "failed"},
+        {"simple_status": "failed"},  # T-140: a case that failed in the Simple style
+        {"simple_is_lower": False},  # T-140: the Simple average is not lower
+        {"without_simple": True},  # T-140: a run that measured no Simple style
+    ],
+    ids=[
+        "retrieval",
+        "answer case",
+        "contract",
+        "simple case",
+        "simple not lower",
+        "no simple results",
+    ],
 )
 def test_the_command_exits_3_when_the_run_completed_but_a_gate_failed(
     failed_gate, command_calls, monkeypatch, tmp_path
@@ -863,6 +1237,40 @@ def test_the_command_exits_3_when_the_run_completed_but_a_gate_failed(
     )
 
     assert command.main(["--out", str(tmp_path)]) == 3
+
+
+def test_the_command_prints_the_simple_counts_and_the_paired_averages(
+    command_calls, monkeypatch, tmp_path, capsys
+):
+    monkeypatch.setattr(command, "run_evaluation", lambda db, **arguments: completed_run())
+
+    assert command.main(["--out", str(tmp_path)]) == 0
+
+    printed = capsys.readouterr().out
+    assert "Simple, within 120 words: 8 of 8\n" in printed
+    assert "Simple, within 25 words a sentence: 8 of 8\n" in printed
+    assert (
+        "Average grade over the 8 cases that passed in both styles: Detailed 15.5, Simple 10.2\n"
+    ) in printed
+
+
+def test_the_command_says_so_when_no_case_passed_in_both_styles(
+    command_calls, monkeypatch, tmp_path, capsys
+):
+    run = completed_run()
+    run.summary["answers"]["simple"]["comparison"] = {
+        "paired_cases": 0,
+        "detailed_average": None,
+        "simple_average": None,
+        "simple_is_lower": None,
+    }
+    monkeypatch.setattr(command, "run_evaluation", lambda db, **arguments: run)
+
+    command.main(["--out", str(tmp_path)])
+
+    printed = capsys.readouterr().out
+    assert "No case passed in both styles.\n" in printed
+    assert "Average grade over" not in printed
 
 
 def test_the_command_exits_1_and_logs_when_the_run_failed(

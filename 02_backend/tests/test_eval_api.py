@@ -96,6 +96,7 @@ ANSWER_CASE = {
     "advice_check": "not_flagged",
     "readability": {"formula": "Flesch-Kincaid", "grade": 6.4, "status": "below_target"},
     "answer_text": "A landlord must return the deposit.",
+    "simple": None,  # T-140's Simple result; null for a run stored before it
 }
 CONTRACT_CASE = {
     "case_id": "lease",
@@ -181,6 +182,7 @@ def scores(retrieval_passed: int) -> dict:
             "readability_measured_cases": 8,
             "readability_target": {"min": 8, "max": 10},
             "readability_status": "above_target",
+            "simple": None,  # T-140's Simple scores; null for a run stored before it
         },
         "contracts": {"passed": 2, "total": 2},
     }
@@ -333,6 +335,26 @@ def test_db_the_detail_compares_the_newest_run_with_the_one_before_it(admin_clie
     ]
     assert all(metric["direction"] == "unchanged" for metric in metrics.values())
     assert not any(metric["regression"] for metric in metrics.values())
+
+
+def test_db_a_run_stored_before_t140_reads_its_simple_fields_as_null(admin_client, session):
+    run = add_run(session, 0, new_suite())
+    # As a run stored before T-140 has them: without the "simple" keys at all.
+    run.summary = {
+        **run.summary,
+        "answers": {key: value for key, value in run.summary["answers"].items() if key != "simple"},
+    }
+    run.detail = {
+        **run.detail,
+        "answer_cases": [{key: value for key, value in ANSWER_CASE.items() if key != "simple"}],
+    }
+    session.flush()
+
+    body = admin_client.get(f"{PATH}/{run.id}").json()
+
+    assert body["run"]["answers"]["simple"] is None
+    assert body["answer_cases"][0]["simple"] is None
+    assert body["answer_cases"] == [ANSWER_CASE]
 
 
 def test_db_a_run_after_one_of_another_suite_is_not_compared(admin_client, session):

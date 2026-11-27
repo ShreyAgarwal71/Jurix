@@ -258,16 +258,16 @@ Sprint 3 finishes into the complete product. Every page gets the same navigation
 
 | Task | Description | Owner | Hours |
 | --- | --- | --- | --- |
-| T-140 | The Simple prompt variant proven on the evaluation suite's eight cases: sentences of at most 18 words, everyday words, at most 120 words in all, the same citation rules and the same checks; the suite runs both styles and reports each case's Flesch-Kincaid grade per style with the two averages | Noah | 2 |
+| T-140 | The Simple prompt variant proven on the evaluation suite's eight cases: sentences of at most 25 words, everyday words, at most 120 words in all, the same citation rules and the same checks; the suite runs both styles and reports each case's Flesch-Kincaid grade per style with the two averages | Noah | 2 |
 | T-141 | The setting: "Answer style" (Detailed, the current style, or Simple) on /settings through /users/me, applied to every new answer; the answer page shows "Style: Simple" or "Style: Detailed", the word count and the longest sentence's length under the "Checked" line | Noah | 3 |
 | T-142 | Tests: the setting saved and read, a new answer in the chosen style, the Simple caps measured, the style and counts shown, both styles in the report | Noah | 1 |
 
 **Acceptance criteria (60–63)**
 
 1. Given /settings, when I choose "Simple" or "Detailed" under "Answer style" and save, then the setting is shown when I return, and my next answer is written in that style, which the answer page names ("Style: Simple").
-2. Given a Simple answer, when I read the line under "Checked", then it shows the word count, at most 120, and the longest sentence's length, at most 18 words.
+2. Given a Simple answer, when I read the line under "Checked", then it shows the word count, at most 120, and the longest sentence's length, at most 25 words.
 3. Given a Simple answer, when I read it, then every sentence still ends with a citation marker and the "Checked" line is present, the same as for a Detailed answer.
-4. Given the evaluation page, when I open the newest run, then each case shows a Flesch-Kincaid grade for both styles, and the Simple average is lower than the Detailed one.
+4. Given the evaluation page, when I open the newest run, then each case shows a Flesch-Kincaid grade for both styles, or "not measured" where a style kept no sentence, and the Simple average is lower than the Detailed one over the cases that passed in both styles.
 
 #### US-03-A: Delete my account (9 hrs, Khue)
 

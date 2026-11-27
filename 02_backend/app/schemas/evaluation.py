@@ -57,9 +57,44 @@ class ReadabilityTarget(BaseModel):
     max: int
 
 
+class StyleComparison(BaseModel):
+    """The two styles' average grades over the paired cases: those that passed in both styles
+    (the contract's "paired successful cases", section 26), so that both averages are about the
+    same cases.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    paired_cases: int
+    # The last three are null when no case passed in both styles.
+    detailed_average: float | None
+    simple_average: float | None
+    simple_is_lower: bool | None  # a gate of the run (app/eval/__main__.py)
+
+
+class SimpleScores(BaseModel):
+    """The answer cases in the Simple style (T-140): how many met each gate, out of every case,
+    the limits the run measured against, the average grade of the Simple answers that have one,
+    and the comparison with the Detailed style.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    all_sentences_cited: int
+    within_word_limit: int
+    within_sentence_limit: int
+    advice_not_flagged: int
+    max_words: int  # 120
+    max_sentence_words: int  # 25
+    average_grade: float | None  # null when no Simple answer has a grade
+    readability_measured_cases: int  # the cases the average is taken over
+    comparison: StyleComparison
+
+
 class AnswerScores(BaseModel):
     """The answer cases: how many met each gate, out of all of them (a case that could not be
-    evaluated counts as a failure), and the average grade of the cases that have one.
+    evaluated counts as a failure), and the average grade of the cases that have one. Every
+    field but `simple` is about the Detailed style, the style every answer had before T-140.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -73,6 +108,8 @@ class AnswerScores(BaseModel):
     readability_measured_cases: int  # the cases the average is taken over
     readability_target: ReadabilityTarget
     readability_status: ReadabilityStatus  # of the average grade
+    # The Simple style's scores; null for a run stored before T-140, which answered in one style.
+    simple: SimpleScores | None = None
 
 
 class ContractScore(BaseModel):
@@ -153,9 +190,34 @@ class EvaluatedAnswer(BaseModel):
     message: str | None  # the no-support message when no sentence was kept
 
 
+class StyleResult(BaseModel):
+    """One answer case in one style (T-140): the answer as evaluated and the result of each
+    gate. It passes when it has kept sentences, every one of them cited, within the style's two
+    limits and not flagged.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["passed", "failed"]
+    error: JobError | None  # the safe error of a case that could not be evaluated
+    # Null for a case that could not be evaluated.
+    answer: EvaluatedAnswer | None
+    word_count: int | None
+    # The words of the longest kept sentence: 0 for an evaluated answer without sentences, null
+    # for a case that could not be evaluated (the contract, section 26).
+    longest_sentence_words: int | None
+    every_sentence_cited: bool
+    within_word_limit: bool
+    within_sentence_limit: bool
+    advice_check: AdviceCheck
+    readability: Readability
+    answer_text: str | None  # the kept sentences joined with spaces, exactly as evaluated
+
+
 class AnswerCase(BaseModel):
     """One answer case: the answer as evaluated and the result of each gate. A case passes when
-    it has kept sentences, every one of them cited, within 200 words and not flagged.
+    it has kept sentences, every one of them cited, within 200 words and not flagged. Every
+    field but `simple` is about the Detailed style, the style every answer had before T-140.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -172,6 +234,8 @@ class AnswerCase(BaseModel):
     advice_check: AdviceCheck
     readability: Readability
     answer_text: str | None  # the kept sentences joined with spaces, exactly as evaluated
+    # The same case in the Simple style; null for a run stored before T-140.
+    simple: StyleResult | None = None
 
 
 class ContractClause(BaseModel):
