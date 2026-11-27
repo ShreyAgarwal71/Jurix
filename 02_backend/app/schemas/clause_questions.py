@@ -15,6 +15,7 @@ from app.schemas.generation import AnswerSentence, ValidationReport
 from app.schemas.intake import Jurisdiction
 from app.schemas.retrieval import RetrievalHit
 from app.schemas.statute_status import Timestamp
+from app.schemas.feedback import FeedbackResponse
 
 # The story's limits on a question, counted after the spaces around it are removed.
 QUESTION_MIN_CHARACTERS = 5
@@ -60,6 +61,8 @@ class ClauseQuestionResponse(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    my_feedback: FeedbackResponse | None = None
+    answer_id: str | None = None
     question_id: str
     document_id: str
     clause_id: str

@@ -29,6 +29,7 @@ from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.terms import TermsAcceptance
 from app.models.user import User
+from app.models.feedback import Feedback
 from app.services.account_access import LOCK_SEED, require_active_account
 
 log = logging.getLogger(__name__)
@@ -110,6 +111,7 @@ def remove_local_rows(db: Session, subject: str) -> None:
     user_ids = select(User.id).where(User.clerk_user_id == subject)
     # Matters hold polymorphic answer/document items, so remove them before targets.
     db.execute(delete(Matter).where(Matter.user_id.in_(user_ids)))
+    db.execute(delete(Feedback).where(Feedback.user_id == subject))
     db.execute(delete(ClauseQuestion).where(ClauseQuestion.user_id == subject))
     db.execute(delete(Document).where(Document.user_id == subject))
     db.execute(delete(Answer).where(Answer.user_id == subject))

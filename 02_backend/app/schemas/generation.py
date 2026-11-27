@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.schemas.cannot_answer import CannotAnswer
 from app.schemas.retrieval import RetrievalHit
 from app.schemas.urgency import UrgencyResponse
-
+from app.schemas.feedback import FeedbackResponse
 
 class Citation(BaseModel):
     """One numbered citation of a sentence: the page shows [citation_number] as a link to the
@@ -164,3 +164,4 @@ class GenerateResponse(BaseModel):
     ] = "Jurix does not verify whether a cited case has been overruled or superseded."
     cannot_answer: CannotAnswer | None = None
     available_sources: list[RetrievalHit] = Field(default_factory=list)
+    my_feedback: FeedbackResponse | None = None

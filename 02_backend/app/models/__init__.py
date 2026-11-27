@@ -22,6 +22,7 @@ from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
 from app.models.terms import TermsAcceptance, TermsVersion
 from app.models.user import User
+from app.models.feedback import Feedback
 
 __all__ = [
     "AccountDeletion",
@@ -49,4 +50,5 @@ __all__ = [
     "TermsAcceptance",
     "TermsVersion",
     "User",
+    "Feedback"
 ]
