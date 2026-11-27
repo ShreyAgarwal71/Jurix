@@ -1,5 +1,6 @@
 import { apiRequest } from "@/lib/api";
 import type { Jurisdiction } from "@/lib/settings";
+import type { Feedback } from "./feedback";
 
 export type DocumentSummary = {
   document_id: string;
@@ -19,6 +20,8 @@ export type DocumentSummary = {
 // A clause's accepted explanation. The server stores one only after its advice check passed,
 // so advice_check is always "not_flagged".
 export type Explanation = {
+  explanation_id?: string | null;
+  my_feedback?: Feedback | null;
   text: string;
   word_count: number;
   advice_check: "not_flagged";

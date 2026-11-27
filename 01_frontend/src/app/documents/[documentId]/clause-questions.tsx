@@ -12,10 +12,7 @@ import {
   Textarea,
   TextLink,
 } from "@/app/components/ui";
-import {
-  CheckedLine,
-  RemovedList,
-} from "@/app/components/validation-report";
+import { CheckedLine, RemovedList } from "@/app/components/validation-report";
 import { ApiError } from "@/lib/api";
 import {
   askClauseQuestion,
@@ -27,6 +24,7 @@ import type { Clause } from "@/lib/documents";
 import { JURISDICTIONS } from "@/lib/matters"; // the app's labels of the two scopes
 import { getSettings, type Jurisdiction } from "@/lib/settings";
 import { sourceHref } from "@/lib/sources";
+import { FeedbackRating } from "@/app/components/feedback-rating";
 
 // "Ask about this clause" on the document page (US-07-E, T-128): a question box under each
 // clause, the answer with the clause quoted above it, and the clause's earlier questions.
@@ -60,7 +58,9 @@ export type ClauseQuestionsState = {
 // question was being asked keeps, first, the question this page added and the reply lacks.
 function withMissing(list: ClauseQuestion[], extra: ClauseQuestion[]) {
   const listedIds = new Set(list.map((question) => question.question_id));
-  const missing = extra.filter((question) => !listedIds.has(question.question_id));
+  const missing = extra.filter(
+    (question) => !listedIds.has(question.question_id),
+  );
   return [...missing, ...list];
 }
 
@@ -78,7 +78,9 @@ export function useClauseQuestions(documentId: string): ClauseQuestionsState {
   const [questions, setQuestions] = useState<ClauseQuestion[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0); // a new value reads the list again
-  const [defaultJurisdiction, setDefaultJurisdiction] = useState<Jurisdiction | "">("");
+  const [defaultJurisdiction, setDefaultJurisdiction] = useState<
+    Jurisdiction | ""
+  >("");
   const [pendingClauses, setPendingClauses] = useState<string[]>([]);
   const [askErrors, setAskErrors] = useState<Record<string, string>>({});
 
@@ -134,7 +136,11 @@ export function useClauseQuestions(documentId: string): ClauseQuestionsState {
     setLoadAttempt((attempt) => attempt + 1);
   }
 
-  async function ask(clauseId: string, question: string, jurisdiction: Jurisdiction) {
+  async function ask(
+    clauseId: string,
+    question: string,
+    jurisdiction: Jurisdiction,
+  ) {
     if (asking.current.has(clauseId)) return;
 
     asking.current.add(clauseId);
@@ -170,7 +176,8 @@ export function useClauseQuestions(documentId: string): ClauseQuestionsState {
     defaultJurisdiction,
     pendingClauses,
     askErrors,
-    ask: (clauseId, question, jurisdiction) => void ask(clauseId, question, jurisdiction),
+    ask: (clauseId, question, jurisdiction) =>
+      void ask(clauseId, question, jurisdiction),
   };
 }
 
@@ -308,9 +315,7 @@ export function ClauseQuestions({
 
       {asked.length > 0 && (
         <section className="jx-stack">
-          <h4>
-            Questions about this clause ({asked.length})
-          </h4>
+          <h4>Questions about this clause ({asked.length})</h4>
 
           <ol className="jx-stack">
             {asked.map((listed) => (
@@ -388,7 +393,7 @@ export function ClauseAnswer({
     });
 
   return (
-    <div className="jx-stack">
+    <div id={`question-${question.question_id}`} className="jx-stack">
       <p className="jx-label">“{question.question}”</p>
       <p className="jx-small">
         Asked {askedAt(question.created_at)} ·{" "}
@@ -420,6 +425,11 @@ export function ClauseAnswer({
             version={question.validation_version}
           />
           <RemovedList report={question.validation_report} />
+          <FeedbackRating
+            targetType="answer"
+            targetId={question.question_id}
+            initial={question.my_feedback}
+          />
 
           <ol>
             {citedSources(question).map((citation) => (

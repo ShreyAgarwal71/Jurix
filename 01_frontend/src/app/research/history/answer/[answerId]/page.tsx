@@ -22,9 +22,12 @@ import {
   type ValidationReport,
   type ValidationVersion,
 } from "../../../../components/validation-report";
+import { FeedbackRating } from "@/app/components/feedback-rating";
+import type { Feedback } from "@/lib/feedback";
 
 type SavedAnswer = {
   answer_id: string;
+  my_feedback?: Feedback | null;
   query_id: string;
   retrieval_id: string;
   status: "answered" | "insufficient_support";
@@ -67,7 +70,10 @@ export default function SavedAnswerPage() {
         {!isLoaded ? (
           <Loading label="Loading…" />
         ) : !isSignedIn ? (
-          <Link className="jx-btn jx-btn-primary self-start" href="/authentication/sign-in">
+          <Link
+            className="jx-btn jx-btn-primary self-start"
+            href="/authentication/sign-in"
+          >
             Sign in to see this answer
           </Link>
         ) : (
@@ -126,7 +132,9 @@ function Saved({ answerId }: { answerId: string }) {
     return (
       <div className="jx-callout jx-callout-danger">
         <div>
-          <p role="alert" className="jx-callout-title">{error.message}</p>
+          <p role="alert" className="jx-callout-title">
+            {error.message}
+          </p>
 
           {error instanceof ApiError &&
           error.code === "terms_acceptance_required" ? (
@@ -195,6 +203,13 @@ function Saved({ answerId }: { answerId: string }) {
       />
       <RemovedList report={answer.validation_report} />
 
+      {answer.status === "answered" && answer.word_count > 0 && (
+        <FeedbackRating
+          targetType="answer"
+          targetId={answer.answer_id}
+          initial={answer.my_feedback}
+        />
+      )}
       <p className="jx-xs jx-muted">{answer.case_treatment_notice}</p>
     </>
   );
