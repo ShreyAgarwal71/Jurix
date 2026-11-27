@@ -38,7 +38,6 @@ class FakeSession:
     def commit(self):
         self.commits += 1
 
-
 def extract_intake(monkeypatch, client):
     """Runs the service behind POST /intake/{query_id}/extract on one saved request."""
     monkeypatch.setattr(extraction, "extraction_client", lambda: client)
