@@ -26,6 +26,10 @@ def test_extraction_saves_flags_and_preserves_dismissal(
     class FakeSession:
         commits = 0
 
+        def execute(self, statement, params=None):
+            assert str(statement) == "SELECT app.lock_history_owner(:owner)"
+            assert params == {"owner": query.user_id}
+
         def scalar(self, statement):
             return query
 

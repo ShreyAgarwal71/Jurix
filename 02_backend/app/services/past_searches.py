@@ -1,7 +1,7 @@
 """T-146 history reads and reruns; never clean up history or generate an answer."""
 
 from fastapi import HTTPException
-from sqlalchemy import and_, or_, select, true
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.answer import Answer
@@ -20,16 +20,13 @@ from app.schemas.past_searches import (
     SavedMatter,
 )
 from app.schemas.retrieval import RetrieveRequest, RetrieveResponse
+from app.services.history_controls import lock_history
 from app.services.research_history import query_history
 from app.services.retrieval import get_retrieval, retrieve
 
 
 def recorded_only():
-    # The checkout predates T-149's per-request history flag: all its rows are recorded.
-    # T-149 can add history_recorded without changing this reader. Never filter on
-    # the user's CURRENT pause setting, which would incorrectly hide older history.
-    marker = getattr(ResearchQuery, "history_recorded", None)
-    return true() if marker is None else marker.is_(True)
+    return ResearchQuery.history_recorded.is_(True)
 
 
 def saved_matters(db: Session, user_id: str, query_id: str) -> list[SavedMatter]:
@@ -223,6 +220,7 @@ def rerun_search(
     )
 
     # Protect current facts until retrieve commits its new snapshot.
+    lock_history(db, user_id)
     query = db.scalar(owned.with_for_update().execution_options(populate_existing=True))
     if query is None:
         raise HTTPException(404, detail="query_not_found")
