@@ -7,7 +7,6 @@ add a file store without implementing durable quarantine here before enabling it
 
 import argparse
 import logging
-import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -16,6 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import SessionLocal, engine
 from app.core.errors import ERROR_MESSAGES
 from app.models.account_deletion import AccountDeletion
@@ -49,7 +49,9 @@ class ProviderUnknown(Exception):
 
 class ClerkDeletion:
     def __init__(self) -> None:
-        self.key = os.environ.get("CLERK_SECRET_KEY", "")
+        # The key comes from the app's settings, which read the repo's .env (app/core/config.py):
+        # the API is not started with the key exported, so the process environment lacks it.
+        self.key = settings.clerk_secret_key.get_secret_value()
         if not self.key:
             raise ProviderRejected()
 
