@@ -60,9 +60,7 @@ def target(
             Answer.status == "answered",
             Answer.word_count > 0,
         )
-        row = db.scalar(
-            statement.with_for_update() if lock else statement
-        )
+        row = db.scalar(statement.with_for_update() if lock else statement)
 
         if row is not None:
             return {
@@ -95,9 +93,7 @@ def target(
         )
     )
 
-    found = db.execute(
-        statement.with_for_update() if lock else statement
-    ).one_or_none()
+    found = db.execute(statement.with_for_update() if lock else statement).one_or_none()
 
     if found is None:
         raise HTTPException(404, detail="feedback_target_not_found")
@@ -156,9 +152,7 @@ def save_feedback(
             .returning(Feedback)
         )
 
-        row = db.scalar(
-            statement.execution_options(populate_existing=True)
-        )
+        row = db.scalar(statement.execution_options(populate_existing=True))
         result = response(row)
         db.commit()
         return result
@@ -168,10 +162,7 @@ def save_feedback(
 
 
 def admin_feedback(db: Session) -> dict:
-    totals = {
-        kind: {"up": 0, "down": 0}
-        for kind in ["answer", "explanation"]
-    }
+    totals = {kind: {"up": 0, "down": 0} for kind in ["answer", "explanation"]}
 
     for kind, rating, count in db.execute(
         select(
@@ -195,11 +186,7 @@ def admin_feedback(db: Session) -> dict:
         reasons[reason] = count
 
     latest = []
-    rows = db.scalars(
-        select(Feedback)
-        .order_by(Feedback.updated_at.desc(), Feedback.id)
-        .limit(50)
-    )
+    rows = db.scalars(select(Feedback).order_by(Feedback.updated_at.desc(), Feedback.id).limit(50))
 
     for row in rows:
         item = response(row).model_dump(mode="json")

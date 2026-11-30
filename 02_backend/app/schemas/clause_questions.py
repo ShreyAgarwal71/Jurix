@@ -11,11 +11,11 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from app.schemas.cannot_answer import CannotAnswer
+from app.schemas.feedback import FeedbackResponse
 from app.schemas.generation import AnswerSentence, ValidationReport
 from app.schemas.intake import Jurisdiction
 from app.schemas.retrieval import RetrievalHit
 from app.schemas.statute_status import Timestamp
-from app.schemas.feedback import FeedbackResponse
 
 # The story's limits on a question, counted after the spaces around it are removed.
 QUESTION_MIN_CHARACTERS = 5

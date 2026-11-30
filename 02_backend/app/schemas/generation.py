@@ -14,9 +14,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.cannot_answer import CannotAnswer
+from app.schemas.feedback import FeedbackResponse
 from app.schemas.retrieval import RetrievalHit
 from app.schemas.urgency import UrgencyResponse
-from app.schemas.feedback import FeedbackResponse
+
 
 class Citation(BaseModel):
     """One numbered citation of a sentence: the page shows [citation_number] as a link to the

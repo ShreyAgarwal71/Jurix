@@ -29,9 +29,9 @@ from app.schemas.clause_questions import (
 from app.schemas.retrieval import RetrievalHit
 from app.services.answers import checked_answer
 from app.services.documents import get_document_with_clauses
+from app.services.feedback import my_feedback
 from app.services.generation import VALIDATION_VERSION, FinishedAnswer, Passage, word_count
 from app.services.retrieval import hit_for, search
-from app.services.feedback import my_feedback
 
 CLAUSE_TARGET_WORDS = 120  # asked of the model; drafts measured 40 to 129 words (11/11)
 CLAUSE_MAX_WORDS = 150  # the story's cap (acceptance criterion 40)

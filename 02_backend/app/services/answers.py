@@ -28,6 +28,7 @@ from app.schemas.cannot_answer import (
 from app.schemas.generation import GenerateRequest, GenerateResponse
 from app.schemas.retrieval import RetrievalHit
 from app.schemas.urgency import UrgencyResponse
+from app.services.feedback import my_feedback
 from app.services.generation import (
     MAX_WORDS,
     TARGET_WORDS,
@@ -41,7 +42,6 @@ from app.services.generation import (
     word_count,
 )
 from app.services.sources import hits_of_search
-from app.services.feedback import my_feedback
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests/fixtures/retrieval_security_deposit.json"
 DEMO_RETRIEVAL_ID = "ret_demo_01"

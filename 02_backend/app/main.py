@@ -23,6 +23,7 @@ from app.routers import (
     documents,
     evaluation,
     explanations,
+    feedback,
     glossary,
     health,
     intake,
@@ -38,7 +39,6 @@ from app.routers import (
     statute_status,
     terms,
     users,
-    feedback
 )
 from app.services.jobs import fail_interrupted_jobs
 
