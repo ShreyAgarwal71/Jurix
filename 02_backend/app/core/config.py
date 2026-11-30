@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
     clerk_jwt_key: str | None = None
+    # Clerk's secret API key, which only account deletion uses: DELETE /users/me removes the
+    # Clerk user with it (app/services/account_deletion.py). Keep it in .env only; SecretStr
+    # keeps it out of repr(settings). Without it that route answers 503 and deletes nothing.
+    clerk_secret_key: SecretStr = SecretStr("")
 
     database_url: str = "postgresql+psycopg://jurix:jurix@localhost:5432/jurix"
     # Only needed for case-law ingestion (app/ingestion/case_law).
