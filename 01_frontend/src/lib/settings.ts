@@ -2,6 +2,7 @@ import { apiRequest } from "./api";
 
 export type Jurisdiction = "US-IN" | "US-FED";
 export type Theme = "light" | "dark" | "system";
+export type AnswerStyle = "detailed" | "simple";
 
 export type Settings = {
   email: string;
@@ -10,6 +11,7 @@ export type Settings = {
   theme: Theme;
   walkthrough_seen: boolean;
   history_paused?: boolean;
+  answer_style?: AnswerStyle;
 };
 
 export type SettingsUpdate = Partial<Omit<Settings, "email">>;

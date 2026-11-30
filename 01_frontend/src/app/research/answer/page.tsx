@@ -12,6 +12,7 @@ import {
 import { apiRequest, ApiError } from "@/lib/api";
 import { sourceHref } from "@/lib/sources";
 import { AnswerSentences } from "../../components/answer-sentences";
+import { AnswerStyleLine } from "../../components/answer-style-line";
 import { CannotAnswerPanel } from "../../components/cannot-answer-panel";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
@@ -38,6 +39,7 @@ import {
 } from "@/app/components/ui";
 import { FeedbackRating } from "@/app/components/feedback-rating";
 import type { Feedback } from "@/lib/feedback";
+import type { AnswerStyle } from "@/lib/settings";
 
 type Citation = {
   citation_number: number;
@@ -63,6 +65,8 @@ type Answer = {
   status: "answered" | "insufficient_support";
   sentences: Sentence[];
   word_count: number;
+  answer_style?: AnswerStyle | null;
+  longest_sentence_words?: number | null;
   message: string | null;
   cannot_answer?: CannotAnswer | null;
   available_sources?: AvailableSource[];
@@ -322,11 +326,18 @@ function sources(answer: Answer): ListedSource[] {
 }
 
 function AnswerReport({ answer }: { answer: Answer }) {
+  // The "Checked" line, the style line under it (T-141) and what the checks removed. A result
+  // without an answer has no words to count, so its line names the style alone.
   const checks = (
     <>
       <CheckedLine
         report={answer.validation_report}
         version={answer.validation_version}
+      />
+      <AnswerStyleLine
+        style={answer.answer_style}
+        wordCount={answer.status === "answered" ? answer.word_count : null}
+        longestSentenceWords={answer.longest_sentence_words}
       />
       <RemovedList report={answer.validation_report} />
     </>
@@ -363,10 +374,7 @@ function AnswerReport({ answer }: { answer: Answer }) {
         />
       </AiWritten>
 
-      <div className="jx-spread">
-        <div className="jx-stack-sm">{checks}</div>
-        <p className="jx-xs jx-muted">{answer.word_count} words</p>
-      </div>
+      <div className="jx-stack-sm">{checks}</div>
 
       <AnswerSources answer={answer} hrefFor={hrefFor} />
       <FeedbackRating

@@ -60,6 +60,7 @@ def test_a_new_account_starts_with_no_name_no_default_and_the_system_theme(clien
         "theme": "system",
         "walkthrough_seen": False,
         "history_paused": False,
+        "answer_style": "detailed",
         "disclaimer": "Research, not legal advice.",
     }
 

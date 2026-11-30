@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints, field_validator
 
+from app.schemas.generation import AnswerStyle
 from app.schemas.intake import Jurisdiction
 
 
@@ -30,6 +31,7 @@ class UserSettings(BaseModel):
     theme: Theme
     walkthrough_seen: bool
     history_paused: bool
+    answer_style: AnswerStyle
     disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
 
 
@@ -41,9 +43,10 @@ class UserSettingsUpdate(BaseModel):
     default_jurisdiction: Jurisdiction | None = None
     theme: Theme | None = None
     history_paused: StrictBool | None = None
+    answer_style: AnswerStyle | None = None
     walkthrough_seen: bool | None = None
 
-    @field_validator("display_name", "theme", "walkthrough_seen", "history_paused")
+    @field_validator("display_name", "theme", "walkthrough_seen", "history_paused", "answer_style")
     @classmethod
     def not_null(cls, value):
         if value is None:
