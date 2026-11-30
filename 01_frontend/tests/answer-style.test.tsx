@@ -235,8 +235,8 @@ describe("settings page: the answer style", () => {
     render(<SettingsPage />);
     await screen.findByLabelText("Answer style");
     expect(styleSelect()).toHaveAccessibleDescription(
-      "Simple answers use shorter sentences and plainer words. The style applies to answers " +
-        "written after you save; answers you already have keep their style.",
+      "Simple answers use shorter sentences and plainer words. The style applies only to " +
+        "research answers written after you save; answers you already have keep their style.",
     );
   });
 });

@@ -266,8 +266,8 @@ export default function SettingsPage() {
 
               <p id="answer-style-help" className="jx-hint">
                 Simple answers use shorter sentences and plainer words. The
-                style applies to answers written after you save; answers you
-                already have keep their style.
+                style applies only to research answers written after you save;
+                answers you already have keep their style.
               </p>
             </div>
 
