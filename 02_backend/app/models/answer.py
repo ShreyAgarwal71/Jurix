@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Integer, String, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, DateTime, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,6 +22,7 @@ class Answer(Base):
         UniqueConstraint(
             "user_id", "retrieval_id", "facts_revision", name="one_answer_per_retrieval_revision"
         ),
+        CheckConstraint("answer_style IN ('detailed', 'simple')", name="valid_answer_style"),
         {"schema": APP_SCHEMA},
     )
 
@@ -35,6 +36,11 @@ class Answer(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     sentences: Mapped[list[dict]] = mapped_column(JSONB, nullable=False)  # AnswerSentence objects
     word_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The style the answer was written in (T-141): the user's setting when the answer was
+    # generated, never changed after. Every answer stored before the setting is "detailed".
+    answer_style: Mapped[str] = mapped_column(
+        String(16), default="detailed", server_default="detailed", nullable=False
+    )
     # Preserve the retrieval evidence for an insufficient-support answer.
     # Reopening must not regenerate it or read changed corpus content.
     available_sources: Mapped[list[dict]] = mapped_column(

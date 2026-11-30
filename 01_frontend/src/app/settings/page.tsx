@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api";
 import {
   getSettings,
   updateSettings,
+  type AnswerStyle,
   type Jurisdiction,
   type Settings,
   type SettingsUpdate,
@@ -24,6 +25,7 @@ export default function SettingsPage() {
   const [name, setName] = useState("");
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction | "">("");
   const [theme, setTheme] = useState<Theme>("system");
+  const [answerStyle, setAnswerStyle] = useState<AnswerStyle>("detailed");
   const [historyPaused, setHistoryPaused] = useState(false);
   const [nameError, setNameError] = useState("");
   const [needsTerms, setNeedsTerms] = useState(false);
@@ -70,6 +72,7 @@ export default function SettingsPage() {
     setName(loaded.display_name ?? "");
     setJurisdiction(loaded.default_jurisdiction ?? "");
     setTheme(loaded.theme);
+    setAnswerStyle(loaded.answer_style ?? "detailed");
     setHistoryPaused(loaded.history_paused === true);
   }
 
@@ -107,6 +110,10 @@ export default function SettingsPage() {
 
     if (historyPaused !== (settings.history_paused === true)) {
       changes.history_paused = historyPaused;
+    }
+
+    if (answerStyle !== (settings.answer_style ?? "detailed")) {
+      changes.answer_style = answerStyle;
     }
 
     if (name.trim()) changes.display_name = name;
@@ -237,6 +244,31 @@ export default function SettingsPage() {
                 <option value="US-IN">Indiana + federal law</option>
                 <option value="US-FED">Federal law only</option>
               </select>
+            </div>
+
+            <div className="jx-field">
+              <label htmlFor="answer-style" className="jx-label">
+                Answer style
+              </label>
+
+              <select
+                id="answer-style"
+                value={answerStyle}
+                onChange={(e) =>
+                  edited(setAnswerStyle)(e.target.value as AnswerStyle)
+                }
+                aria-describedby="answer-style-help"
+                className="jx-select"
+              >
+                <option value="detailed">Detailed</option>
+                <option value="simple">Simple</option>
+              </select>
+
+              <p id="answer-style-help" className="jx-hint">
+                Simple answers use shorter sentences and plainer words. The
+                style applies to answers written after you save; answers you
+                already have keep their style.
+              </p>
             </div>
 
             <div className="jx-field">

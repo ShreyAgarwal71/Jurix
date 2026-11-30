@@ -189,6 +189,8 @@ def test_db_generate_stores_and_returns_the_finished_answer(client, session):
         "status",
         "sentences",
         "word_count",
+        "answer_style",
+        "longest_sentence_words",
         "message",
         "cannot_answer",
         "available_sources",

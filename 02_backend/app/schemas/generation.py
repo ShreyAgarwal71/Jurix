@@ -128,6 +128,10 @@ class ValidationReport(BaseModel):
     removed_citations: list[RemovedCitation]
 
 
+# The two answer styles (T-141): the keys of STYLE_LIMITS in app/services/generation.py.
+AnswerStyle = Literal["detailed", "simple"]
+
+
 class GenerateRequest(BaseModel):
     """The body of POST /research/generate: the retrieval to answer from."""
 
@@ -151,6 +155,10 @@ class GenerateResponse(BaseModel):
     status: Literal["answered", "insufficient_support"]
     sentences: list[AnswerSentence]
     word_count: int
+    # The style the answer was written in, stored with it (T-141), and the word count of its
+    # longest sentence, counted as word_count is: 0 when the answer has no sentence.
+    answer_style: AnswerStyle
+    longest_sentence_words: int
     message: str | None = None  # only with insufficient_support
     # "two_check_v1" for an answer finished by both citation checks, with its report; "legacy"
     # for one stored before T-86, which has no report and null checks (contract, section 16).
