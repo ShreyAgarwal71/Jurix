@@ -2,6 +2,19 @@ import { apiRequest } from "@/lib/api";
 import type { Jurisdiction } from "@/lib/settings";
 import type { Feedback } from "./feedback";
 
+export type DocumentStage = {
+  name: "ready" | "explaining" | "labelling" | "failed";
+  job_id: string | null;
+  completed: number | null;
+  total: number | null;
+  clause_count: number;
+  explained_count: number;
+  labelled_count: number;
+  flagged_count: number;
+  error: { code: string; message: string; retryable: boolean } | null;
+  retry_action: "explain" | "classify" | null;
+};
+
 export type DocumentSummary = {
   document_id: string;
   title: string;
@@ -11,6 +24,7 @@ export type DocumentSummary = {
   size_bytes: number | null;
   character_count: number;
   status: "ready";
+  stage?: DocumentStage; // Older cached responses and test fixtures may omit this.
   created_at: string;
   updated_at: string;
   clause_count: number;
@@ -223,3 +237,22 @@ export type ClauseLawLookup = {
     excerpt: string;
   }[];
 };
+export async function renameDocument(
+  token: string | null,
+  documentId: string,
+  title: string,
+): Promise<DocumentDetail> {
+  return apiRequest(`/documents/${encodeURIComponent(documentId)}`, token, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+}
+
+export async function deleteDocument(
+  token: string | null,
+  documentId: string,
+): Promise<void> {
+  await apiRequest(`/documents/${encodeURIComponent(documentId)}`, token, {
+    method: "DELETE",
+  });
+}
