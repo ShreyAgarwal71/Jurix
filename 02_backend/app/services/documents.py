@@ -2,23 +2,102 @@ from pathlib import PurePosixPath
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.clause import Clause
 from app.models.documents import Document
+from app.models.matter_item import MatterItem
+from app.models.operation import Operation
 from app.schemas.documents import (
     DocumentListResponse,
     DocumentSummary,
     DocumentTitle,
     PasteDocumentRequest,
+    RenameDocumentRequest,
 )
 from app.services.clause_splitting import split_clauses
 from app.services.document_processing import extract_document_with_timeout
+from app.services.document_stages import document_stages
 
 MAX_PASTE_CHARACTERS = 100_000
 MAX_FILE_BYTES = 20_000_000
 SUPPORTED_FILE_FORMATS = {"pdf", "docx", "txt"}
+
+
+def delete_document(db: Session, user_id: str, document_id: str) -> None:
+    """Delete an owned document and its saved children atomically."""
+    document = db.scalar(
+        select(Document)
+        .where(Document.id == document_id, Document.user_id == user_id)
+        .with_for_update()
+    )
+    if document is None:
+        raise HTTPException(404, detail="document_not_found")
+
+    # Job starters take this same document lock before creating a job.
+    active_job = db.scalar(
+        select(Operation.id)
+        .where(
+            Operation.user_id == user_id,
+            Operation.resource_id == document_id,
+            Operation.operation.in_(["explain_document", "classify_document"]),
+            Operation.status.in_(["queued", "running"]),
+        )
+        .limit(1)
+    )
+    if active_job is not None:
+        db.rollback()
+        raise HTTPException(409, detail="document_busy")
+
+    try:
+        db.execute(
+            delete(MatterItem).where(
+                MatterItem.item_type == "document",
+                MatterItem.item_id == document_id,
+            )
+        )
+        db.execute(
+            delete(Operation).where(
+                Operation.user_id == user_id,
+                Operation.resource_id == document_id,
+                Operation.operation.in_(["explain_document", "classify_document"]),
+            )
+        )
+        # PostgreSQL cascades clauses, explanations, classifications, risks,
+        # law lookups and clause questions. Feedback cleanup triggers remove
+        # ratings on the deleted explanations and clause answers.
+        # Uploads retain extracted content in PostgreSQL; no file is stored.
+        db.delete(document)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
+def rename_document(
+    db: Session,
+    user_id: str,
+    document_id: str,
+    request: RenameDocumentRequest,
+) -> Document:
+    """Rename an owned document without changing its text or analysis."""
+    document = db.scalar(
+        select(Document)
+        .where(Document.id == document_id, Document.user_id == user_id)
+        .with_for_update()
+    )
+    if document is None:
+        raise HTTPException(404, detail="document_not_found")
+
+    try:
+        if document.title != request.title:
+            document.title = request.title
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return document
 
 
 def normalize_document_text(text: str) -> str:
@@ -322,8 +401,9 @@ def list_documents(
 
     has_more = len(rows) > limit
     page = rows[:limit]
+    stages = document_stages(db, user_id, [row["document_id"] for row in page])
 
     return DocumentListResponse(
-        documents=[DocumentSummary(**row) for row in page],
+        documents=[DocumentSummary(**row, stage=stages[row["document_id"]]) for row in page],
         next_cursor=page[-1]["document_id"] if has_more else None,
     )

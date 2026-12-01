@@ -1,0 +1,84 @@
+"use client";
+
+import { useAuth } from "@clerk/nextjs";
+import { useEffect, useRef, useState } from "react";
+import { ErrorNotice } from "../components/error-notice";
+import {
+  getDocument, startClassification, startExplanations,
+  type DocumentDetail, type DocumentSummary,
+} from "@/lib/documents";
+
+export function DocumentStageView({
+  document, onChanged,
+}: {
+  document: DocumentSummary;
+  onChanged: (document: DocumentDetail) => void;
+}) {
+  const { getToken, isSignedIn } = useAuth();
+  const stage = document.stage;
+  const processing = stage?.name === "explaining" || stage?.name === "labelling";
+  const [error, setError] = useState<Error | null>(null);
+  const [busy, setBusy] = useState(false);
+  const retrying = useRef(false);
+
+  useEffect(() => {
+    if (!processing || error || isSignedIn === false) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const updated = await getDocument(await getToken(), document.document_id);
+        if (active) onChanged(updated);
+      } catch (failure) {
+        if (active) setError(failure instanceof Error ? failure : new Error("Document progress could not be checked. Reload the page."));
+      }
+    }, 2000);
+    return () => { active = false; clearTimeout(timer); };
+  }, [processing, stage, document.document_id, getToken, onChanged, error, isSignedIn]);
+
+  async function resume() {
+    if (retrying.current || !stage?.retry_action) return;
+    retrying.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const token = await getToken();
+      if (stage.retry_action === "explain") {
+        await startExplanations(token, document.document_id);
+      } else {
+        const latest = await getDocument(token, document.document_id);
+        const scope = latest.classification_progress?.jurisdiction;
+        if (!scope) throw new Error("Choose a jurisdiction on the document page to resume labelling.");
+        await startClassification(token, document.document_id, scope);
+      }
+      onChanged(await getDocument(token, document.document_id));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure : new Error("Document processing could not resume. Reopen the document."));
+    } finally {
+      retrying.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (!stage) return null;
+  return (
+    <div className="jx-stack-sm" aria-label="Document processing">
+      <p role="status" className="jx-small">
+        {stage.name === "ready" ? "Ready" : stage.name === "failed"
+          ? `Failed: ${stage.error?.message ?? "Processing did not finish. Reopen the document."}`
+          : `${stage.name === "explaining" ? "Explaining" : "Labelling"} clauses (${stage.completed} of ${stage.total})`}
+      </p>
+      <p className="jx-small jx-muted">
+        {stage.clause_count} clauses · {stage.explained_count === 0 ? "none" : stage.explained_count} explained · {stage.labelled_count} labelled · {stage.flagged_count} flagged
+      </p>
+      {stage.name === "failed" && stage.error?.retryable && stage.retry_action && (
+        <button type="button" className="jx-btn jx-btn-sm self-start" onClick={resume} disabled={busy}>
+          {busy ? "Resuming…" : "Try again"}
+        </button>
+      )}
+      <ErrorNotice error={error} onRetry={() => {
+        if (processing) setError(null);
+        else void resume();
+      }} retrying={busy} />
+    </div>
+  );
+}

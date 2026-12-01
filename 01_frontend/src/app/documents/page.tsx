@@ -2,12 +2,14 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ErrorNotice } from "../components/error-notice";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
 import { ApiError } from "@/lib/api";
-import { getDocuments, type DocumentList } from "@/lib/documents";
+import { getDocuments, type DocumentDetail, type DocumentList } from "@/lib/documents";
+import { DocumentActions } from "./document-actions";
+import { DocumentStageView } from "./document-stage";
 import { DocumentPasteForm } from "./document-paste-form";
 import { DocumentUploadForm } from "./document-upload-form";
 import { Loading, PageHead } from "../components/ui";
@@ -58,6 +60,39 @@ export default function DocumentsPage() {
       active = false;
     };
   }, [getToken, isLoaded, isSignedIn, retry]);
+
+  const updateStage = useCallback((updated: DocumentDetail) => {
+    setPage(current => current ? {
+      ...current,
+      documents: current.documents.map(item => item.document_id === updated.document_id
+        ? { ...item, stage: updated.stage } : item),
+    } : current);
+  }, []);
+
+  function documentRenamed(updated: DocumentDetail) {
+    setPage(current => current ? {
+      ...current,
+      documents: current.documents.map(item => item.document_id === updated.document_id
+        ? { ...item, title: updated.title, updated_at: updated.updated_at, stage: updated.stage }
+        : item),
+    } : current);
+  }
+
+  function documentDeleted(documentId: string) {
+    const reload = page?.next_cursor === documentId && page.documents.length === 1;
+    setPage(current => {
+      if (!current) return current;
+      const remaining = current.documents.filter(item => item.document_id !== documentId);
+      return {
+        ...current,
+        documents: remaining,
+        next_cursor: current.next_cursor === documentId
+          ? remaining.at(-1)?.document_id ?? null
+          : current.next_cursor,
+      };
+    });
+    if (reload) retryLoading();
+  }
 
   function retryLoading() {
     setError(null);
@@ -191,6 +226,9 @@ export default function DocumentsPage() {
                       {" · "}
                       {new Date(document.created_at).toLocaleDateString()}
                     </p>
+
+                    <DocumentStageView document={document} onChanged={updateStage} />
+                    <DocumentActions document={document} onRenamed={documentRenamed} onDeleted={documentDeleted} />
 
                     <Link
                       href={`/documents/${encodeURIComponent(document.document_id)}`}

@@ -10,9 +10,10 @@ const mocks = vi.hoisted(() => ({
   getToken: vi.fn(async () => "token"),
   getDocuments: vi.fn(), getDocument: vi.fn(),
   pasteDocument: vi.fn(), uploadDocument: vi.fn(),
+  renameDocument: vi.fn(), deleteDocument: vi.fn(), push: vi.fn(),
 }));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }) }));
-vi.mock("next/navigation", () => ({ useParams: () => ({ documentId: "doc-1" }) }));
+vi.mock("next/navigation", () => ({ useParams: () => ({ documentId: "doc-1" }), useRouter: () => ({ push: mocks.push }) }));
 vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
 // The document page's clause questions (T-128) and the Settings default it reads: no real request.
 vi.mock("../src/lib/clause-questions", () => ({ listClauseQuestions: async () => [], askClauseQuestion: async () => { throw new Error("Unexpected question"); } }));
@@ -20,7 +21,7 @@ vi.mock("../src/lib/settings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/settings")>()),
   getSettings: async () => ({ default_jurisdiction: null }),
 }));
-vi.mock("../src/lib/documents", () => ({ getDocuments: mocks.getDocuments, getDocument: mocks.getDocument, pasteDocument: mocks.pasteDocument, uploadDocument: mocks.uploadDocument, startExplanations: vi.fn(), getJob: vi.fn() }));
+vi.mock("../src/lib/documents", () => ({ getDocuments: mocks.getDocuments, getDocument: mocks.getDocument, pasteDocument: mocks.pasteDocument, uploadDocument: mocks.uploadDocument, renameDocument: mocks.renameDocument, deleteDocument: mocks.deleteDocument, startExplanations: vi.fn(), getJob: vi.fn() }));
 
 const summary = (id = "doc-1", title = "Lease") => ({
   document_id: id, title, kind: "paste", format: "text", file_name: null,
@@ -274,4 +275,61 @@ it("does not offer a retry for an unsupported upload", async () => {
   expect(await screen.findByRole("alert")).toHaveProperty("textContent","Choose a PDF, DOCX, or TXT file.");
   expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
   expect(mocks.uploadDocument).not.toHaveBeenCalled();
+});
+
+it("renames a document card without discarding the other loaded cards", async () => {
+  mocks.getDocuments.mockResolvedValue(page([summary(), summary("doc-2", "Other lease")], "doc-2"));
+  mocks.renameDocument.mockResolvedValue({...detail, title: "New lease title"});
+  render(<DocumentsPage />);
+  fireEvent.click(await screen.findByRole("button", {name: "Rename Lease"}));
+  fireEvent.change(screen.getByLabelText("Title"), {target: {value: "New lease title"}});
+  fireEvent.click(screen.getByRole("button", {name: "Save title"}));
+  await screen.findByRole("heading", {name: "New lease title"});
+  expect(screen.getByRole("link", {name: "Open Other lease"})).toBeTruthy();
+  expect(screen.getByRole("button", {name: "Load more"})).toBeTruthy();
+});
+
+it("deletes a card and moves a deleted pagination anchor to the last remaining card", async () => {
+  HTMLDialogElement.prototype.showModal = function () {this.setAttribute("open", "");};
+  HTMLDialogElement.prototype.close = function () {this.removeAttribute("open");};
+  mocks.getDocuments.mockResolvedValueOnce(page([summary(), summary("doc-2", "Other lease")], "doc-2"))
+    .mockResolvedValueOnce(page([summary("doc-3", "Older lease")]));
+  mocks.deleteDocument.mockResolvedValue(undefined);
+  render(<DocumentsPage />);
+  fireEvent.click(await screen.findByRole("button", {name: "Delete Other lease"}));
+  fireEvent.click(screen.getByRole("button", {name: "Delete document"}));
+  await waitFor(() => expect(screen.queryByRole("link", {name: "Open Other lease"})).toBeNull());
+  fireEvent.click(screen.getByRole("button", {name: "Load more"}));
+  await screen.findByRole("link", {name: "Open Older lease"});
+  expect(mocks.getDocuments).toHaveBeenLastCalledWith("token", "doc-1");
+  expect(screen.getByRole("link", {name: "Open Lease"})).toBeTruthy();
+});
+
+it("updates the detail heading after rename and returns to Documents after deletion", async () => {
+  HTMLDialogElement.prototype.showModal = function () {this.setAttribute("open", "");};
+  HTMLDialogElement.prototype.close = function () {this.removeAttribute("open");};
+  mocks.renameDocument.mockResolvedValue({...detail, title: "Renamed lease"});
+  mocks.deleteDocument.mockResolvedValue(undefined);
+  render(<DocumentPage />);
+  fireEvent.click(await screen.findByRole("button", {name: "Rename Lease"}));
+  fireEvent.change(screen.getByLabelText("Title"), {target: {value: "Renamed lease"}});
+  fireEvent.click(screen.getByRole("button", {name: "Save title"}));
+  await screen.findByRole("heading", {name: "Renamed lease"});
+  fireEvent.click(screen.getByRole("button", {name: "Delete Renamed lease"}));
+  fireEvent.click(screen.getByRole("button", {name: "Delete document"}));
+  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/documents"));
+});
+
+it("reloads the first page when deleting its only card would remove the pagination anchor", async () => {
+  HTMLDialogElement.prototype.showModal = function () {this.setAttribute("open", "");};
+  HTMLDialogElement.prototype.close = function () {this.removeAttribute("open");};
+  mocks.getDocuments.mockResolvedValueOnce(page([summary()], "doc-1"))
+    .mockResolvedValueOnce(page([summary("doc-2", "Remaining lease")]));
+  mocks.deleteDocument.mockResolvedValue(undefined);
+  render(<DocumentsPage />);
+  fireEvent.click(await screen.findByRole("button", {name: "Delete Lease"}));
+  fireEvent.click(screen.getByRole("button", {name: "Delete document"}));
+  await screen.findByRole("link", {name: "Open Remaining lease"});
+  expect(mocks.getDocuments).toHaveBeenCalledTimes(2);
+  expect(mocks.getDocuments).toHaveBeenLastCalledWith("token");
 });
