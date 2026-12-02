@@ -306,7 +306,6 @@ export default function ResearchPage() {
     <div className="jx-read mx-auto">
       {ready && <ResearchSteps current={saved ? 1 : 0} />}
       <PageHead
-        eyebrow={ready ? `Step ${saved ? 2 : 1} of 4` : undefined}
         title={saved ? "Review extracted facts" : "Start your research"}
         description={
           saved

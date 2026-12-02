@@ -153,7 +153,6 @@ function ResultsView({
     <div className="jx-read mx-auto">
       {isSignedIn && queryId && <ResearchSteps current={2} />}
       <PageHead
-        eyebrow={isSignedIn && queryId ? "Step 3 of 4" : undefined}
         title="Research results"
         description={
           queryId

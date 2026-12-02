@@ -134,9 +134,6 @@ function MatterDetails({ matter }: { matter: Matter }) {
   return (
     <section className="jx-page-head mb-0">
       <div className="jx-stack-sm min-w-0">
-        <span className="jx-eyebrow">
-          {matter.status === "open" ? "Open matter" : "Archived matter"}
-        </span>
         <h1 className="wrap-break-word">{matter.name}</h1>
         <div className="jx-row">
           <Badge tone={matter.status === "open" ? "success" : "neutral"}>

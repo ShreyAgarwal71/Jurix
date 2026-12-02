@@ -18,7 +18,6 @@ export function AdminTabs({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <span className="jx-eyebrow">Administration</span>
       <nav aria-label="Admin pages" className="jx-tabs">
         {TABS.map((tab) => (
           <Link

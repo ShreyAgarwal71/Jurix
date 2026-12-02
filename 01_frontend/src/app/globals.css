@@ -8,29 +8,35 @@
 
 :root {
   color-scheme: light;
-  --jx-paper: #f6f4ee;
+  --jx-paper: #eef1f5;
   --jx-surface: #ffffff;
-  --jx-sunken: #eeeadf;
-  --jx-ink: #18202e;
-  --jx-ink-2: #4b5466;
-  --jx-ink-3: #6b7280;
-  --jx-rule: #dcd5c5;
-  --jx-rule-strong: #b9b09c;
-  --jx-primary: #1f3a5f;
-  --jx-primary-hover: #172d4a;
+  --jx-glass: rgb(255 255 255 / 0.58);
+  --jx-glass-strong: rgb(255 255 255 / 0.86);
+  --jx-glass-border: rgb(255 255 255 / 0.95);
+  --jx-sunken: #f1f4f8;
+  --jx-ink: #1d2530;
+  --jx-ink-2: #4b5563;
+  --jx-ink-3: #6b7480;
+  --jx-rule: #e2e7ee;
+  --jx-rule-strong: #cdd6e1;
+  --jx-primary: #2c6aa3;
+  --jx-primary-hover: #245a8c;
   --jx-on-primary: #ffffff;
-  --jx-brass: #94742f;
-  --jx-brass-soft: #f3ecda;
-  --jx-danger: #8b2e2e;
-  --jx-danger-soft: #f7e8e6;
-  --jx-success: #2c6a4c;
-  --jx-success-soft: #e5f1ea;
-  --jx-warning: #7d5300;
-  --jx-warning-soft: #f8eed6;
-  --jx-info-soft: #e7edf5;
-  --jx-focus: #1f5fbf;
-  --jx-band: #14233a;
-  --jx-on-band: #e8e3d6;
+  --jx-brass: #94730f;
+  --jx-brass-soft: #fff3c7;
+  --jx-danger: #ad3838;
+  --jx-danger-soft: #fde8e8;
+  --jx-success: #2c7a55;
+  --jx-success-soft: #dcf5e7;
+  --jx-warning: #855d00;
+  --jx-warning-soft: #fff2c9;
+  --jx-info-soft: #e0eeff;
+  --jx-focus: #3b82c4;
+  --jx-band: #ffffff;
+  --jx-on-band: #4b5563;
+  --jx-blue: #a9d0ff;
+  --jx-mint: #b4ebcf;
+  --jx-butter: #ffeaa0;
 
   --jx-serif: var(--font-jx-serif), "Iowan Old Style", Georgia, serif;
   --jx-sans: var(--font-geist-sans), system-ui, sans-serif;
@@ -52,13 +58,15 @@
   --jx-space-6: 2rem;
   --jx-space-7: 3rem;
 
-  --jx-radius-sm: 3px;
-  --jx-radius-md: 6px;
-  --jx-radius-lg: 10px;
+  --jx-radius-sm: 8px;
+  --jx-radius-md: 14px;
+  --jx-radius-lg: 24px;
+  --jx-radius-xl: 30px;
 
   --jx-width: 72rem;
   --jx-width-read: 46rem;
-  --jx-shadow: 0 1px 2px rgb(20 35 58 / 0.06), 0 2px 8px rgb(20 35 58 / 0.05);
+  --jx-shadow: 0 1px 2px rgb(30 45 70 / 0.04), 0 12px 32px rgb(30 45 70 / 0.07);
+  --jx-blur: blur(18px) saturate(140%);
 
   --background: var(--jx-paper);
   --foreground: var(--jx-ink);
@@ -70,30 +78,36 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --jx-paper: #0e131b;
-  --jx-surface: #151c27;
-  --jx-sunken: #1b2431;
-  --jx-ink: #ebe6da;
-  --jx-ink-2: #aeb5c1;
-  --jx-ink-3: #8b93a1;
-  --jx-rule: #2a3444;
-  --jx-rule-strong: #3d4a5e;
-  --jx-primary: #9dbbe6;
-  --jx-primary-hover: #b6cdef;
-  --jx-on-primary: #0e131b;
-  --jx-brass: #d4b46e;
-  --jx-brass-soft: #2a2619;
-  --jx-danger: #ec8b80;
-  --jx-danger-soft: #34201f;
-  --jx-success: #82c9a4;
-  --jx-success-soft: #18291f;
-  --jx-warning: #e6bb62;
-  --jx-warning-soft: #2e2615;
-  --jx-info-soft: #1a2638;
-  --jx-focus: #8fb8ff;
-  --jx-band: #0a0e14;
-  --jx-on-band: #d9d3c4;
-  --jx-shadow: none;
+  --jx-paper: #0f141c;
+  --jx-surface: #182130;
+  --jx-glass: rgb(28 37 52 / 0.62);
+  --jx-glass-strong: rgb(30 40 56 / 0.9);
+  --jx-glass-border: rgb(255 255 255 / 0.08);
+  --jx-sunken: #1b2533;
+  --jx-ink: #e9edf2;
+  --jx-ink-2: #b2bccb;
+  --jx-ink-3: #8f9aab;
+  --jx-rule: #2a3546;
+  --jx-rule-strong: #3b4a60;
+  --jx-primary: #9ccaf7;
+  --jx-primary-hover: #b8daf9;
+  --jx-on-primary: #0f141c;
+  --jx-brass: #ecd27e;
+  --jx-brass-soft: #2e2918;
+  --jx-danger: #f09a92;
+  --jx-danger-soft: #3a2124;
+  --jx-success: #8fd8b1;
+  --jx-success-soft: #17301f;
+  --jx-warning: #ecc66c;
+  --jx-warning-soft: #322a14;
+  --jx-info-soft: #1a2b42;
+  --jx-focus: #9ccaf7;
+  --jx-band: #182130;
+  --jx-on-band: #b2bccb;
+  --jx-blue: #1f3a5c;
+  --jx-mint: #183f33;
+  --jx-butter: #3b3520;
+  --jx-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
 }
 
 @theme inline {
@@ -111,4 +125,16 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--jx-sans);
+  line-height: 1.6;
+}
+
+body:has(.jx-main),
+.jx-auth {
+  background:
+    radial-gradient(56rem 40rem at 0% 110%, var(--jx-mint), transparent 68%),
+    radial-gradient(60rem 42rem at 100% 110%, var(--jx-blue), transparent 68%),
+    radial-gradient(46rem 30rem at 50% 118%, var(--jx-butter), transparent 72%),
+    radial-gradient(44rem 28rem at 95% -10%, color-mix(in srgb, var(--jx-blue) 55%, transparent), transparent 70%),
+    var(--jx-paper);
+  background-attachment: fixed;
 }

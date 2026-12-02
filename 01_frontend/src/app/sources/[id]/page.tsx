@@ -151,13 +151,11 @@ export default function SourcePage() {
         <article className="jx-stack">
           <header className="jx-page-head mb-0">
             <div className="jx-stack-sm">
-              <span className="jx-eyebrow">
-                {source.source_type === "statute" ? "Statute" : "Court opinion"} ·{" "}
-                {JURISDICTIONS[source.jurisdiction] ?? source.jurisdiction}
-              </span>
               <h1>{source.title}</h1>
               <p className="jx-label">{source.citation}</p>
               <p className="jx-small jx-muted">
+                {source.source_type === "statute" ? "Statute" : "Court opinion"} ·{" "}
+                {JURISDICTIONS[source.jurisdiction] ?? source.jurisdiction} ·{" "}
                 {source.case_law && (
                   <>
                     {source.case_law.court_name}

@@ -141,11 +141,10 @@ function ExportBody({ data }: { data: MatterExport }) {
   return (
     <>
       <header className="jx-stack-sm border-b-2 border-(--jx-ink) pb-4">
-        <span className="jx-eyebrow">
-          Jurix matter export · {new Date().toLocaleDateString(undefined, { dateStyle: "medium" })}
-        </span>
         <h1 className="wrap-break-word">{matter.name}</h1>
         <dl className="jx-dl">
+          <dt>Exported</dt>
+          <dd>{new Date().toLocaleDateString(undefined, { dateStyle: "medium" })}</dd>
           <dt>Jurisdiction</dt>
           <dd>{matter.jurisdiction ? JURISDICTIONS[matter.jurisdiction] : "None"}</dd>
           <dt>Status</dt>

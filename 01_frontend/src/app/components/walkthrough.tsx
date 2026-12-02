@@ -177,7 +177,7 @@ export function Walkthrough({ onClose }: { onClose: () => void }) {
           aria-labelledby="walkthrough-title"
           aria-describedby="walkthrough-body"
           data-side={spot.side}
-          className="jx-card jx-stack-sm fixed shadow-lg wrap-break-word"
+          className="jx-card jx-walkthrough jx-stack-sm fixed shadow-lg wrap-break-word"
           style={{ width: spot.width, left: spot.left, top: spot.top, bottom: spot.bottom }}
         >
           {spot.side !== "center" && (
@@ -189,10 +189,10 @@ export function Walkthrough({ onClose }: { onClose: () => void }) {
               style={{ left: spot.arrow - 6 }}
             />
           )}
-          <p className="jx-eyebrow">Step {(shown?.step ?? 0) + 1} of {STEPS.length}</p>
           <h2 id="walkthrough-title">{current.title}</h2>
           <p id="walkthrough-body" className="jx-small">{current.body}</p>
           <div className="jx-actions flex-wrap justify-end">
+            <span className="jx-xs jx-muted mr-auto">Step {(shown?.step ?? 0) + 1} of {STEPS.length}</span>
             <button type="button" className="jx-btn jx-btn-ghost" onClick={onClose}>
               Skip
             </button>

@@ -5,13 +5,11 @@ import Link from "next/link";
 type Tone = "neutral" | "brass" | "danger" | "success" | "warning" | "info";
 
 export function PageHead({
-  eyebrow,
   title,
   description,
   crumbs,
   actions,
 }: {
-  eyebrow?: string;
   title: string;
   description?: React.ReactNode;
   crumbs?: { href: string; label: string }[];
@@ -31,7 +29,6 @@ export function PageHead({
       )}
       <div className="jx-page-head">
         <div>
-          {eyebrow && <span className="jx-eyebrow">{eyebrow}</span>}
           <h1>{title}</h1>
           {description && <p>{description}</p>}
         </div>
