@@ -24,6 +24,10 @@ const TABS = [
     href: "/admin/evaluation",
     label: "Evaluation",
   },
+  {
+    href: "/admin/problem-reports",
+    label: "Problem reports",
+  },
 ];
 
 export function AdminTabs({ children }: { children: React.ReactNode }) {

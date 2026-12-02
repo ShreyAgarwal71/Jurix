@@ -14,6 +14,7 @@ import {
   DELETION_UNCONFIRMED,
   type DeletionPreview,
 } from "@/lib/account-deletion";
+import { clearLastFailure } from "@/lib/failure-context";
 import { Loading } from "@/app/components/ui";
 
 export function DeleteAccount() {
@@ -73,6 +74,7 @@ export function DeleteAccount() {
 
   async function finishSignOut() {
     try {
+      clearLastFailure();
       await clearPrivateBrowserState();
       // Nonprivate, one-time notice. No identity, content, or tokens are stored.
       sessionStorage.setItem(DELETION_NOTICE, "true");
@@ -130,9 +132,7 @@ export function DeleteAccount() {
       aria-labelledby="delete-account-heading"
       className="jx-card jx-stack-sm"
     >
-      <h2 id="delete-account-heading">
-        Delete account
-      </h2>
+      <h2 id="delete-account-heading">Delete account</h2>
       <p>Permanently remove your account and its private data.</p>
       <button
         ref={trigger}
@@ -154,9 +154,7 @@ export function DeleteAccount() {
           className="jx-dialog"
         >
           <form onSubmit={submit} className="jx-dialog-body jx-stack">
-            <h2 id="deletion-title">
-              Delete my account
-            </h2>
+            <h2 id="deletion-title">Delete my account</h2>
             <p id="deletion-description">
               This permanently removes the account itself and the data listed
               below. This cannot be undone.
@@ -180,10 +178,7 @@ export function DeleteAccount() {
             )}
             {!deleted && (
               <>
-                <label
-                  htmlFor="deletion-confirmation"
-                  className="jx-label"
-                >
+                <label htmlFor="deletion-confirmation" className="jx-label">
                   Type DELETE to confirm
                 </label>
                 <input
