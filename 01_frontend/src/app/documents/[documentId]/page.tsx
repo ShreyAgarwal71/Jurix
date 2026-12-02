@@ -143,7 +143,6 @@ export default function DocumentPage() {
         <>
           <header className="jx-page-head mb-0">
             <div className="jx-stack-sm min-w-0">
-              <span className="jx-eyebrow">Document</span>
               <h1 className="wrap-break-word">{document.title}</h1>
               <p className="jx-small jx-muted">
                 {document.format.toUpperCase()}

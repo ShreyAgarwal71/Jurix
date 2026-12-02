@@ -12,7 +12,7 @@ import {
   scopeLabel,
   type HistoryEntry,
 } from "@/lib/research-history";
-import { Badge, ButtonLink, Callout, Card, PageHead } from "./components/ui";
+import { Badge, ButtonLink, Callout, PageHead } from "./components/ui";
 import { AccountDeletedNotice } from "./components/account-deleted-notice";
 import { AdminLinks } from "./components/admin-links";
 import { DisclaimerBanner } from "./components/disclaimer-banner";
@@ -77,7 +77,6 @@ export default function Home() {
       <>
         <AccountDeletedNotice />
         <PageHead
-          eyebrow="Legal research made understandable"
           title="Start with your situation. Understand the sources."
           description="Jurix explains statutes and court opinions in plain language, with a citation on every sentence, so you can check the original sources yourself."
         />
@@ -94,12 +93,11 @@ export default function Home() {
           </nav>
         </div>
         <section className="jx-grid jx-grid-3 jx-section" aria-label="How research works">
-          {HOW_IT_WORKS.map((step, index) => (
-            <Card key={step.title} className="jx-stack-sm">
-              <span className="jx-clause-num">{String(index + 1).padStart(2, "0")}</span>
-              <h2>{step.title}</h2>
+          {HOW_IT_WORKS.map((step) => (
+            <div key={step.title} className={`jx-tile jx-tile-static jx-tile-${step.tone}`}>
+              <h2 className="jx-tile-title">{step.title}</h2>
               <p className="jx-small jx-muted">{step.text}</p>
-            </Card>
+            </div>
           ))}
         </section>
       </>
@@ -116,19 +114,16 @@ export default function Home() {
       <div className="jx-stack">
         <DisclaimerBanner />
         <nav className="jx-grid jx-grid-3" aria-label="Get started">
-          {ACTIONS.map((action, index) => (
+          {ACTIONS.map((action) => (
             <Link
               key={action.href}
               href={action.href}
               data-tour={action.tour}
               aria-label={action.title}
-              className="jx-card-link"
+              className={`jx-tile jx-tile-${action.tone}`}
             >
-              <div className="jx-card jx-stack-sm h-full">
-                <span className="jx-clause-num">{String(index + 1).padStart(2, "0")}</span>
-                <h2 className="jx-card-title">{action.title} →</h2>
-                <p className="jx-small jx-muted">{action.text}</p>
-              </div>
+              <h2 className="jx-tile-title">{action.title}</h2>
+              <span className="jx-tile-go" aria-hidden="true">↗</span>
             </Link>
           ))}
         </nav>
@@ -221,30 +216,24 @@ const ACTIONS = [
     href: "/research",
     tour: "start-research",
     title: "Start research",
-    text: "Describe your situation and get the law that applies, with its sources.",
+    tone: "blue",
   },
   {
     href: "/research/results",
     tour: "research-results",
     title: "Your research results",
-    text: "Your confirmed searches and the statutes and opinions found for each.",
+    tone: "mint",
   },
   {
     href: "/documents",
     tour: undefined,
     title: "Upload a document",
-    text: "A lease, terms of service or offer letter, explained clause by clause.",
+    tone: "butter",
   },
 ];
 
 const HOW_IT_WORKS = [
-  { title: "Set your scope", text: "Select a jurisdiction and issue category." },
-  {
-    title: "Describe the situation",
-    text: "Jurix extracts the facts from your description, and you review and correct them before anything else happens.",
-  },
-  {
-    title: "Check the evidence",
-    text: "Every sentence of the answer cites a source, and each citation opens the exact source text.",
-  },
+  { title: "Set your scope", text: "Pick a jurisdiction and topic.", tone: "blue" },
+  { title: "Describe the situation", text: "Review the facts Jurix pulls out.", tone: "mint" },
+  { title: "Check the evidence", text: "Every sentence links to its source.", tone: "butter" },
 ];

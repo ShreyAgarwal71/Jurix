@@ -195,7 +195,6 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
     <div className="jx-read mx-auto">
       {isSignedIn && retrievalId && <ResearchSteps current={3} />}
       <PageHead
-        eyebrow={isSignedIn && retrievalId ? "Step 4 of 4" : undefined}
         title="What the law says"
         description="A plain-language answer written only from your sources. Every sentence is cited: open a marker to read the passage it came from."
       />

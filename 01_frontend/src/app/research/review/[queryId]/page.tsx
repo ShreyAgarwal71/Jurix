@@ -31,7 +31,6 @@ export default function ReviewPage() {
     <div className="jx-read mx-auto">
       {isSignedIn && <ResearchSteps current={1} />}
       <PageHead
-        eyebrow={isSignedIn ? "Step 2 of 4" : undefined}
         title="Review your research details"
         description="Correct anything that's wrong in the facts Jurix pulled from your description; the search uses only what you confirm."
       />

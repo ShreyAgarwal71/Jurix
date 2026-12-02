@@ -174,14 +174,9 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHead
-        title="Settings"
-        description="Your display name, the jurisdiction new research starts with, how Jurix looks, and your account."
-      />
-
-      <div className="jx-stack jx-read">
+      <PageHead title="Settings" description="Your profile, defaults and account." />
+      <div className="jx-stack">
         <ErrorNotice error={error} onRetry={retrySettings} retrying={saving} />
-
         {needsTerms && (
           <p>
             Accept the{" "}
@@ -191,167 +186,154 @@ export default function SettingsPage() {
             to see your settings.
           </p>
         )}
-
         {!settings && !error && !needsTerms && (
           <Loading label="Loading your settings…" />
         )}
-
-        {settings && (
-          <form ref={formRef} onSubmit={submit} className="jx-card jx-stack">
-            <div className="jx-field">
-              <label htmlFor="display-name" className="jx-label">
-                Display name
-              </label>
-
-              <input
-                id="display-name"
-                value={name}
-                onChange={(e) => edited(setName)(e.target.value)}
-                maxLength={80}
-                aria-invalid={nameError ? true : undefined}
-                aria-describedby={nameError ? "display-name-error" : undefined}
-                className="jx-input"
-              />
-
-              {nameError && (
-                <p id="display-name-error" className="jx-error-text">
-                  {nameError}
+        <div className="jx-bento">
+          {settings && (
+            <form ref={formRef} onSubmit={submit}>
+              <section aria-labelledby="profile-heading" className="jx-card jx-bento-profile">
+                <h2 id="profile-heading">Profile</h2>
+                <div className="jx-grid jx-grid-2">
+                  <div className="jx-field">
+                    <label htmlFor="display-name" className="jx-label">
+                      Display name
+                    </label>
+                    <input
+                      id="display-name"
+                      value={name}
+                      onChange={(e) => edited(setName)(e.target.value)}
+                      maxLength={80}
+                      aria-invalid={nameError ? true : undefined}
+                      aria-describedby={nameError ? "display-name-error" : undefined}
+                      className="jx-input"
+                    />
+                    {nameError && (
+                      <p id="display-name-error" className="jx-error-text">
+                        {nameError}
+                      </p>
+                    )}
+                  </div>
+                  <div className="jx-field">
+                    <p className="jx-label">Email</p>
+                    <p className="jx-bento-value wrap-break-word">{settings.email}</p>
+                    <p className="jx-hint">
+                      Your sign-in email can&apos;t be changed here.
+                    </p>
+                  </div>
+                </div>
+              </section>
+              <section aria-labelledby="preferences-heading" className="jx-card jx-bento-preferences">
+                <h2 id="preferences-heading">Preferences</h2>
+                <div className="jx-field">
+                  <label htmlFor="default-jurisdiction" className="jx-label">
+                    Default jurisdiction
+                  </label>
+                  <select
+                    id="default-jurisdiction"
+                    value={jurisdiction}
+                    onChange={(e) =>
+                      edited(setJurisdiction)(e.target.value as Jurisdiction | "")
+                    }
+                    className="jx-select"
+                  >
+                    <option value="">No default</option>
+                    <option value="US-IN">Indiana + federal law</option>
+                    <option value="US-FED">Federal law only</option>
+                  </select>
+                </div>
+                <div className="jx-field">
+                  <label htmlFor="answer-style" className="jx-label">
+                    Answer style
+                  </label>
+                  <select
+                    id="answer-style"
+                    value={answerStyle}
+                    onChange={(e) =>
+                      edited(setAnswerStyle)(e.target.value as AnswerStyle)
+                    }
+                    aria-describedby="answer-style-help"
+                    className="jx-select"
+                  >
+                    <option value="detailed">Detailed</option>
+                    <option value="simple">Simple</option>
+                  </select>
+                  <p id="answer-style-help" className="jx-hint">
+                    Simple answers use shorter sentences and plainer words. The
+                    style applies only to research answers written after you save;
+                    answers you already have keep their style.
+                  </p>
+                </div>
+                <div className="jx-field">
+                  <label htmlFor="theme" className="jx-label">
+                    Display theme
+                  </label>
+                  <select
+                    id="theme"
+                    value={theme}
+                    onChange={(e) => edited(setTheme)(e.target.value as Theme)}
+                    className="jx-select"
+                  >
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                    <option value="system">System</option>
+                  </select>
+                </div>
+                <div className="jx-actions justify-end">
+                  {saved && (
+                    <p role="status" className="jx-badge jx-badge-success">
+                      Saved
+                    </p>
+                  )}
+                  <button disabled={saving} className="jx-btn jx-btn-primary">
+                    {saving ? "Saving…" : "Save"}
+                  </button>
+                </div>
+              </section>
+              <section aria-labelledby="history-heading" className="jx-card jx-bento-history">
+                <h2 id="history-heading">History</h2>
+                <Checkbox
+                  label="Pause history recording"
+                  checked={historyPaused}
+                  disabled={saving}
+                  onChange={(event) =>
+                    edited(setHistoryPaused)(event.target.checked)
+                  }
+                  aria-describedby="history-recording-help"
+                />
+                <p id="history-recording-help" className="jx-hint">
+                  New searches while paused stay out of Past searches and are
+                  removed when you start your next request. Searches saved in a
+                  matter are kept. Existing recorded searches stay in your
+                  history. Click Save to apply.
                 </p>
-              )}
-            </div>
-
-            <div>
-              <p className="jx-label">Email</p>
-              <p>{settings.email}</p>
-              <p className="jx-small">
-                Your sign-in email can&apos;t be changed here.
-              </p>
-            </div>
-
-            <div className="jx-field">
-              <label htmlFor="default-jurisdiction" className="jx-label">
-                Default jurisdiction
-              </label>
-
-              <select
-                id="default-jurisdiction"
-                value={jurisdiction}
-                onChange={(e) =>
-                  edited(setJurisdiction)(e.target.value as Jurisdiction | "")
-                }
-                className="jx-select"
+              </section>
+            </form>
+          )}
+          {settings && (
+            <section aria-labelledby="walkthrough-heading" className="jx-card jx-bento-tour">
+              <h2 id="walkthrough-heading">Walkthrough</h2>
+              <p className="jx-small jx-muted">See what each button on the home page does.</p>
+              <button
+                type="button"
+                disabled={restarting}
+                className="jx-btn"
+                onClick={showTour}
               >
-                <option value="">No default</option>
-                <option value="US-IN">Indiana + federal law</option>
-                <option value="US-FED">Federal law only</option>
-              </select>
-            </div>
-
-            <div className="jx-field">
-              <label htmlFor="answer-style" className="jx-label">
-                Answer style
-              </label>
-
-              <select
-                id="answer-style"
-                value={answerStyle}
-                onChange={(e) =>
-                  edited(setAnswerStyle)(e.target.value as AnswerStyle)
-                }
-                aria-describedby="answer-style-help"
-                className="jx-select"
-              >
-                <option value="detailed">Detailed</option>
-                <option value="simple">Simple</option>
-              </select>
-
-              <p id="answer-style-help" className="jx-hint">
-                Simple answers use shorter sentences and plainer words. The
-                style applies only to research answers written after you save;
-                answers you already have keep their style.
-              </p>
-            </div>
-
-            <div className="jx-field">
-              <label htmlFor="theme" className="jx-label">
-                Display theme
-              </label>
-
-              <select
-                id="theme"
-                value={theme}
-                onChange={(e) => edited(setTheme)(e.target.value as Theme)}
-                className="jx-select"
-              >
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-                <option value="system">System</option>
-              </select>
-            </div>
-
-            <div className="jx-field">
-              <Checkbox
-                label="Pause history recording"
-                checked={historyPaused}
-                disabled={saving}
-                onChange={(event) =>
-                  edited(setHistoryPaused)(event.target.checked)
-                }
-                aria-describedby="history-recording-help"
-              />
-
-              <p id="history-recording-help" className="jx-hint">
-                New searches while paused stay out of Past searches and are
-                removed when you start your next request. Searches saved in a
-                matter are kept. Existing recorded searches stay in your
-                history. Click Save to apply.
-              </p>
-            </div>
-
-            <div className="jx-actions justify-end">
-              {saved && (
-                <p role="status" className="jx-badge jx-badge-success">
-                  Saved
-                </p>
-              )}
-
-              <button disabled={saving} className="jx-btn jx-btn-primary">
-                {saving ? "Saving…" : "Save"}
+                Show the tour again
               </button>
+              <ErrorNotice error={tourError} onRetry={showTour} retrying={restarting} />
+            </section>
+          )}
+          {settings && (
+            <div className="jx-card jx-bento-reports">
+              <MyProblemReports />
             </div>
-          </form>
-        )}
-
-        {settings && (
-          <section
-            aria-labelledby="walkthrough-heading"
-            className="jx-card jx-stack-sm"
-          >
-            <h2 id="walkthrough-heading">Walkthrough</h2>
-
-            <p>
-              Go back to the home page and see what each of its buttons does.
-            </p>
-
-            <button
-              type="button"
-              disabled={restarting}
-              className="jx-btn"
-              onClick={showTour}
-            >
-              Show the tour again
-            </button>
-
-            <ErrorNotice
-              error={tourError}
-              onRetry={showTour}
-              retrying={restarting}
-            />
-          </section>
-        )}
-
-        {settings && <MyProblemReports />}
-        <DeleteAccount />
+          )}
+          <div className="jx-bento-danger">
+            <DeleteAccount />
+          </div>
+        </div>
       </div>
     </>
   );
