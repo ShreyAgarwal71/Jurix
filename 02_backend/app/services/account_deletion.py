@@ -26,6 +26,7 @@ from app.models.feedback import Feedback
 from app.models.matter import Matter
 from app.models.matter_note import MatterNote
 from app.models.operation import Operation
+from app.models.problem_report import ProblemReport
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.terms import TermsAcceptance
@@ -113,6 +114,7 @@ def remove_local_rows(db: Session, subject: str) -> None:
     user_ids = select(User.id).where(User.clerk_user_id == subject)
     # Matters hold polymorphic answer/document items, so remove them before targets.
     db.execute(delete(Matter).where(Matter.user_id.in_(user_ids)))
+    db.execute(delete(ProblemReport).where(ProblemReport.user_id == subject))
     db.execute(delete(Feedback).where(Feedback.user_id == subject))
     db.execute(delete(ClauseQuestion).where(ClauseQuestion.user_id == subject))
     db.execute(delete(Document).where(Document.user_id == subject))

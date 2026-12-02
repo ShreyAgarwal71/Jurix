@@ -32,6 +32,7 @@ from app.routers import (
     matter_notes,
     matters,
     operations,
+    problem_reports,
     research,
     retrieval,
     retrieval_benchmark,
@@ -114,3 +115,4 @@ app.include_router(legal_aid.router)
 app.include_router(classifications.router)
 app.include_router(glossary.router)
 app.include_router(feedback.router)
+app.include_router(problem_reports.router)
