@@ -219,7 +219,13 @@ def test_admin_routes_need_a_signed_in_user_before_any_database_session(path):
     app.dependency_overrides[get_db] = forbid_db
     try:
         with TestClient(app) as client:
-            response = client.get(path)
+            if path == "/admin/problem-reports/{report_id}":
+                response = client.patch(
+                    "/admin/problem-reports/test-report",
+                    json={"status": "resolved"},
+                )
+            else:
+                response = client.get(path)
     finally:
         app.dependency_overrides.pop(get_db, None)
 
@@ -232,11 +238,15 @@ def test_admin_routes_refuse_a_signed_in_user_who_is_not_an_admin(path):
     # In production get_current_user reads app.users before require_admin decides, so forbid_db
     # only proves that the route itself never asks for a session.
     with signed_in_client("user", forbid_db) as client:
-        response = client.get(path)
+        if path == "/admin/problem-reports/{report_id}":
+            response = client.patch(
+                "/admin/problem-reports/test-report",
+                json={"status": "resolved"},
+            )
+        else:
+            response = client.get(path)
 
     assert response.status_code == 403
-    # The code is not pinned: the shared error helper answers request_failed until it learns
-    # admin_required.
     error = response.json()["error"]
     assert error["retryable"] is False
     assert error["details"] == []
