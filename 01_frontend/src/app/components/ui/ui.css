@@ -451,17 +451,21 @@
 .jx-bento .jx-card > .jx-btn { align-self: flex-start; }
 .jx-main .jx-bento h2 { font-size: var(--jx-text-lg); }
 .jx-bento-value { min-height: 2.75rem; display: flex; align-items: center; }
+.jx-bento .jx-bento-reports { max-height: 22rem; overflow-y: auto; }
 .jx-bento-danger .jx-card { background: color-mix(in srgb, var(--jx-danger-soft) 55%, var(--jx-glass)); }
 @media (min-width: 900px) {
   .jx-bento {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas:
       "profile profile preferences"
-      "tour danger preferences";
+      "history tour preferences"
+      "reports reports danger";
   }
   .jx-bento-profile { grid-area: profile; }
   .jx-bento-preferences { grid-area: preferences; }
+  .jx-bento-history { grid-area: history; }
   .jx-bento-tour { grid-area: tour; }
+  .jx-bento-reports { grid-area: reports; }
   .jx-bento-danger { grid-area: danger; }
 }
 

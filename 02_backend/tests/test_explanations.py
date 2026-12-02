@@ -187,7 +187,16 @@ def test_db_the_documents_detail_shows_each_explanation_and_the_progress(
     body = client.get(f"/documents/{document_id}").json()
     for clause in body["clauses"]:
         explanation = clause["explanation"]
-        assert list(explanation) == ["text", "word_count", "advice_check", "created_at"]
+        assert list(explanation) == [
+            "explanation_id",
+            "my_feedback",
+            "text",
+            "word_count",
+            "advice_check",
+            "created_at",
+        ]
+        assert explanation["explanation_id"]
+        assert explanation["my_feedback"] is None
         assert explanation["text"] == good([clause["position"]])[clause["position"]]
         assert explanation["word_count"] == 9
         assert explanation["advice_check"] == "not_flagged"

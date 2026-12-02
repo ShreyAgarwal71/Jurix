@@ -7,7 +7,6 @@ add a file store without implementing durable quarantine here before enabling it
 
 import argparse
 import logging
-import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -16,15 +15,18 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import SessionLocal, engine
 from app.core.errors import ERROR_MESSAGES
 from app.models.account_deletion import AccountDeletion
 from app.models.answer import Answer
 from app.models.clause_question import ClauseQuestion
 from app.models.documents import Document
+from app.models.feedback import Feedback
 from app.models.matter import Matter
 from app.models.matter_note import MatterNote
 from app.models.operation import Operation
+from app.models.problem_report import ProblemReport
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.terms import TermsAcceptance
@@ -48,7 +50,9 @@ class ProviderUnknown(Exception):
 
 class ClerkDeletion:
     def __init__(self) -> None:
-        self.key = os.environ.get("CLERK_SECRET_KEY", "")
+        # The key comes from the app's settings, which read the repo's .env (app/core/config.py):
+        # the API is not started with the key exported, so the process environment lacks it.
+        self.key = settings.clerk_secret_key.get_secret_value()
         if not self.key:
             raise ProviderRejected()
 
@@ -110,6 +114,8 @@ def remove_local_rows(db: Session, subject: str) -> None:
     user_ids = select(User.id).where(User.clerk_user_id == subject)
     # Matters hold polymorphic answer/document items, so remove them before targets.
     db.execute(delete(Matter).where(Matter.user_id.in_(user_ids)))
+    db.execute(delete(ProblemReport).where(ProblemReport.user_id == subject))
+    db.execute(delete(Feedback).where(Feedback.user_id == subject))
     db.execute(delete(ClauseQuestion).where(ClauseQuestion.user_id == subject))
     db.execute(delete(Document).where(Document.user_id == subject))
     db.execute(delete(Answer).where(Answer.user_id == subject))

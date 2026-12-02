@@ -3,14 +3,31 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// The tabs above every admin page (US-03-B-02, T-108). Each page still checks the role itself:
-// the API answers 403 admin_required to anyone else.
-
 const TABS = [
-  { href: "/admin/statute-status", label: "Statute status" },
-  { href: "/admin/case-law-status", label: "Case-law status" },
-  { href: "/admin/retrieval-benchmark", label: "Retrieval benchmark" },
-  { href: "/admin/evaluation", label: "Evaluation" },
+  {
+    href: "/admin/feedback",
+    label: "Feedback",
+  },
+  {
+    href: "/admin/statute-status",
+    label: "Statute status",
+  },
+  {
+    href: "/admin/case-law-status",
+    label: "Case-law status",
+  },
+  {
+    href: "/admin/retrieval-benchmark",
+    label: "Retrieval benchmark",
+  },
+  {
+    href: "/admin/evaluation",
+    label: "Evaluation",
+  },
+  {
+    href: "/admin/problem-reports",
+    label: "Problem reports",
+  },
 ];
 
 export function AdminTabs({ children }: { children: React.ReactNode }) {
@@ -23,12 +40,17 @@ export function AdminTabs({ children }: { children: React.ReactNode }) {
           <Link
             key={tab.href}
             href={tab.href}
-            aria-current={pathname === tab.href || pathname.startsWith(`${tab.href}/`) ? "page" : undefined}
+            aria-current={
+              pathname === tab.href || pathname.startsWith(`${tab.href}/`)
+                ? "page"
+                : undefined
+            }
           >
             {tab.label}
           </Link>
         ))}
       </nav>
+
       {children}
     </>
   );

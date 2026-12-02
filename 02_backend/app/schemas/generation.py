@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.cannot_answer import CannotAnswer
+from app.schemas.feedback import FeedbackResponse
 from app.schemas.retrieval import RetrievalHit
 from app.schemas.urgency import UrgencyResponse
 
@@ -56,6 +57,7 @@ class AnswerSentence(BaseModel):
 # Why a candidate sentence was removed, one code per check of finish_answer
 # (app/services/generation.py), in the order the checks run.
 SentenceReasonCode = Literal[
+    "sentence_length_exceeded",  # the style's sentence cap (T-140), checked first
     "no_citation",
     "source_not_in_results",
     "no_supported_citation",
@@ -126,6 +128,10 @@ class ValidationReport(BaseModel):
     removed_citations: list[RemovedCitation]
 
 
+# The two answer styles (T-141): the keys of STYLE_LIMITS in app/services/generation.py.
+AnswerStyle = Literal["detailed", "simple"]
+
+
 class GenerateRequest(BaseModel):
     """The body of POST /research/generate: the retrieval to answer from."""
 
@@ -149,6 +155,10 @@ class GenerateResponse(BaseModel):
     status: Literal["answered", "insufficient_support"]
     sentences: list[AnswerSentence]
     word_count: int
+    # The style the answer was written in, stored with it (T-141), and the word count of its
+    # longest sentence, counted as word_count is: 0 when the answer has no sentence.
+    answer_style: AnswerStyle
+    longest_sentence_words: int
     message: str | None = None  # only with insufficient_support
     # "two_check_v1" for an answer finished by both citation checks, with its report; "legacy"
     # for one stored before T-86, which has no report and null checks (contract, section 16).
@@ -163,3 +173,4 @@ class GenerateResponse(BaseModel):
     ] = "Jurix does not verify whether a cited case has been overruled or superseded."
     cannot_answer: CannotAnswer | None = None
     available_sources: list[RetrievalHit] = Field(default_factory=list)
+    my_feedback: FeedbackResponse | None = None

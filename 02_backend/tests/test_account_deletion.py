@@ -12,11 +12,13 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_verified_identity
+from app.core.config import Settings, settings
 from app.core.db import SessionLocal
 from app.main import app
 from app.models import (
@@ -264,7 +266,16 @@ def test_success_cleans_every_private_table_and_preserves_other_user_and_corpus(
             assert db.scalar(select(func.count()).select_from(model).where(predicate)) == 0
         assert owned_snapshot(db, fixture.subjects[1], other) == other_before
         after = snapshot(db)
+        # T-149's delete trigger writes one fence per deleted request (its kind and its id, no
+        # user text), so that a late write cannot bring the request back. That fence is the one
+        # row an account deletion adds outside the recovery journal.
+        new_fences = {tuple(row) for row in after["history_deletions"]} - {
+            tuple(row) for row in before["history_deletions"]
+        }
+        assert new_fences == {("query", owner["query"])}
         for name, rows in before.items():
+            if name == "history_deletions":
+                continue
             # Deleted-owner rows are gone; every surviving row remains byte-for-byte equal.
             assert all(row in rows for row in after[name])
             if name in LAW_TABLES or name in {"terms_versions", "legal_aid_organizations"}:
@@ -516,7 +527,7 @@ def test_concurrent_confirmations_call_provider_once(fixture):
 @pytest.mark.parametrize("status", [200, 204, 404, 401, 403, 429, 500, 302])
 def test_clerk_http_results_are_classified_without_real_calls(monkeypatch, status):
     # A fixture-only value, never a real credential.
-    monkeypatch.setenv("CLERK_SECRET_KEY", "test-only")
+    monkeypatch.setattr(settings, "clerk_secret_key", SecretStr("test-only"))
     monkeypatch.setattr(
         service.httpx, "delete", lambda *args, **kwargs: SimpleNamespace(status_code=status)
     )
@@ -527,6 +538,38 @@ def test_clerk_http_results_are_classified_without_real_calls(monkeypatch, statu
         error = service.ProviderRejected if status in (401, 403, 429) else service.ProviderUnknown
         with pytest.raises(error):
             provider.delete("user_test")
+
+
+def test_the_clerk_key_is_read_from_the_settings_not_the_process_environment(monkeypatch):
+    # The API is started without the key exported, so the key stands only in the repo's .env,
+    # which the settings read (app/core/config.py). A made-up value, never a real credential.
+    monkeypatch.delenv("CLERK_SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "clerk_secret_key", SecretStr("test-only"))
+    assert service.ClerkDeletion().key == "test-only"
+
+
+def test_no_test_holds_a_real_clerk_key():
+    # tests/conftest.py empties the key for every test, so Clerk is always fake here. The value
+    # is read into a boolean first: a failing assert on the value itself would print the key.
+    holds_a_key = bool(settings.clerk_secret_key.get_secret_value())
+    assert not holds_a_key
+
+
+def test_without_a_clerk_key_in_the_settings_the_provider_refuses(monkeypatch):
+    monkeypatch.setattr(settings, "clerk_secret_key", SecretStr(""))
+    with pytest.raises(service.ProviderRejected):
+        service.ClerkDeletion()
+
+
+def test_the_settings_read_the_clerk_key_from_an_env_file_and_keep_it_out_of_repr(
+    tmp_path, monkeypatch
+):
+    monkeypatch.delenv("CLERK_SECRET_KEY", raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text("CLERK_SECRET_KEY=test-only\n")
+    loaded = Settings(_env_file=env_file)
+    assert loaded.clerk_secret_key.get_secret_value() == "test-only"
+    assert "test-only" not in repr(loaded)
 
 
 def owned_snapshot(db, subject, owned):
@@ -595,7 +638,7 @@ def test_a_known_rejection_on_retry_never_clears_an_uncertain_fence(fixture):
 
 def test_missing_clerk_configuration_removes_nothing(fixture, monkeypatch):
     monkeypatch.setattr(service, "ClerkDeletion", REAL_CLERK_DELETION)
-    monkeypatch.delenv("CLERK_SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "clerk_secret_key", SecretStr(""))
     with SessionLocal() as db:
         before = snapshot(db)
     result = fixture.client.request("DELETE", "/users/me", json={"confirmation": "DELETE"})
@@ -626,7 +669,7 @@ def test_missing_config_clears_a_provably_pre_provider_fence(fixture, monkeypatc
         db.add(AccountDeletion(clerk_user_id=fixture.subjects[0], status="prepared"))
         db.commit()
     monkeypatch.setattr(service, "ClerkDeletion", REAL_CLERK_DELETION)
-    monkeypatch.delenv("CLERK_SECRET_KEY", raising=False)
+    monkeypatch.setattr(settings, "clerk_secret_key", SecretStr(""))
     with pytest.raises(HTTPException) as error:
         service.delete_account(fixture.subjects[0])
     assert error.value.detail == "account_deletion_failed"

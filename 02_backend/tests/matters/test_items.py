@@ -391,3 +391,25 @@ def test_cannot_save_another_users_or_an_unknown_document(
     assert foreign.json()["error"] == unknown.json()["error"]
     assert client.get(path).json() == []
     assert foreign.json()["error"]["code"] == "matter_item_source_not_found"
+
+
+def test_document_rename_updates_matter_preview_and_delete_removes_only_its_link(
+    client,
+    matter_session,
+    users,
+):
+    matter_id, _ = setup_item(client, matter_session, users)
+    document = add_document(matter_session, users[0])
+    other = add_document(matter_session, users[1])
+    document_id, other_id = document.id, other.id
+    path = f"/matters/{matter_id}/items"
+    assert (
+        client.post(path, json={"item_type": "document", "item_id": document_id}).status_code == 200
+    )
+    renamed = client.patch(f"/documents/{document_id}", json={"title": "Updated matter document"})
+    assert renamed.status_code == 200
+    assert client.get(path).json()[0]["title"] == "Updated matter document"
+    assert client.delete(f"/documents/{document_id}").status_code == 204
+    assert client.get(path).json() == []
+    assert client.get(f"/matters/{matter_id}").status_code == 200
+    assert matter_session.get(Document, other_id) is not None

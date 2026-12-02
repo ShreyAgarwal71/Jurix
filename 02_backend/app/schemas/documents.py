@@ -7,10 +7,12 @@ from pydantic import (
     ConfigDict,
     StringConstraints,
     field_serializer,
+    field_validator,
 )
 
 from app.schemas.classification import ClassificationProgress
 from app.schemas.clauses import ClauseResponse
+from app.schemas.document_stage import DocumentStage
 from app.schemas.explanations import ExplanationProgress
 
 DocumentTitle = Annotated[
@@ -33,6 +35,21 @@ class PasteDocumentRequest(BaseModel):
     text: Annotated[str, StringConstraints(strict=True)]
 
 
+class RenameDocumentRequest(BaseModel):
+    """Only a trimmed title may be changed through the rename endpoint."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: DocumentTitle
+
+    @field_validator("title")
+    @classmethod
+    def reject_null_characters(cls, title: str) -> str:
+        if "\x00" in title:
+            raise ValueError("Title must not contain null characters.")
+        return title
+
+
 class DocumentSummary(BaseModel):
     """Document metadata used in lists."""
 
@@ -50,6 +67,7 @@ class DocumentSummary(BaseModel):
     updated_at: AwareDatetime
     disclaimer: Literal["Research, not legal advice."] = "Research, not legal advice."
     clause_count: int
+    stage: DocumentStage
 
     @field_serializer("created_at", "updated_at", when_used="json")
     def serialize_timestamp(self, value: datetime) -> str:

@@ -18,6 +18,7 @@ import {
 
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { HistoryComparison } from "./comparison";
+import { HistoryControls } from "./history-controls";
 import { Badge, EmptyState, Loading, PageHead } from "@/app/components/ui";
 
 function Failure({ error, retry }: { error: Error; retry?: () => void }) {
@@ -27,7 +28,9 @@ function Failure({ error, retry }: { error: Error; retry?: () => void }) {
   return (
     <div className="jx-callout jx-callout-danger">
       <div>
-        <p role="alert" className="jx-callout-title">{error.message}</p>
+        <p role="alert" className="jx-callout-title">
+          {error.message}
+        </p>
 
         {terms ? (
           <Link href="/terms" className="jx-btn jx-btn-sm">
@@ -35,11 +38,7 @@ function Failure({ error, retry }: { error: Error; retry?: () => void }) {
           </Link>
         ) : (
           retry && (
-            <button
-              type="button"
-              className="jx-btn jx-btn-sm"
-              onClick={retry}
-            >
+            <button type="button" className="jx-btn jx-btn-sm" onClick={retry}>
               Try again
             </button>
           )
@@ -57,6 +56,11 @@ function failure(value: unknown) {
 
 export default function HistoryPage() {
   const { isLoaded, isSignedIn, userId } = useAuth();
+  const [refresh, setRefresh] = useState(0);
+  const [notice, setNotice] = useState<{
+    userId: string | null | undefined;
+    text: string;
+  } | null>(null);
 
   return (
     <>
@@ -69,24 +73,40 @@ export default function HistoryPage() {
           </Link>
         }
       />
+
       <div className="jx-stack">
         <DisclaimerBanner />
 
         {!isLoaded ? (
           <Loading label="Loading…" />
         ) : !isSignedIn ? (
-          <Link href="/authentication/sign-in" className="jx-btn jx-btn-primary self-start">
+          <Link
+            href="/authentication/sign-in"
+            className="jx-btn jx-btn-primary self-start"
+          >
             Sign in to see your past searches
           </Link>
         ) : (
-          <History key={userId ?? "signed-in"} />
+          <>
+            {notice?.userId === userId && notice && (
+              <p role="status">{notice.text}</p>
+            )}
+
+            <History
+              key={`${userId ?? "signed-in"}:${refresh}`}
+              onDeleted={(text) => {
+                setNotice({ userId, text });
+                setRefresh((value) => value + 1);
+              }}
+            />
+          </>
         )}
       </div>
     </>
   );
 }
 
-function History() {
+function History({ onDeleted }: { onDeleted: (message: string) => void }) {
   const { getToken } = useAuth();
 
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
@@ -172,22 +192,16 @@ function History() {
 
       setCursor(page.next_cursor);
     } catch (value) {
-      if (mounted.current) {
-        setMoreError(failure(value));
-      }
+      if (mounted.current) setMoreError(failure(value));
     } finally {
       fetchingMore.current = false;
 
-      if (mounted.current) {
-        setLoadingMore(false);
-      }
+      if (mounted.current) setLoadingMore(false);
     }
   }
 
   async function rerun(row: HistoryEntry) {
-    if (running.current || row.facts_status !== "confirmed") {
-      return;
-    }
+    if (running.current || row.facts_status !== "confirmed") return;
 
     running.current = true;
     setBusyId(row.query_id);
@@ -212,9 +226,7 @@ function History() {
     } finally {
       running.current = false;
 
-      if (mounted.current) {
-        setBusyId(null);
-      }
+      if (mounted.current) setBusyId(null);
     }
   }
 
@@ -228,6 +240,13 @@ function History() {
 
   return (
     <>
+      <div className="jx-actions">
+        <HistoryControls
+          disabled={busyId !== null || loadingMore}
+          onDeleted={onDeleted}
+        />
+      </div>
+
       {entries.length === 0 ? (
         <EmptyState
           sentence="You have no past searches yet."
@@ -238,14 +257,12 @@ function History() {
         <>
           <ol className="jx-stack" aria-label="Past research requests">
             {entries.map((row) => (
-              <li
-                key={row.query_id}
-                className="jx-card jx-stack-sm"
-              >
+              <li key={row.query_id} className="jx-card jx-stack-sm">
                 <div className="jx-spread flex-nowrap items-start">
                   <h2 className="wrap-break-word whitespace-pre-wrap jx-card-title min-w-0">
                     {row.description_first_line}
                   </h2>
+
                   <Badge
                     tone={
                       row.outcome === "answered"
@@ -260,7 +277,10 @@ function History() {
                 </div>
 
                 <p className="jx-xs jx-muted">
-                  <span>{scopeLabel(row.jurisdiction, row.issue_category)}</span> ·{" "}
+                  <span>
+                    {scopeLabel(row.jurisdiction, row.issue_category)}
+                  </span>{" "}
+                  ·{" "}
                   {row.created_at ? (
                     <time dateTime={row.created_at}>
                       {historyTime(row.created_at)}
@@ -302,6 +322,12 @@ function History() {
                   >
                     {busyId === row.query_id ? "Running again…" : "Run again"}
                   </button>
+
+                  <HistoryControls
+                    query={row}
+                    disabled={busyId !== null || loadingMore}
+                    onDeleted={onDeleted}
+                  />
                 </div>
 
                 {row.facts_status !== "confirmed" && (

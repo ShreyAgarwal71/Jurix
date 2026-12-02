@@ -6,6 +6,7 @@ from app.models.matter import Matter
 from app.models.research_query import ResearchQuery
 from app.models.user import User
 from app.schemas.matters import MatterCreate, MatterUpdate
+from app.services.history_controls import lock_history
 
 SCOPE_LABELS = {"US-IN": "Indiana + federal law", "US-FED": "Federal law only"}
 MATTER_NAME_CHARACTERS = 120
@@ -113,6 +114,7 @@ def update_matter(
     matter_id: str,
     request: MatterUpdate,
 ) -> Matter:
+    lock_history(db, user.clerk_user_id)
     matter = _get_owned_matter(db, user, matter_id)
     changes = request.model_dump(exclude_unset=True)
 

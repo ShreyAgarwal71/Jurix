@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { AddToMatterButton } from "../../components/add-to-matter-button";
@@ -10,6 +10,8 @@ import { Loading } from "../../components/ui";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { ApiError } from "@/lib/api";
 import { getDocument, type DocumentDetail } from "@/lib/documents";
+import { DocumentActions } from "../document-actions";
+import { DocumentStageView } from "../document-stage";
 import { ClauseList, NOT_STARTED } from "./explanations";
 
 import { ErrorNotice } from "../../components/error-notice";
@@ -24,6 +26,7 @@ type LoadResult = {
 
 export default function DocumentPage() {
   const { documentId } = useParams<{ documentId: string }>();
+  const router = useRouter();
   const { getToken, isLoaded, isSignedIn } = useAuth();
 
   const [result, setResult] = useState<LoadResult | null>(null);
@@ -97,6 +100,10 @@ export default function DocumentPage() {
     [],
   );
 
+  const updateStage = useCallback((updated: DocumentDetail) => {
+    setResult({ id: updated.document_id, document: updated });
+  }, []);
+
   return (
     <div className="jx-stack">
       <nav aria-label="Breadcrumb" className="jx-breadcrumb mb-0">
@@ -154,6 +161,9 @@ export default function DocumentPage() {
               />
             </div>
           </header>
+
+          <DocumentStageView document={document} onChanged={updateStage} />
+          <DocumentActions document={document} onRenamed={updateStage} onDeleted={() => router.push("/documents")} />
 
           <ClauseList
             key={document.document_id}

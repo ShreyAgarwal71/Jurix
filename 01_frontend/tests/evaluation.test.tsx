@@ -10,6 +10,8 @@ import {
   type RunDetail,
   type RunList,
   type RunSummary,
+  type StyleComparison,
+  type StyleResult,
 } from "../src/lib/evaluation";
 
 // Tests for /admin/evaluation (US-07-H, T-90 and T-91, acceptance criteria 59 to 64). Clerk,
@@ -654,5 +656,150 @@ describe("evaluation runs page", () => {
     await screen.findByText("This page is for Jurix administrators.");
     expect(mocks.apiRequest).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+// --- Both styles on the page (T-140, T-142) -----------------------------------------------------
+
+// One case's Simple result with this grade, word count and longest sentence. A grade of null
+// is an answer that kept no sentence.
+function simpleResult(grade: number | null, words: number, longest: number): StyleResult {
+  return {
+    status: grade === null ? "failed" : "passed",
+    error: null,
+    answer: null,
+    word_count: words,
+    longest_sentence_words: longest,
+    every_sentence_cited: grade !== null,
+    within_word_limit: grade !== null,
+    within_sentence_limit: grade !== null,
+    advice_check: grade === null ? "unavailable" : "not_flagged",
+    readability: {
+      formula: "Flesch-Kincaid",
+      grade,
+      status: grade === null ? "unavailable" : "within_target",
+    },
+    answer_text: null,
+  };
+}
+
+// Every number differs between the two styles and between the cases, so a swapped column fails.
+const REPAIRS: AnswerCase = {
+  ...DEPOSIT,
+  case_id: "landlord-repairs",
+  label: "Repairs not made (Indiana)",
+  readability: { formula: "Flesch-Kincaid", grade: 17.3, status: "above_target" },
+};
+const PAIRED: StyleComparison = {
+  paired_cases: 2,
+  detailed_average: 16.4,
+  simple_average: 10.4,
+  simple_is_lower: true,
+};
+
+// The newest run with Simple results: two cases graded in both styles, one that kept no
+// sentence in either (0 Simple words), and one without a Simple result at all.
+function detailWithStyles(comparison: StyleComparison): RunDetail {
+  return {
+    ...DETAIL,
+    run: {
+      ...NEWEST,
+      answers: {
+        ...ANSWERS,
+        simple: {
+          all_sentences_cited: 2,
+          within_word_limit: 2,
+          within_sentence_limit: 2,
+          advice_not_flagged: 2,
+          max_words: 120,
+          max_sentence_words: 25,
+          average_grade: 10.4,
+          readability_measured_cases: 2,
+          comparison,
+        },
+      },
+    },
+    answer_cases: [
+      { ...DEPOSIT, simple: simpleResult(9.1, 36, 20) },
+      { ...REPAIRS, simple: simpleResult(11.7, 37, 24) },
+      { ...NEWBORN, simple: simpleResult(null, 0, 0) },
+      { ...OVERTIME, simple: null },
+    ],
+  };
+}
+
+const STYLE_TABLE = "Case, Detailed grade, Simple grade, Simple words, Simple longest sentence";
+const LOWER = "The Simple average is lower than the Detailed one.";
+const NOT_LOWER = "The Simple average is not lower than the Detailed one.";
+const NONE_PAIRED = "No case passed in both styles.";
+
+async function openWithStyles(comparison: StyleComparison) {
+  answer({
+    "/admin/evaluation?limit=100": list([NEWEST, OLDER, RUNNING, FAILED]),
+    "/admin/evaluation/eval_new": detailWithStyles(comparison),
+  });
+  await openNewest();
+}
+
+describe("the two answer styles on a run", () => {
+  it("shows each case's grade in both styles and the averages of the paired cases", async () => {
+    await openWithStyles(PAIRED);
+    const table = within(screen.getByRole("region", { name: STYLE_TABLE }));
+    expect(table.getAllByRole("row").map(cells)).toEqual([
+      ["Case", "Detailed grade", "Simple grade", "Simple words", "Simple longest sentence"],
+      ["Security deposit not returned (Indiana)", "15.5", "9.1", "36", "20"],
+      ["Repairs not made (Indiana)", "17.3", "11.7", "37", "24"],
+      // no sentence kept in either style: no grade, but 0 words is measured
+      ["Leave for a newborn refused (federal)", "not measured", "not measured", "0", "0"],
+      // no Simple result at all
+      [
+        "No overtime pay for 50-hour weeks (federal)",
+        "not measured",
+        "not measured",
+        "not measured",
+        "not measured",
+      ],
+      ["Average of the 2 cases that passed in both styles", "16.4", "10.4", "", ""],
+    ]);
+    screen.getByText(LOWER);
+    expect(screen.queryByText(NOT_LOWER)).toBeNull();
+    expect(screen.queryByText(NONE_PAIRED)).toBeNull();
+  });
+
+  it("says when the Simple average is not lower", async () => {
+    await openWithStyles({ ...PAIRED, simple_average: 16.4, simple_is_lower: false });
+    screen.getByText(NOT_LOWER);
+    expect(screen.queryByText(LOWER)).toBeNull();
+    expect(screen.queryByText(NONE_PAIRED)).toBeNull();
+  });
+
+  it("says when no case passed in both styles", async () => {
+    await openWithStyles({
+      paired_cases: 0,
+      detailed_average: null,
+      simple_average: null,
+      simple_is_lower: null,
+    });
+    const table = within(screen.getByRole("region", { name: STYLE_TABLE }));
+    const rows = table.getAllByRole("row");
+    expect(cells(rows[rows.length - 1])).toEqual([
+      "Average of the 0 cases that passed in both styles",
+      "not measured",
+      "not measured",
+      "",
+      "",
+    ]);
+    screen.getByText(NONE_PAIRED);
+    expect(screen.queryByText(LOWER)).toBeNull();
+    expect(screen.queryByText(NOT_LOWER)).toBeNull();
+  });
+
+  it("shows a run without Simple results as before", async () => {
+    await openNewest(); // DETAIL, a run stored before T-140
+    expect(screen.queryByRole("region", { name: STYLE_TABLE })).toBeNull();
+    expect(screen.queryByText("Simple grade")).toBeNull();
+    for (const sentence of [LOWER, NOT_LOWER, NONE_PAIRED]) {
+      expect(screen.queryByText(sentence)).toBeNull();
+    }
   });
 });

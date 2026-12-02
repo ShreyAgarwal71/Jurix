@@ -2,6 +2,8 @@
 
 import { ApiError } from "@/lib/api";
 import { ErrorNotice } from "@/app/components/error-notice";
+import { GlossaryText } from "@/app/components/glossary";
+import { FeedbackRating } from "@/app/components/feedback-rating";
 
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useRef, useState } from "react";
@@ -72,9 +74,7 @@ export function ClauseList({ document, progress, onChanged }: Props) {
   return (
     <section aria-labelledby="clauses" className="jx-stack">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="clauses">
-          Clauses ({document.clause_count})
-        </h2>
+        <h2 id="clauses">Clauses ({document.clause_count})</h2>
 
         <button
           type="button"
@@ -142,6 +142,7 @@ export function ClauseList({ document, progress, onChanged }: Props) {
 
             {visibleClauses.map((clause) => (
               <article
+                id={`clause-${clause.clause_id}`}
                 key={clause.clause_id}
                 className="jx-card jx-stack"
               >
@@ -406,11 +407,20 @@ export function ClauseExplanation({
 }) {
   if (clause.explanation) {
     return (
-      <div className="jx-stack-sm">
-        <p className="jx-label">Plain-language explanation (AI-written)</p>
-        <p>{clause.explanation.text}</p>
-        <p className="jx-small">{clause.explanation.word_count} words</p>
-        <p className="jx-small">✓ Advice check: not flagged</p>
+      <div className="space-y-1 border-l-4 pl-4">
+        <p className="font-semibold">Plain-language explanation (AI-written)</p>
+        <p className="relative">
+          <GlossaryText text={clause.explanation.text} />
+        </p>
+        <p className="text-sm">{clause.explanation.word_count} words</p>
+        <p className="text-sm">✓ Advice check: not flagged</p>
+        {clause.explanation.explanation_id && (
+          <FeedbackRating
+            targetType="explanation"
+            targetId={clause.explanation.explanation_id}
+            initial={clause.explanation.my_feedback}
+          />
+        )}
       </div>
     );
   }

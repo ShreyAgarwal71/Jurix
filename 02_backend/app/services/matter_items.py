@@ -25,7 +25,9 @@ def _get_owned_matter(db: Session, user: User, matter_id: str) -> Matter:
     return matter
 
 
-def _resolve_item(db: Session, user: User, item_type: str, item_id: str) -> dict:
+def _resolve_item(
+    db: Session, user: User, item_type: str, item_id: str, *, lock: bool = False
+) -> dict:
     if item_type == "answer":
         answer = db.scalar(
             select(Answer).where(Answer.id == item_id, Answer.user_id == user.clerk_user_id)
@@ -61,11 +63,10 @@ def _resolve_item(db: Session, user: User, item_type: str, item_id: str) -> dict
 
     if item_type == "document":
         # Documents belong to the Clerk user id, as in app/services/documents.py.
-        document = db.execute(
-            select(Document.id, Document.title).where(
-                Document.id == item_id, Document.user_id == user.clerk_user_id
-            )
-        ).first()
+        statement = select(Document.id, Document.title).where(
+            Document.id == item_id, Document.user_id == user.clerk_user_id
+        )
+        document = db.execute(statement.with_for_update() if lock else statement).first()
         if document is None:
             raise HTTPException(404, detail="matter_item_source_not_found")
         return {
@@ -91,7 +92,7 @@ def add_matter_item(
     db: Session, user: User, matter_id: str, request: MatterItemCreate
 ) -> MatterItemResponse:
     _get_owned_matter(db, user, matter_id)
-    resolved = _resolve_item(db, user, request.item_type, request.item_id)
+    resolved = _resolve_item(db, user, request.item_type, request.item_id, lock=True)
     resource_id = resolved["item_id"]
     try:
         db.execute(

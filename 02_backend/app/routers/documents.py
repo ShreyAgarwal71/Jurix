@@ -1,7 +1,7 @@
 import json
 from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -16,24 +16,50 @@ from app.schemas.documents import (
     DocumentListResponse,
     DocumentResponse,
     PasteDocumentRequest,
+    RenameDocumentRequest,
 )
 from app.services.classifications import (
     classification_progress,
     risks_by_clause,
 )
 from app.services.clause_law import law_lookups_by_clause
+from app.services.document_stages import document_stages
 from app.services.documents import (
     MAX_FILE_BYTES,
     create_pasted_document,
     create_uploaded_document,
+    delete_document,
     get_document_with_clauses,
     list_documents,
+    rename_document,
 )
 from app.services.explanations import explanation_progress, explanations_by_clause
+from app.services.feedback import my_feedback
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 READ_CHUNK_BYTES = 64 * 1024
+
+
+@router.delete("/{document_id}", status_code=204)
+def remove_document(
+    document_id: str,
+    user_id: ResearchUser,
+    db: DbSession,
+) -> Response:
+    delete_document(db, user_id, document_id)
+    return Response(status_code=204)
+
+
+@router.patch("/{document_id}", response_model=DocumentResponse)
+def patch_document(
+    document_id: str,
+    request: RenameDocumentRequest,
+    user_id: ResearchUser,
+    db: DbSession,
+) -> DocumentResponse:
+    rename_document(db, user_id, document_id, request)
+    return build_document_response(db, user_id, document_id)
 
 
 def build_document_response(
@@ -63,6 +89,11 @@ def build_document_response(
             risk_progress.jurisdiction,
         )
     found = explanations_by_clause(db, document.id)
+    for explanation in found.values():
+        if explanation.explanation_id:
+            explanation.my_feedback = my_feedback(
+                db, user_id, "explanation", explanation.explanation_id
+            )
     progress = explanation_progress(
         db, user_id, document.id, total=len(clauses), explained=len(found)
     )
@@ -83,6 +114,7 @@ def build_document_response(
         created_at=document.created_at,
         updated_at=document.updated_at,
         clause_count=len(clauses),
+        stage=document_stages(db, user_id, [document.id])[document.id],
         clauses=[
             ClauseResponse(
                 clause_id=clause.id,

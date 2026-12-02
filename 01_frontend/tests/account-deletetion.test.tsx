@@ -18,6 +18,11 @@ import {
   DELETION_NOTICE,
 } from "../src/lib/account-deletion";
 import { ApiError } from "../src/lib/api";
+import {
+  clearLastFailure,
+  getLastFailure,
+  recordFailure,
+} from "../src/lib/failure-context";
 
 const mocks = vi.hoisted(() => ({
   getToken: vi.fn(async () => "test-token"),
@@ -26,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
 }));
+
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({
     isLoaded: true,
@@ -34,25 +40,38 @@ vi.mock("@clerk/nextjs", () => ({
     signOut: mocks.signOut,
   }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => (
     <a {...props}>{children}</a>
   ),
 }));
+
 vi.mock("../src/lib/settings", () => ({
   getSettings: mocks.getSettings,
   updateSettings: mocks.updateSettings,
 }));
+
 vi.mock("../src/lib/api", async (original) => ({
   ...(await original<typeof import("../src/lib/api")>()),
   apiRequest: mocks.apiRequest,
 }));
 
+// Report-list behavior is covered in problem-reports.test.tsx.
+vi.mock("../src/app/settings/my-reports", () => ({
+  MyProblemReports: () => null,
+}));
+
 beforeEach(() => {
   vi.clearAllMocks();
+  clearLastFailure();
   localStorage.clear();
   sessionStorage.clear();
+
   mocks.signOut.mockResolvedValue(undefined);
   mocks.getSettings.mockResolvedValue({
     email: "a@example.test",
@@ -61,8 +80,9 @@ beforeEach(() => {
     theme: "system",
     walkthrough_seen: false,
   });
+
   mocks.apiRequest.mockImplementation(
-    async (path: string, _token: string, options: RequestInit) =>
+    async (_path: string, _token: string, options: RequestInit) =>
       options?.method === "DELETE"
         ? { deleted: true }
         : {
@@ -76,26 +96,35 @@ beforeEach(() => {
             },
           },
   );
+
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute("open", "");
   };
+
   HTMLDialogElement.prototype.close = function () {
     this.removeAttribute("open");
   };
 });
-afterEach(cleanup);
+
+afterEach(() => {
+  cleanup();
+  clearLastFailure();
+});
 
 async function open() {
   fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+
   const dialog = await screen.findByRole("dialog");
   await within(dialog).findByText("Matters");
   return dialog;
 }
+
 function type(value = "DELETE") {
   fireEvent.change(screen.getByLabelText("Type DELETE to confirm"), {
     target: { value },
   });
 }
+
 function confirm(dialog: HTMLElement) {
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Delete my account" }),
@@ -106,6 +135,7 @@ describe("account deletion", () => {
   it("shows counts for every owned category and the account", async () => {
     render(<DeleteAccount />);
     const dialog = await open();
+
     for (const [label, count] of [
       ["Matters", "2"],
       ["Notes", "3"],
@@ -118,6 +148,7 @@ describe("account deletion", () => {
         within(dialog).getByText(label).nextElementSibling?.textContent,
       ).toBe(count);
     }
+
     expect(mocks.apiRequest).toHaveBeenCalledWith(
       "/users/me/deletion-preview",
       "test-token",
@@ -131,6 +162,7 @@ describe("account deletion", () => {
       render(<DeleteAccount />);
       const dialog = await open();
       type(value);
+
       expect(
         (
           within(dialog).getByRole("button", {
@@ -138,7 +170,9 @@ describe("account deletion", () => {
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(true);
+
       fireEvent.submit(dialog.querySelector("form")!);
+
       expect(
         mocks.apiRequest.mock.calls.some(
           (call) => call[2]?.method === "DELETE",
@@ -150,24 +184,31 @@ describe("account deletion", () => {
   it("cancels without deleting or signing out and restores focus", async () => {
     render(<DeleteAccount />);
     const dialog = await open();
+
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mocks.signOut).not.toHaveBeenCalled();
+
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Delete my account" }),
     );
+
     expect(
       mocks.apiRequest.mock.calls.some((call) => call[2]?.method === "DELETE"),
     ).toBe(false);
   });
 
   it("enables exact DELETE, sends it once, clears private state and signs out", async () => {
+    recordFailure("classification_timeout", "private-reference");
     localStorage.setItem("jurix-private-draft", "private text");
     sessionStorage.setItem("jurix:last-failure", "private diagnostic");
     localStorage.setItem("unrelated", "preserve");
+
     render(<DeleteAccount />);
     const dialog = await open();
     type();
+
     expect(
       (
         within(dialog).getByRole("button", {
@@ -175,16 +216,27 @@ describe("account deletion", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(false);
+
     confirm(dialog);
+
     await waitFor(() =>
       expect(mocks.signOut).toHaveBeenCalledWith({
         redirectUrl: "/?account_deleted=1",
       }),
     );
+
     expect(mocks.apiRequest).toHaveBeenCalledWith("/users/me", "test-token", {
       method: "DELETE",
       body: JSON.stringify({ confirmation: "DELETE" }),
     });
+
+    expect(
+      mocks.apiRequest.mock.calls.filter(
+        (call) => call[2]?.method === "DELETE",
+      ),
+    ).toHaveLength(1);
+
+    expect(getLastFailure()).toBeNull();
     expect(localStorage.getItem("jurix-private-draft")).toBeNull();
     expect(sessionStorage.getItem("jurix:last-failure")).toBeNull();
     expect(localStorage.getItem("unrelated")).toBe("preserve");
@@ -194,11 +246,14 @@ describe("account deletion", () => {
   it("shows the rollback message only for a confirmed rollback", async () => {
     render(<DeleteAccount />);
     const dialog = await open();
+
     mocks.apiRequest.mockRejectedValue(
       new ApiError(DELETION_FAILED, 503, "account_deletion_failed"),
     );
+
     type();
     confirm(dialog);
+
     expect((await screen.findByRole("alert")).textContent).toBe(
       DELETION_FAILED,
     );
@@ -208,14 +263,18 @@ describe("account deletion", () => {
   it("preserves pending state and permits an authenticated reconciliation retry", async () => {
     render(<DeleteAccount />);
     const dialog = await open();
+
     mocks.apiRequest.mockRejectedValueOnce(
       new ApiError(DELETION_PENDING, 503, "account_deletion_pending"),
     );
+
     type();
     confirm(dialog);
+
     expect((await screen.findByRole("alert")).textContent).toBe(
       DELETION_PENDING,
     );
+
     expect(
       (
         within(dialog).getByRole("button", {
@@ -223,20 +282,27 @@ describe("account deletion", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
+
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Check deletion again" }),
+      within(dialog).getByRole("button", {
+        name: "Check deletion again",
+      }),
     );
+
     await waitFor(() => expect(mocks.signOut).toHaveBeenCalledOnce());
   });
 
   it("does not claim nothing was removed when the response was lost", async () => {
     render(<DeleteAccount />);
     const dialog = await open();
+
     mocks.apiRequest.mockRejectedValueOnce(
       new TypeError("Network disconnected"),
     );
+
     type();
     confirm(dialog);
+
     expect((await screen.findByRole("alert")).textContent).toBe(
       DELETION_UNCONFIRMED,
     );
@@ -245,15 +311,20 @@ describe("account deletion", () => {
 
   it("does not send a second deletion when sign-out fails", async () => {
     mocks.signOut.mockRejectedValueOnce(new Error("Sign-out interrupted"));
+
     render(<DeleteAccount />);
     const dialog = await open();
     type();
     confirm(dialog);
+
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Your account was deleted. Sign-out did not finish.",
     );
+
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
     await waitFor(() => expect(mocks.signOut).toHaveBeenCalledTimes(2));
+
     expect(
       mocks.apiRequest.mock.calls.filter(
         (call) => call[2]?.method === "DELETE",
@@ -263,11 +334,15 @@ describe("account deletion", () => {
 
   it("shows the success message on landing once", async () => {
     sessionStorage.setItem(DELETION_NOTICE, "true");
+
     const { unmount } = render(<AccountDeletedNotice />);
+
     expect(await screen.findByText(DELETED_MESSAGE)).toBeTruthy();
     expect(sessionStorage.getItem(DELETION_NOTICE)).toBeNull();
+
     unmount();
     render(<AccountDeletedNotice />);
+
     expect(screen.queryByText(DELETED_MESSAGE)).toBeNull();
   });
 
@@ -275,8 +350,13 @@ describe("account deletion", () => {
     mocks.getSettings.mockRejectedValueOnce(
       new ApiError("Accept terms", 403, "terms_acceptance_required"),
     );
+
     render(<SettingsPage />);
-    await screen.findByRole("link", { name: "current research terms" });
+
+    await screen.findByRole("link", {
+      name: "current research terms",
+    });
+
     expect(await open()).toBeTruthy();
   });
 });

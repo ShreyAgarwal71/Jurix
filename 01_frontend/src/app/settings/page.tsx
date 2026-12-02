@@ -8,18 +8,17 @@ import { ApiError } from "@/lib/api";
 import {
   getSettings,
   updateSettings,
+  type AnswerStyle,
   type Jurisdiction,
   type Settings,
   type SettingsUpdate,
   type Theme,
 } from "@/lib/settings";
 import { DeleteAccount } from "./delete-account";
+import { MyProblemReports } from "./my-reports";
 import { THEME_CHANGED } from "../components/theme-sync";
 import { ErrorNotice } from "../components/error-notice";
-import { Loading, PageHead } from "../components/ui";
-
-// The settings page (US-04-A, T-76): display name, sign-in email, default jurisdiction and
-// display theme, saved through PATCH /users/me.
+import { Checkbox, Loading, PageHead } from "../components/ui";
 
 export default function SettingsPage() {
   const { getToken } = useAuth();
@@ -27,6 +26,8 @@ export default function SettingsPage() {
   const [name, setName] = useState("");
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction | "">("");
   const [theme, setTheme] = useState<Theme>("system");
+  const [answerStyle, setAnswerStyle] = useState<AnswerStyle>("detailed");
+  const [historyPaused, setHistoryPaused] = useState(false);
   const [nameError, setNameError] = useState("");
   const [needsTerms, setNeedsTerms] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -40,15 +41,18 @@ export default function SettingsPage() {
 
   useEffect(() => {
     let active = true;
+
     async function load() {
       try {
         const loaded = await getSettings(await getToken());
         if (active) show(loaded);
       } catch (e) {
         if (!active) return;
+
         if (e instanceof ApiError && e.code === "terms_acceptance_required") {
           setNeedsTerms(true);
         }
+
         setError(
           e instanceof Error
             ? e
@@ -56,21 +60,23 @@ export default function SettingsPage() {
         );
       }
     }
-    load();
+
+    void load();
+
     return () => {
       active = false;
     };
   }, [getToken, loadRetry]);
 
-  // Fills the form with the settings as stored.
   function show(loaded: Settings) {
     setSettings(loaded);
     setName(loaded.display_name ?? "");
     setJurisdiction(loaded.default_jurisdiction ?? "");
     setTheme(loaded.theme);
+    setAnswerStyle(loaded.answer_style ?? "detailed");
+    setHistoryPaused(loaded.history_paused === true);
   }
 
-  // Any change hides "Saved" until the next save.
   function edited<T>(set: (value: T) => void) {
     return (value: T) => {
       set(value);
@@ -80,30 +86,47 @@ export default function SettingsPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+
     if (!settings || saving) return;
+
     if (settings.display_name && !name.trim()) {
       setNameError("Display name is required.");
       return;
     }
+
     if (Array.from(name.trim()).length > 80) {
       setNameError("Display name must be at most 80 characters.");
       return;
     }
+
     setNameError("");
     setSaved(false);
     setError(null);
     setSaving(true);
+
     const changes: SettingsUpdate = {
       default_jurisdiction: jurisdiction || null,
       theme,
     };
+
+    if (historyPaused !== (settings.history_paused === true)) {
+      changes.history_paused = historyPaused;
+    }
+
+    if (answerStyle !== (settings.answer_style ?? "detailed")) {
+      changes.answer_style = answerStyle;
+    }
+
     if (name.trim()) changes.display_name = name;
+
     try {
       const stored = await updateSettings(await getToken(), changes);
       show(stored);
+
       window.dispatchEvent(
         new CustomEvent(THEME_CHANGED, { detail: stored.theme }),
       );
+
       setSaved(true);
     } catch (e) {
       setError(
@@ -116,13 +139,16 @@ export default function SettingsPage() {
     }
   }
 
-  // Marks the walkthrough as not seen and opens the home page, where it runs over the page's buttons.
   async function showTour() {
     if (restarting) return;
+
     setRestarting(true);
     setTourError(null);
+
     try {
-      await updateSettings(await getToken(), { walkthrough_seen: false });
+      await updateSettings(await getToken(), {
+        walkthrough_seen: false,
+      });
       router.push("/");
     } catch (e) {
       setTourError(
@@ -183,10 +209,7 @@ export default function SettingsPage() {
                       className="jx-input"
                     />
                     {nameError && (
-                      <p
-                        id="display-name-error"
-                        className="jx-error-text"
-                      >
+                      <p id="display-name-error" className="jx-error-text">
                         {nameError}
                       </p>
                     )}
@@ -203,10 +226,7 @@ export default function SettingsPage() {
               <section aria-labelledby="preferences-heading" className="jx-card jx-bento-preferences">
                 <h2 id="preferences-heading">Preferences</h2>
                 <div className="jx-field">
-                  <label
-                    htmlFor="default-jurisdiction"
-                    className="jx-label"
-                  >
+                  <label htmlFor="default-jurisdiction" className="jx-label">
                     Default jurisdiction
                   </label>
                   <select
@@ -221,6 +241,28 @@ export default function SettingsPage() {
                     <option value="US-IN">Indiana + federal law</option>
                     <option value="US-FED">Federal law only</option>
                   </select>
+                </div>
+                <div className="jx-field">
+                  <label htmlFor="answer-style" className="jx-label">
+                    Answer style
+                  </label>
+                  <select
+                    id="answer-style"
+                    value={answerStyle}
+                    onChange={(e) =>
+                      edited(setAnswerStyle)(e.target.value as AnswerStyle)
+                    }
+                    aria-describedby="answer-style-help"
+                    className="jx-select"
+                  >
+                    <option value="detailed">Detailed</option>
+                    <option value="simple">Simple</option>
+                  </select>
+                  <p id="answer-style-help" className="jx-hint">
+                    Simple answers use shorter sentences and plainer words. The
+                    style applies only to research answers written after you save;
+                    answers you already have keep their style.
+                  </p>
                 </div>
                 <div className="jx-field">
                   <label htmlFor="theme" className="jx-label">
@@ -238,22 +280,39 @@ export default function SettingsPage() {
                   </select>
                 </div>
                 <div className="jx-actions justify-end">
-                  {saved && <p role="status" className="jx-badge jx-badge-success">Saved</p>}
-                  <button
-                    disabled={saving}
-                    className="jx-btn jx-btn-primary"
-                  >
+                  {saved && (
+                    <p role="status" className="jx-badge jx-badge-success">
+                      Saved
+                    </p>
+                  )}
+                  <button disabled={saving} className="jx-btn jx-btn-primary">
                     {saving ? "Saving…" : "Save"}
                   </button>
                 </div>
+              </section>
+              <section aria-labelledby="history-heading" className="jx-card jx-bento-history">
+                <h2 id="history-heading">History</h2>
+                <Checkbox
+                  label="Pause history recording"
+                  checked={historyPaused}
+                  disabled={saving}
+                  onChange={(event) =>
+                    edited(setHistoryPaused)(event.target.checked)
+                  }
+                  aria-describedby="history-recording-help"
+                />
+                <p id="history-recording-help" className="jx-hint">
+                  New searches while paused stay out of Past searches and are
+                  removed when you start your next request. Searches saved in a
+                  matter are kept. Existing recorded searches stay in your
+                  history. Click Save to apply.
+                </p>
               </section>
             </form>
           )}
           {settings && (
             <section aria-labelledby="walkthrough-heading" className="jx-card jx-bento-tour">
-              <h2 id="walkthrough-heading">
-                Walkthrough
-              </h2>
+              <h2 id="walkthrough-heading">Walkthrough</h2>
               <p className="jx-small jx-muted">See what each button on the home page does.</p>
               <button
                 type="button"
@@ -265,6 +324,11 @@ export default function SettingsPage() {
               </button>
               <ErrorNotice error={tourError} onRetry={showTour} retrying={restarting} />
             </section>
+          )}
+          {settings && (
+            <div className="jx-card jx-bento-reports">
+              <MyProblemReports />
+            </div>
           )}
           <div className="jx-bento-danger">
             <DeleteAccount />

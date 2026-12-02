@@ -23,6 +23,8 @@ from app.routers import (
     documents,
     evaluation,
     explanations,
+    feedback,
+    glossary,
     health,
     intake,
     legal_aid,
@@ -30,6 +32,7 @@ from app.routers import (
     matter_notes,
     matters,
     operations,
+    problem_reports,
     research,
     retrieval,
     retrieval_benchmark,
@@ -110,3 +113,6 @@ app.include_router(matter_notes.router)
 app.include_router(evaluation.router)
 app.include_router(legal_aid.router)
 app.include_router(classifications.router)
+app.include_router(glossary.router)
+app.include_router(feedback.router)
+app.include_router(problem_reports.router)

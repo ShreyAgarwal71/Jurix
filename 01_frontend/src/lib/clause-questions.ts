@@ -2,6 +2,7 @@ import { apiRequest } from "@/lib/api";
 import type { CannotAnswer } from "@/lib/cannot-answer";
 import type { Jurisdiction } from "@/lib/settings";
 import type { ValidationReport } from "@/app/components/validation-report";
+import type { Feedback } from "./feedback";
 
 // Questions about one clause of a user's document (US-07-E, T-128): the client of
 // POST /documents/{id}/clauses/{clause_id}/questions and GET /documents/{id}/questions.
@@ -36,6 +37,7 @@ export type ClauseSourceHit = {
 // One stored question and its answer. "answered" has at least one sentence; "no_answer" has
 // none, word_count 0 and the cannot-answer object.
 export type ClauseQuestion = {
+  my_feedback?: Feedback | null;
   question_id: string;
   document_id: string;
   clause_id: string;

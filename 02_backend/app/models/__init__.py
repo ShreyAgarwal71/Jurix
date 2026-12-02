@@ -10,11 +10,15 @@ from app.models.clause_risk import ClauseClassification, ClauseRisk
 from app.models.corpus_run import CorpusRun
 from app.models.documents import Document
 from app.models.evaluation_run import EvaluationRun
+from app.models.feedback import Feedback
+from app.models.glossary_term import GlossaryTerm
+from app.models.history_deletion import HistoryDeletion
 from app.models.legal_aid import LegalAidOrganization
 from app.models.matter import Matter
 from app.models.matter_item import MatterItem
 from app.models.matter_note import MatterNote
 from app.models.operation import Operation
+from app.models.problem_report import ProblemReport
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
@@ -34,11 +38,15 @@ __all__ = [
     "CorpusRun",
     "Document",
     "EvaluationRun",
+    "Feedback",
+    "GlossaryTerm",
+    "HistoryDeletion",
     "LegalAidOrganization",
     "Matter",
     "MatterItem",
     "MatterNote",
     "Operation",
+    "ProblemReport",
     "ResearchQuery",
     "Retrieval",
     "StatuteChunk",

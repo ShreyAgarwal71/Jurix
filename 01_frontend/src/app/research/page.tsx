@@ -29,7 +29,11 @@ type Intake = {
   issue_category: string;
   description: string;
 };
-type Fact = { fact_id: string; text: string };
+
+type Fact = {
+  fact_id: string;
+  text: string;
+};
 
 type Extraction = {
   query_id: string;
@@ -39,6 +43,7 @@ type Extraction = {
   disclaimer: string;
   urgency: Urgency;
 };
+
 type Confirmation = {
   query_id: string;
   facts: Fact[];
@@ -46,19 +51,15 @@ type Confirmation = {
   facts_revision: number;
 };
 
-// The server's limit for one fact (FactText in 02_backend/app/schemas/extraction.py). The
-// textareas' maxLength counts UTF-16 units, never fewer than the server's characters (code
-// points), so it is never looser than the server.
 const MAX_FACT_LENGTH = 500;
-// The Issue category dropdown's options, and the label the scope line shows for a stored value.
+
 const CATEGORIES: Partial<Record<string, string>> = {
   housing: "Housing",
   employment: "Employment",
   contracts: "Contracts",
   other: "Other",
 };
-// The example situations on the empty form (US-02-B, T-80). A click fills the form, and every
-// field stays editable.
+
 const EXAMPLES: {
   label: string;
   jurisdiction: Jurisdiction;
@@ -93,7 +94,9 @@ type FailedStep = "account" | "intake" | "extraction" | "confirmation";
 export default function ResearchPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const router = useRouter();
+
   const [ready, setReady] = useState(false);
+  const [historyPaused, setHistoryPaused] = useState(false);
   const [jurisdiction, setJurisdiction] = useState("");
   const [defaultJurisdiction, setDefaultJurisdiction] = useState("");
   const [category, setCategory] = useState("");
@@ -109,34 +112,44 @@ export default function ResearchPage() {
   const [error, setError] = useState<Error | null>(null);
   const [failedStep, setFailedStep] = useState<FailedStep | null>(null);
   const [needsDetail, setNeedsDetail] = useState(false);
+  const [urgency, setUrgency] = useState<Urgency | null>(null);
+  const [accountRetry, setAccountRetry] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+
   const length = Array.from(description.trim()).length;
   const valid = Boolean(
     jurisdiction && category && length >= 20 && length <= 2000,
   );
-  // The buttons under the review wait while a request is in flight.
   const busy = saving || extracting || confirming;
-  const [urgency, setUrgency] = useState<Urgency | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const [accountRetry, setAccountRetry] = useState(0);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
+
     let active = true;
+
     async function checkTerms() {
       try {
         const status = await apiRequest("/terms/status", await getToken());
+
         if (!active) return;
+
         if (!status.accepted) {
           router.replace("/terms");
           return;
         }
+
         try {
           const settings = await getSettings(await getToken());
+
           if (!active) return;
+
+          setHistoryPaused(settings.history_paused === true);
+
           const saved = settings.default_jurisdiction ?? "";
           setDefaultJurisdiction(saved);
           setJurisdiction((current) => current || saved);
         } catch {}
+
         if (active) setReady(true);
       } catch (e) {
         if (active) {
@@ -151,7 +164,9 @@ export default function ResearchPage() {
         }
       }
     }
-    checkTerms();
+
+    void checkTerms();
+
     return () => {
       active = false;
     };
@@ -159,10 +174,13 @@ export default function ResearchPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+
     if (!valid || saving) return;
+
     setSaving(true);
     setError(null);
     setFailedStep(null);
+
     try {
       const intake = await apiRequest("/intake", await getToken(), {
         method: "POST",
@@ -172,6 +190,7 @@ export default function ResearchPage() {
           description,
         }),
       });
+
       setSaved(intake);
       await loadFacts(intake.query_id);
     } catch (e) {
@@ -200,6 +219,7 @@ export default function ResearchPage() {
         await getToken(),
         { method: "POST" },
       );
+
       setFacts(result.facts);
       setUrgency(result.urgency);
       setQuestions(result.clarifying_questions);
@@ -225,11 +245,14 @@ export default function ResearchPage() {
       confirming ||
       !facts.length ||
       facts.some((fact) => !fact.text.trim())
-    )
+    ) {
       return;
+    }
+
     setConfirming(true);
     setFailedStep(null);
     setError(null);
+
     try {
       const result: Confirmation = await apiRequest(
         `/intake/${encodeURIComponent(saved.query_id)}/facts`,
@@ -239,6 +262,7 @@ export default function ResearchPage() {
           body: JSON.stringify({ facts }),
         },
       );
+
       setFacts(result.facts);
       setConfirmed(true);
     } catch (e) {
@@ -255,7 +279,6 @@ export default function ResearchPage() {
     }
   }
 
-  // Shows the form again, fields untouched; saving it then makes a new request.
   function backToForm() {
     setSaved(null);
     setQuestions([]);
@@ -279,15 +302,11 @@ export default function ResearchPage() {
         break;
 
       case "intake":
-        if (!saved) {
-          formRef.current?.requestSubmit();
-        }
+        if (!saved) formRef.current?.requestSubmit();
         break;
 
       case "extraction":
-        if (saved) {
-          void loadFacts(saved.query_id);
-        }
+        if (saved) void loadFacts(saved.query_id);
         break;
 
       case "confirmation":
@@ -298,13 +317,16 @@ export default function ResearchPage() {
 
   const scope =
     saved &&
-    `${saved.jurisdiction === "US-IN" ? "Indiana + federal law" : "Federal law only"} · ${
-      CATEGORIES[saved.issue_category] ?? saved.issue_category
-    }`;
+    `${
+      saved.jurisdiction === "US-IN"
+        ? "Indiana + federal law"
+        : "Federal law only"
+    } · ${CATEGORIES[saved.issue_category] ?? saved.issue_category}`;
 
   return (
     <div className="jx-read mx-auto">
       {ready && <ResearchSteps current={saved ? 1 : 0} />}
+
       <PageHead
         title={saved ? "Review extracted facts" : "Start your research"}
         description={
@@ -313,14 +335,31 @@ export default function ResearchPage() {
             : "Tell Jurix where you are and what happened. You'll check the facts before any law is searched."
         }
       />
+
       <div className="jx-stack">
         <DisclaimerBanner />
+
+        {ready && historyPaused && (
+          <aside role="status" className="jx-callout jx-callout-warning">
+            <div>
+              <p className="jx-callout-title">History recording is paused</p>
+              <p>
+                New requests stay out of Past searches and are removed when you
+                start your next request. Save a request in a matter to keep it.
+                You can resume recording in Settings.
+              </p>
+            </div>
+          </aside>
+        )}
+
         <ErrorNotice
           error={error}
           onRetry={failedStep ? retryFailedStep : undefined}
           retrying={busy}
         />
+
         {!isLoaded && <Loading label="Loading…" />}
+
         {isLoaded && !isSignedIn && (
           <EmptyState
             sentence="Sign in to save a research request."
@@ -328,12 +367,20 @@ export default function ResearchPage() {
             href="/authentication/sign-in"
           />
         )}
+
         {isSignedIn && !ready && !error && (
           <Loading label="Checking your research terms…" />
         )}
+
         {ready && !saved && (
           <form ref={formRef} onSubmit={submit} className="jx-stack">
-            <Field id="jurisdiction" label="Jurisdiction" hint={jurisdiction ? undefined : "Choose a jurisdiction to continue."}>
+            <Field
+              id="jurisdiction"
+              label="Jurisdiction"
+              hint={
+                jurisdiction ? undefined : "Choose a jurisdiction to continue."
+              }
+            >
               <Select
                 id="jurisdiction"
                 required
@@ -345,7 +392,14 @@ export default function ResearchPage() {
                 <option value="US-FED">Federal law only</option>
               </Select>
             </Field>
-            <Field id="category" label="Issue category" hint={category ? undefined : "Choose an issue category to continue."}>
+
+            <Field
+              id="category"
+              label="Issue category"
+              hint={
+                category ? undefined : "Choose an issue category to continue."
+              }
+            >
               <Select
                 id="category"
                 required
@@ -360,10 +414,12 @@ export default function ResearchPage() {
                 ))}
               </Select>
             </Field>
+
             <div className="jx-field">
               <label htmlFor="description" className="jx-label">
                 Describe your situation
               </label>
+
               <Textarea
                 id="description"
                 required
@@ -372,16 +428,20 @@ export default function ResearchPage() {
                 rows={6}
                 aria-describedby="description-help"
               />
+
               <span id="description-help" className="jx-hint">
-                {length}/2,000 characters. Use at least 20 characters; surrounding
-                spaces do not count. Leave out names and account numbers.
+                {length}/2,000 characters. Use at least 20 characters;
+                surrounding spaces do not count. Leave out names and account
+                numbers.
               </span>
             </div>
+
             {!category && !description.trim() && (
               <section aria-labelledby="examples" className="jx-stack-sm">
                 <h2 id="examples" className="jx-label">
                   Not sure where to start? Try an example
                 </h2>
+
                 <ul className="jx-row">
                   {EXAMPLES.map((example) => (
                     <li key={example.label}>
@@ -400,16 +460,23 @@ export default function ResearchPage() {
                 </ul>
               </section>
             )}
+
             <div className="jx-form-actions">
               <ButtonLink href="/" variant="ghost">
                 Cancel
               </ButtonLink>
-              <Button type="submit" variant="primary" disabled={!valid || saving}>
+
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!valid || saving}
+              >
                 {saving ? "Saving…" : "Save research request"}
               </Button>
             </div>
           </form>
         )}
+
         {saved && (
           <section className="jx-stack" aria-label="Review extracted facts">
             <Card className="jx-stack-sm">
@@ -417,8 +484,12 @@ export default function ResearchPage() {
                 <Badge tone="success">Research request saved</Badge>
                 <span className="jx-xs jx-muted">Scope: {scope}</span>
               </div>
-              <p className="jx-small whitespace-pre-wrap wrap-break-word">{saved.description}</p>
+
+              <p className="jx-small whitespace-pre-wrap wrap-break-word">
+                {saved.description}
+              </p>
             </Card>
+
             {urgency && (
               <UrgencyBanner
                 key={saved.query_id}
@@ -428,6 +499,7 @@ export default function ResearchPage() {
                 onChanged={setUrgency}
               />
             )}
+
             {!needsDetail && (
               <p className="jx-small jx-muted">
                 These statements were extracted from your description and may
@@ -435,12 +507,14 @@ export default function ResearchPage() {
                 reviewed facts. No search has run.
               </p>
             )}
+
             {extracting && <Loading label="Extracting facts…" />}
-            {/* Keyed by index: the model can repeat a question, and this list never reorders. */}
+
             {questions.length > 0 && (
               <div role="status" className="jx-callout">
                 <div>
                   <strong>Please add more detail in a new request:</strong>
+
                   <ul className="jx-bullets">
                     {questions.map((question, index) => (
                       <li key={index}>{question}</li>
@@ -449,17 +523,20 @@ export default function ResearchPage() {
                 </div>
               </div>
             )}
+
             {facts.length > 0 && (
               <p id="fact-help" className="jx-hint">
                 Each fact can be up to {MAX_FACT_LENGTH} characters.
               </p>
             )}
+
             {facts.map((fact, index) => (
               <div key={fact.fact_id} className="jx-field">
                 <div className="jx-spread">
                   <label htmlFor={`fact-${fact.fact_id}`} className="jx-label">
                     Fact {index + 1}
                   </label>
+
                   <Button
                     small
                     variant="ghost"
@@ -474,6 +551,7 @@ export default function ResearchPage() {
                     Delete
                   </Button>
                 </div>
+
                 <Textarea
                   id={`fact-${fact.fact_id}`}
                   value={fact.text}
@@ -482,9 +560,12 @@ export default function ResearchPage() {
                   disabled={confirming || confirmed}
                   onChange={(e) => {
                     const text = e.target.value;
+
                     setFacts((current) =>
                       current.map((item) =>
-                        item.fact_id === fact.fact_id ? { ...item, text } : item,
+                        item.fact_id === fact.fact_id
+                          ? { ...item, text }
+                          : item,
                       ),
                     );
                   }}
@@ -493,18 +574,22 @@ export default function ResearchPage() {
                 />
               </div>
             ))}
+
             {factsLoaded && questions.length === 0 && facts.length === 0 && (
               <EmptyState sentence="No facts remain. Choose Edit details to add more about your situation." />
             )}
+
             {confirmed && (
               <p role="status" className="jx-callout jx-callout-success">
                 Reviewed facts saved.
               </p>
             )}
+
             <div className="jx-form-actions">
               <Button variant="ghost" disabled={busy} onClick={backToForm}>
                 Edit details
               </Button>
+
               <Button
                 variant="ghost"
                 disabled={busy}
@@ -517,6 +602,7 @@ export default function ResearchPage() {
               >
                 Restart
               </Button>
+
               {factsLoaded && questions.length === 0 && !confirmed && (
                 <Button
                   variant="primary"
@@ -530,6 +616,7 @@ export default function ResearchPage() {
                   {confirming ? "Saving facts…" : "Confirm reviewed facts"}
                 </Button>
               )}
+
               {confirmed && (
                 <ButtonLink
                   variant="primary"

@@ -25,6 +25,7 @@ from app.main import app
 from app.models.clause import Clause
 from app.models.clause_question import ClauseQuestion
 from app.models.documents import Document
+from app.models.user import User
 from app.schemas.documents import PasteDocumentRequest
 from app.schemas.generation import ValidationReport
 from app.schemas.retrieval import RetrievalHit
@@ -37,7 +38,7 @@ from app.services.clause_questions import (
     search_text,
 )
 from app.services.documents import create_pasted_document
-from app.services.generation import facts_block
+from app.services.generation import Passage, build_prompt, facts_block
 from tests.test_answers import FINISHED
 from tests.test_generation import (
     GOOD_CLAIMS,
@@ -206,6 +207,8 @@ def test_db_an_answered_question_is_stored_and_returned(client, session, fake):
     assert response.status_code == 201
     body = response.json()
     assert set(body) == {
+        "my_feedback",
+        "answer_id",
         "question_id",
         "document_id",
         "clause_id",
@@ -448,3 +451,28 @@ def test_a_question_without_a_token_is_401_before_a_session():
     for response in responses:
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "authentication_required"
+
+
+def test_db_a_clause_question_stays_detailed_when_its_owner_saved_simple(client, session, fake):
+    # The answer style is a setting of research answers (T-141): checked_answer is called
+    # without a style here, so a Simple owner still gets the clause question's own prompt.
+    session.add(
+        User(
+            clerk_user_id=OWNER,
+            email="clause-question-owner@example.com",
+            role="user",
+            answer_style="simple",
+        )
+    )
+    session.flush()
+    document_id, clauses = paste(session)
+    clause = clauses[0]
+    passages = [Passage.model_validate(hit.model_dump()) for hit in fixture_hits()]
+
+    response = client.post(path(document_id, clause.id), json=ASK)
+
+    assert response.status_code == 201
+    assert fake.prompts[0] == build_prompt([clause_fact(clause.text, QUESTION)], passages, 120)
+    body = response.json()
+    assert "answer_style" not in body
+    assert "longest_sentence_words" not in body

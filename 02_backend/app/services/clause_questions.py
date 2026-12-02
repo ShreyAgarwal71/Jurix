@@ -29,6 +29,7 @@ from app.schemas.clause_questions import (
 from app.schemas.retrieval import RetrievalHit
 from app.services.answers import checked_answer
 from app.services.documents import get_document_with_clauses
+from app.services.feedback import my_feedback
 from app.services.generation import VALIDATION_VERSION, FinishedAnswer, Passage, word_count
 from app.services.retrieval import hit_for, search
 
@@ -115,7 +116,7 @@ def ask_clause_question(
             raise HTTPException(404, detail="document_not_found") from None
         raise
     db.refresh(row)  # created_at is set by the database
-    return response_for(row)
+    return response_for(row, db)
 
 
 def new_question_row(
@@ -154,15 +155,17 @@ def list_clause_questions(db: Session, user_id: str, document_id: str) -> Clause
         .where(ClauseQuestion.document_id == document_id)
         .order_by(ClauseQuestion.created_at.desc(), ClauseQuestion.id)
     )
-    return ClauseQuestionsResponse(questions=[response_for(row) for row in rows])
+    return ClauseQuestionsResponse(questions=[response_for(row, db) for row in rows])
 
 
-def response_for(row: ClauseQuestion) -> ClauseQuestionResponse:
+def response_for(row: ClauseQuestion, db: Session | None = None) -> ClauseQuestionResponse:
     """The response for a stored question. The cannot-answer object is rebuilt from the row on
     every read: no source found means no_relevant_sources, else no_supported_answer.
     """
     answered = row.status == ANSWERED
     return ClauseQuestionResponse(
+        answer_id=row.id,
+        my_feedback=my_feedback(db, row.user_id, "answer", row.id) if db is not None else None,
         question_id=row.id,
         document_id=row.document_id,
         clause_id=row.clause_id,

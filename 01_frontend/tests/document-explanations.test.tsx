@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   getDocument: vi.fn(), startExplanations: vi.fn(), getJob: vi.fn(),
 }));
 vi.mock("@clerk/nextjs", () => ({ useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }) }));
-vi.mock("next/navigation", () => ({ useParams: () => ({ documentId: "doc-1" }) }));
+vi.mock("next/navigation", () => ({ useParams: () => ({ documentId: "doc-1" }), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
 // The document page's clause questions (T-128) and the Settings default it reads: no real request.
 vi.mock("../src/lib/clause-questions", () => ({ listClauseQuestions: async () => [], askClauseQuestion: async () => { throw new Error("Unexpected question"); } }));

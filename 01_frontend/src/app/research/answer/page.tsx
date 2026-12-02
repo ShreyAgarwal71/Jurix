@@ -12,6 +12,7 @@ import {
 import { apiRequest, ApiError } from "@/lib/api";
 import { sourceHref } from "@/lib/sources";
 import { AnswerSentences } from "../../components/answer-sentences";
+import { AnswerStyleLine } from "../../components/answer-style-line";
 import { CannotAnswerPanel } from "../../components/cannot-answer-panel";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
@@ -24,7 +25,10 @@ import {
 } from "../../components/validation-report";
 import { SavedUrgencyBanner } from "../../components/urgency-banner";
 import { ErrorNotice } from "../../components/error-notice";
-import { CitationCopy, CopyAllSources } from "../../components/source-citations";
+import {
+  CitationCopy,
+  CopyAllSources,
+} from "../../components/source-citations";
 import { displayCitation, hitCitation, type CitableHit } from "@/lib/citations";
 import {
   AiWritten,
@@ -33,6 +37,9 @@ import {
   PageHead,
   ResearchSteps,
 } from "@/app/components/ui";
+import { FeedbackRating } from "@/app/components/feedback-rating";
+import type { Feedback } from "@/lib/feedback";
+import type { AnswerStyle } from "@/lib/settings";
 
 type Citation = {
   citation_number: number;
@@ -52,11 +59,14 @@ type Sentence = {
 
 type Answer = {
   answer_id: string;
+  my_feedback?: Feedback | null;
   query_id: string;
   retrieval_id: string;
   status: "answered" | "insufficient_support";
   sentences: Sentence[];
   word_count: number;
+  answer_style?: AnswerStyle | null;
+  longest_sentence_words?: number | null;
   message: string | null;
   cannot_answer?: CannotAnswer | null;
   available_sources?: AvailableSource[];
@@ -198,7 +208,11 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
         {!isLoaded && <Loading label="Loading…" />}
 
         {isLoaded && !isSignedIn && (
-          <EmptyState sentence="Sign in to see your answer." action="Sign in" href="/authentication/sign-in" />
+          <EmptyState
+            sentence="Sign in to see your answer."
+            action="Sign in"
+            href="/authentication/sign-in"
+          />
         )}
 
         {isSignedIn && !retrievalId && (
@@ -222,8 +236,8 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
 
               <p>
                 The draft answer used advice-style wording, so it was not shown.
-                This tool explains what the law says; it does not tell you what to
-                do.
+                This tool explains what the law says; it does not tell you what
+                to do.
               </p>
 
               {flagged.rules.length > 0 && (
@@ -241,10 +255,14 @@ function AnswerView({ retrievalId }: { retrievalId: string | null }) {
                 <Link className="jx-btn jx-btn-ghost" href="/research/results">
                   Your confirmed searches
                 </Link>
-                <button type="button" className="jx-btn jx-btn-primary" onClick={retry}>
+                <button
+                  type="button"
+                  className="jx-btn jx-btn-primary"
+                  onClick={retry}
+                >
                   Generate again
                 </button>
-            </div>
+              </div>
             </div>
           </section>
         )}
@@ -307,11 +325,18 @@ function sources(answer: Answer): ListedSource[] {
 }
 
 function AnswerReport({ answer }: { answer: Answer }) {
+  // The "Checked" line, the style line under it (T-141) and what the checks removed. A result
+  // without an answer has no words to count, so its line names the style alone.
   const checks = (
     <>
       <CheckedLine
         report={answer.validation_report}
         version={answer.validation_version}
+      />
+      <AnswerStyleLine
+        style={answer.answer_style}
+        wordCount={answer.status === "answered" ? answer.word_count : null}
+        longestSentenceWords={answer.longest_sentence_words}
       />
       <RemovedList report={answer.validation_report} />
     </>
@@ -348,12 +373,14 @@ function AnswerReport({ answer }: { answer: Answer }) {
         />
       </AiWritten>
 
-      <div className="jx-spread">
-        <div className="jx-stack-sm">{checks}</div>
-        <p className="jx-xs jx-muted">{answer.word_count} words</p>
-      </div>
+      <div className="jx-stack-sm">{checks}</div>
 
       <AnswerSources answer={answer} hrefFor={hrefFor} />
+      <FeedbackRating
+        targetType="answer"
+        targetId={answer.answer_id}
+        initial={answer.my_feedback}
+      />
 
       <div className="jx-form-actions">
         <Link
@@ -386,7 +413,9 @@ function AnswerSources({
 }) {
   const listed = sources(answer);
   const hits = new Map(
-    (answer.available_sources ?? []).map((hit) => [hit.source_id, hit] as const),
+    (answer.available_sources ?? []).map(
+      (hit) => [hit.source_id, hit] as const,
+    ),
   );
   const citationOf = (citation: ListedSource) => {
     const hit = hits.get(citation.source_id);
@@ -404,16 +433,26 @@ function AnswerSources({
 
       <ol className="jx-list jx-numbered">
         {listed.map((citation) => (
-          <li key={citation.citation_number} data-n={citation.citation_number} className="jx-stack-sm">
+          <li
+            key={citation.citation_number}
+            data-n={citation.citation_number}
+            className="jx-stack-sm"
+          >
             <div>
-              <Link href={hrefFor(citation.source_id)} className="jx-link font-semibold">
+              <Link
+                href={hrefFor(citation.source_id)}
+                className="jx-link font-semibold"
+              >
                 {citation.citation}
               </Link>{" "}
               · {citation.title}
               {(citation.twoChecks || citation.validated) && (
                 <>
                   {" "}
-                  <span className="jx-xs" style={{ color: "var(--jx-success)" }}>
+                  <span
+                    className="jx-xs"
+                    style={{ color: "var(--jx-success)" }}
+                  >
                     {citation.twoChecks
                       ? "Checked by two independent checks: supports the cited sentence"
                       : "Checked: supports the cited sentence"}
@@ -423,7 +462,10 @@ function AnswerSources({
             </div>
             <div className="jx-row">
               <CitationCopy citation={citationOf(citation)} />
-              <AddToMatterButton itemId={citation.source_id} label={citation.citation} />
+              <AddToMatterButton
+                itemId={citation.source_id}
+                label={citation.citation}
+              />
             </div>
           </li>
         ))}

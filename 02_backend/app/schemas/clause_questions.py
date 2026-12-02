@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from app.schemas.cannot_answer import CannotAnswer
+from app.schemas.feedback import FeedbackResponse
 from app.schemas.generation import AnswerSentence, ValidationReport
 from app.schemas.intake import Jurisdiction
 from app.schemas.retrieval import RetrievalHit
@@ -60,6 +61,8 @@ class ClauseQuestionResponse(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    my_feedback: FeedbackResponse | None = None
+    answer_id: str | None = None
     question_id: str
     document_id: str
     clause_id: str

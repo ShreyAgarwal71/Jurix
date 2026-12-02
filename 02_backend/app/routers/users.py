@@ -10,6 +10,7 @@ from app.core.db import DbSession
 from app.models.user import User
 from app.schemas.users import UserSettings, UserSettingsUpdate
 from app.services.account_deletion import delete_account, preview
+from app.services.history_controls import lock_history
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -46,6 +47,8 @@ def get_my_settings(user: CurrentUser) -> UserSettings:
 def patch_my_settings(
     request: UserSettingsUpdate, user: CurrentUser, db: DbSession
 ) -> UserSettings:
+    lock_history(db, user.clerk_user_id)
+    db.refresh(user)
     for field, value in request.model_dump(exclude_unset=True).items():
         setattr(user, field, value)
     db.commit()

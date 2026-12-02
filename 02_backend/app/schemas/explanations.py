@@ -6,14 +6,18 @@ explanations are. app/services/explanations.py builds both.
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
+
+from app.schemas.feedback import FeedbackResponse
 
 
 class ExplanationResponse(BaseModel):
     """A clause's accepted explanation, read from its row of app.clause_explanations."""
 
-    model_config = ConfigDict(extra="forbid", from_attributes=True)
+    model_config = ConfigDict(extra="forbid", from_attributes=True, populate_by_name=True)
 
+    explanation_id: str | None = Field(default=None, validation_alias="id")
+    my_feedback: FeedbackResponse | None = None
     text: str
     word_count: int
     advice_check: Literal["not_flagged"]  # a flagged explanation is never stored

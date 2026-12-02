@@ -140,7 +140,7 @@ export function DocumentUploadForm({ onSaved }: Props) {
             type="submit"
             className="jx-btn jx-btn-primary self-start"
           >
-            {saving ? "Uploading and extracting text…" : "Upload document"}
+            {saving ? "Extracting text…" : "Upload document"}
           </button>
         </fieldset>
 

@@ -54,6 +54,32 @@ export type AnswerScores = {
   readability_measured_cases: number; // the cases in the average
   readability_target: { min: number; max: number }; // grade 8 to 10 (NFR-08)
   readability_status: ReadabilityStatus;
+  // The Simple style's scores (T-140); missing or null for a run stored before it.
+  simple?: SimpleScores | null;
+};
+
+// The two styles' average grades over the paired cases, those that passed in both styles. The
+// last three are null when no case passed in both.
+export type StyleComparison = {
+  paired_cases: number;
+  detailed_average: number | null;
+  simple_average: number | null;
+  simple_is_lower: boolean | null;
+};
+
+// The answer cases in the Simple style (T-140): each gate's count out of every case, the
+// limits the run measured against, the average grade of the Simple answers that have one, and
+// the comparison with the Detailed style.
+export type SimpleScores = {
+  all_sentences_cited: number;
+  within_word_limit: number;
+  within_sentence_limit: number;
+  advice_not_flagged: number;
+  max_words: number; // 120
+  max_sentence_words: number; // 25
+  average_grade: number | null;
+  readability_measured_cases: number;
+  comparison: StyleComparison;
 };
 
 // How many sample contracts passed: every clause explained, within 60 words and not flagged.
@@ -146,6 +172,24 @@ export type AnswerCase = {
   advice_check: AdviceCheck;
   readability: { formula: "Flesch-Kincaid"; grade: number | null; status: ReadabilityStatus };
   answer_text: string | null; // the kept sentences joined with spaces, exactly as evaluated
+  // The same case in the Simple style (T-140); missing or null for a run stored before it.
+  simple?: StyleResult | null;
+};
+
+// One answer case in one style (T-140). longest_sentence_words is 0 for an evaluated answer
+// without sentences and null for a case that could not be evaluated.
+export type StyleResult = {
+  status: CaseStatus;
+  error: JobError | null;
+  answer: EvaluatedAnswer | null;
+  word_count: number | null;
+  longest_sentence_words: number | null;
+  every_sentence_cited: boolean;
+  within_word_limit: boolean;
+  within_sentence_limit: boolean;
+  advice_check: AdviceCheck;
+  readability: { formula: "Flesch-Kincaid"; grade: number | null; status: ReadabilityStatus };
+  answer_text: string | null;
 };
 
 // One clause of a sample contract and its explanation, null where none was accepted.

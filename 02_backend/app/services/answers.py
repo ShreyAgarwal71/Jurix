@@ -21,6 +21,7 @@ from app.models.answer import Answer
 from app.models.research_query import ResearchQuery
 from app.models.retrieval import Retrieval
 from app.models.statute_chunk import StatuteChunk
+from app.models.user import User
 from app.schemas.cannot_answer import (
     NO_SUPPORT_MESSAGE,
     no_supported_answer,
@@ -28,8 +29,11 @@ from app.schemas.cannot_answer import (
 from app.schemas.generation import GenerateRequest, GenerateResponse
 from app.schemas.retrieval import RetrievalHit
 from app.schemas.urgency import UrgencyResponse
+from app.services.feedback import my_feedback
 from app.services.generation import (
+    DETAILED,
     MAX_WORDS,
+    STYLE_LIMITS,
     TARGET_WORDS,
     VALIDATION_VERSION,
     FinishedAnswer,
@@ -181,6 +185,10 @@ def generate_answer(
         if snapshot.retrieval_id == DEMO_RETRIEVAL_ID:
             snapshot = with_local_ids(db, snapshot)
 
+        # The style is read once, when the answer is written, and stored with it, so a later
+        # change of the setting never rewrites a stored answer (T-141).
+        style = answer_style_of(db, user_id)
+
         # Release the connection while waiting for model calls.
         db.commit()
 
@@ -188,7 +196,8 @@ def generate_answer(
             db,
             user_id,
             snapshot,
-            answer_sentences(snapshot),
+            answer_sentences(snapshot, style),
+            style,
         )
 
     return response_for(db, answer)
@@ -208,9 +217,24 @@ def stored_answer(
     )
 
 
-def answer_sentences(snapshot: RetrievalSnapshot) -> FinishedAnswer:
-    """The checked answer for a research retrieval, at the research answer's lengths."""
-    return checked_answer(snapshot.facts, snapshot.passages)
+def answer_style_of(db: Session, user_id: str) -> str:
+    """The style the user's Settings ask for (T-141). A user without a settings row gets
+    DETAILED, the style every answer had before the setting existed."""
+    return db.scalar(select(User.answer_style).where(User.clerk_user_id == user_id)) or DETAILED
+
+
+def answer_sentences(snapshot: RetrievalSnapshot, style: str = DETAILED) -> FinishedAnswer:
+    """The checked answer for a research retrieval, at the lengths of its style (STYLE_LIMITS)."""
+    limits = STYLE_LIMITS[style]
+    return checked_answer(
+        snapshot.facts, snapshot.passages, limits.target_words, limits.max_words, style
+    )
+
+
+def longest_sentence_words(sentences: list[dict]) -> int:
+    """The words of the longest stored sentence, counted as word_count counts them; 0 for an
+    answer without sentences (contract, section 26)."""
+    return max((word_count([sentence["text"]]) for sentence in sentences), default=0)
 
 
 def checked_answer(
@@ -218,17 +242,20 @@ def checked_answer(
     passages: list[Passage],
     target_words: int = TARGET_WORDS,
     max_words: int = MAX_WORDS,
+    style: str = DETAILED,
 ) -> FinishedAnswer:
     """Draft an answer and run its checks; a model failure becomes the endpoint's HTTP error
     (503 model_unavailable with Retry-After, 504 generation_timeout, 502
     generation_invalid_output, 503 validation_unavailable).
 
     Shared by research answers and clause questions (app/services/clause_questions.py), so that
-    both go through the same prompt and the same checks; only the lengths differ.
+    both go through the same prompt and the same checks; only the lengths and the style differ.
+    `style` chooses the prompt's reading rule and the sentence cap of the checks; a clause
+    question passes none and stays Detailed.
     """
     try:
         client = generation_client()
-        draft = draft_answer(client, facts, passages, target_words)
+        draft = draft_answer(client, facts, passages, target_words, style)
     except ModelUnavailableError as error:
         raise HTTPException(
             503,
@@ -241,7 +268,9 @@ def checked_answer(
         raise HTTPException(502, detail="generation_invalid_output") from None
 
     try:
-        return finish_answer(draft, passages, client, max_words)
+        return finish_answer(
+            draft, passages, client, max_words, STYLE_LIMITS[style].max_sentence_words
+        )
     except ModelUnavailableError as error:
         raise HTTPException(
             503,
@@ -257,6 +286,7 @@ def store_answer(
     user_id: str,
     snapshot: RetrievalSnapshot,
     finished: FinishedAnswer,
+    style: str = DETAILED,
 ) -> Answer:
     """Save the finished answer and preserve evidence if none survived."""
 
@@ -270,6 +300,7 @@ def store_answer(
         status="answered" if sentences else "insufficient_support",
         sentences=[sentence.model_dump() for sentence in sentences],
         word_count=word_count([sentence.text for sentence in sentences]),
+        answer_style=style,
         available_sources=(
             [hit.model_dump(mode="json") for hit in snapshot.available_sources]
             if not sentences
@@ -317,6 +348,7 @@ def response_for(db: Session, answer: Answer) -> GenerateResponse:
     )
 
     return GenerateResponse(
+        my_feedback=my_feedback(db, answer.user_id, "answer", answer.id),
         answer_id=answer.id,
         query_id=answer.query_id,
         retrieval_id=answer.retrieval_id,
@@ -324,6 +356,8 @@ def response_for(db: Session, answer: Answer) -> GenerateResponse:
         status=answer.status,
         sentences=answer.sentences,
         word_count=answer.word_count,
+        answer_style=answer.answer_style,
+        longest_sentence_words=longest_sentence_words(answer.sentences),
         message=(None if answer.status == "answered" else NO_SUPPORT_MESSAGE),
         cannot_answer=(None if answer.status == "answered" else no_supported_answer()),
         available_sources=(

@@ -14,17 +14,26 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@clerk/nextjs", () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }),
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    getToken: mocks.getToken,
+  }),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("next/link", () => ({
-  default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
+  default: ({ children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props}>{children}</a>
+  ),
 }));
 vi.mock("../src/lib/settings", () => ({
   getSettings: mocks.getSettings,
   updateSettings: mocks.updateSettings,
+}));
+vi.mock("../src/app/settings/my-reports", () => ({
+  MyProblemReports: () => null,
 }));
 
 const STORED = {
@@ -51,19 +60,22 @@ afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getSettings.mockResolvedValue(STORED);
-  mocks.updateSettings.mockImplementation(async (_token: string, changes: object) => ({
-    ...STORED,
-    ...changes,
-  }));
+  mocks.updateSettings.mockImplementation(
+    async (_token: string, changes: object) => ({
+      ...STORED,
+      ...changes,
+    }),
+  );
 });
 
 describe("settings page", () => {
   it("shows the display name, email, default jurisdiction and theme, each editable", async () => {
     render(<SettingsPage />);
 
-    expect(((await screen.findByLabelText("Display name")) as HTMLInputElement).value).toBe(
-      "Rachel",
-    );
+    expect(
+      ((await screen.findByLabelText("Display name")) as HTMLInputElement)
+        .value,
+    ).toBe("Rachel");
     expect(screen.getByText("rachel@example.com")).toBeTruthy();
     expect(field("Default jurisdiction").value).toBe("US-IN");
     expect(field("Display theme").value).toBe("system");
@@ -139,7 +151,9 @@ describe("settings page", () => {
     save();
 
     await screen.findByText("Saved");
-    expect(mocks.updateSettings.mock.calls[0][1].default_jurisdiction).toBeNull();
+    expect(
+      mocks.updateSettings.mock.calls[0][1].default_jurisdiction,
+    ).toBeNull();
   });
 
   it("shows the server's message when saving fails", async () => {
@@ -163,7 +177,9 @@ describe("settings page", () => {
     );
     render(<SettingsPage />);
 
-    const link = await screen.findByRole("link", { name: "current research terms" });
+    const link = await screen.findByRole("link", {
+      name: "current research terms",
+    });
     expect(link.getAttribute("href")).toBe("/terms");
     expect(screen.queryByLabelText("Display name")).toBeNull();
   });
@@ -184,56 +200,77 @@ describe("settings page", () => {
   });
 });
 
-
 it("retries loading Settings and preserves the failure reference", async () => {
-  mocks.getSettings.mockRejectedValueOnce(new ApiError(
-    "Settings unavailable. Try again.",503,"database_unavailable",[],{retryable:true,requestId:"req-load"},
-  ));
+  mocks.getSettings.mockRejectedValueOnce(
+    new ApiError(
+      "Settings unavailable. Try again.",
+      503,
+      "database_unavailable",
+      [],
+      { retryable: true, requestId: "req-load" },
+    ),
+  );
   render(<SettingsPage />);
   await screen.findByText("Reference: database_unavailable, request req-load");
-  fireEvent.click(screen.getByRole("button",{name:"Try again"}));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByDisplayValue("Rachel");
   expect(mocks.getSettings).toHaveBeenCalledTimes(2);
   expect(mocks.updateSettings).not.toHaveBeenCalled();
 });
 
 it("retries saving the current unsaved edits without reloading Settings", async () => {
-  mocks.updateSettings.mockRejectedValueOnce(new ApiError(
-    "Saving unavailable. Try again.",503,"database_unavailable",[],{retryable:true,requestId:"req-save"},
-  ));
+  mocks.updateSettings.mockRejectedValueOnce(
+    new ApiError(
+      "Saving unavailable. Try again.",
+      503,
+      "database_unavailable",
+      [],
+      { retryable: true, requestId: "req-save" },
+    ),
+  );
   render(<SettingsPage />);
   await screen.findByDisplayValue("Rachel");
-  change("Display name","Edited name");
-  change("Default jurisdiction","US-FED");
+  change("Display name", "Edited name");
+  change("Default jurisdiction", "US-FED");
   save();
   await screen.findByRole("alert");
   expect(field("Display name").value).toBe("Edited name");
-  fireEvent.click(screen.getByRole("button",{name:"Try again"}));
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByText("Saved");
   expect(mocks.getSettings).toHaveBeenCalledTimes(1);
   expect(mocks.updateSettings).toHaveBeenCalledTimes(2);
-  expect(mocks.updateSettings.mock.calls[0]).toEqual(mocks.updateSettings.mock.calls[1]);
+  expect(mocks.updateSettings.mock.calls[0]).toEqual(
+    mocks.updateSettings.mock.calls[1],
+  );
 });
 
 it("retries the tour independently of unsaved form values", async () => {
-  mocks.updateSettings.mockRejectedValueOnce(new ApiError(
-    "Tour unavailable. Try again.",503,"database_unavailable",[],{retryable:true},
-  ));
+  mocks.updateSettings.mockRejectedValueOnce(
+    new ApiError(
+      "Tour unavailable. Try again.",
+      503,
+      "database_unavailable",
+      [],
+      { retryable: true },
+    ),
+  );
   render(<SettingsPage />);
   await screen.findByDisplayValue("Rachel");
-  change("Display name","Unsaved name");
-  fireEvent.click(screen.getByRole("button",{name:"Show the tour again"}));
+  change("Display name", "Unsaved name");
+  fireEvent.click(screen.getByRole("button", { name: "Show the tour again" }));
   await screen.findByRole("alert");
-  fireEvent.click(screen.getByRole("button",{name:"Try again"}));
-  await vi.waitFor(()=>expect(mocks.updateSettings).toHaveBeenCalledTimes(2));
-  expect(mocks.updateSettings).toHaveBeenLastCalledWith("test-token",{walkthrough_seen:false});
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await vi.waitFor(() => expect(mocks.updateSettings).toHaveBeenCalledTimes(2));
+  expect(mocks.updateSettings).toHaveBeenLastCalledWith("test-token", {
+    walkthrough_seen: false,
+  });
   expect(field("Display name").value).toBe("Unsaved name");
 });
 
 it("checks display-name length before saving", async () => {
   render(<SettingsPage />);
   await screen.findByDisplayValue("Rachel");
-  change("Display name","x".repeat(81));
+  change("Display name", "x".repeat(81));
   save();
   await screen.findByText("Display name must be at most 80 characters.");
   expect(mocks.updateSettings).not.toHaveBeenCalled();

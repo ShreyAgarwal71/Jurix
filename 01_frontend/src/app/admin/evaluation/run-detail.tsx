@@ -13,6 +13,7 @@ import {
   type RunDetail,
 } from "@/lib/evaluation";
 import { CheckedLine, RemovedList } from "../../components/validation-report";
+import { StyleGrades } from "./style-grades";
 
 // One stored evaluation run, opened from the list on page.tsx (US-07-H, T-90, acceptance
 // criteria 60 to 64): the retrieval questions, the answer cases with what the checks kept and
@@ -40,6 +41,7 @@ export function RunDetailView({ detail }: { detail: RunDetail }) {
             Answer cases
           </h3>
           <ReadabilityLine answers={run.answers} />
+          <StyleGrades cases={detail.answer_cases} answers={run.answers} />
           {detail.answer_cases.map((answerCase) => (
             <AnswerCaseDetails key={answerCase.case_id} answerCase={answerCase} />
           ))}

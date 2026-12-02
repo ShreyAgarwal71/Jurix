@@ -19,6 +19,7 @@ from app.schemas.extraction import (
     ModelFacts,
 )
 from app.schemas.urgency import UrgencyResponse
+from app.services.history_controls import lock_history
 from app.services.urgency import combine_urgency_flags
 
 
@@ -102,6 +103,7 @@ def extract_intake_facts(
     user_id: str,
     query_id: str,
 ) -> ExtractionResponse:
+    lock_history(db, user_id)
     query = db.scalar(
         select(ResearchQuery)
         .where(
@@ -167,6 +169,7 @@ def confirm_facts(
     query_id: str,
     request: ConfirmFactsRequest,
 ) -> ConfirmationResponse:
+    lock_history(db, user_id)
     query = db.scalar(
         select(ResearchQuery)
         .where(

@@ -15,19 +15,27 @@ import {
 import { AiWritten, Loading, PageHead } from "@/app/components/ui";
 import { DisclaimerBanner } from "../../../../components/disclaimer-banner";
 import { CannotAnswerPanel } from "../../../../components/cannot-answer-panel";
+import { GlossaryText } from "../../../../components/glossary";
+import { AnswerStyleLine } from "../../../../components/answer-style-line";
 import {
   CheckedLine,
   RemovedList,
   type ValidationReport,
   type ValidationVersion,
 } from "../../../../components/validation-report";
+import { FeedbackRating } from "@/app/components/feedback-rating";
+import type { Feedback } from "@/lib/feedback";
+import type { AnswerStyle } from "@/lib/settings";
 
 type SavedAnswer = {
   answer_id: string;
+  my_feedback?: Feedback | null;
   query_id: string;
   retrieval_id: string;
   status: "answered" | "insufficient_support";
   word_count: number;
+  answer_style?: AnswerStyle | null;
+  longest_sentence_words?: number | null;
   sentences: {
     sentence_id: string;
     text: string;
@@ -66,7 +74,10 @@ export default function SavedAnswerPage() {
         {!isLoaded ? (
           <Loading label="Loading…" />
         ) : !isSignedIn ? (
-          <Link className="jx-btn jx-btn-primary self-start" href="/authentication/sign-in">
+          <Link
+            className="jx-btn jx-btn-primary self-start"
+            href="/authentication/sign-in"
+          >
             Sign in to see this answer
           </Link>
         ) : (
@@ -125,7 +136,9 @@ function Saved({ answerId }: { answerId: string }) {
     return (
       <div className="jx-callout jx-callout-danger">
         <div>
-          <p role="alert" className="jx-callout-title">{error.message}</p>
+          <p role="alert" className="jx-callout-title">
+            {error.message}
+          </p>
 
           {error instanceof ApiError &&
           error.code === "terms_acceptance_required" ? (
@@ -164,10 +177,10 @@ function Saved({ answerId }: { answerId: string }) {
         />
       ) : (
         <AiWritten label="Answer (AI-written, every sentence cited)">
-          <p className="jx-answer whitespace-pre-wrap">
+          <p className="jx-answer relative whitespace-pre-wrap">
             {answer.sentences.map((sentence) => (
               <span key={sentence.sentence_id}>
-                {sentence.text}
+                <GlossaryText text={sentence.text} />
                 {sentence.citations.map((citation) => (
                   <Link
                     key={citation.citation_number}
@@ -186,14 +199,24 @@ function Saved({ answerId }: { answerId: string }) {
         </AiWritten>
       )}
 
-      <p className="jx-xs jx-muted">{answer.word_count} words</p>
-
       <CheckedLine
         report={answer.validation_report}
         version={answer.validation_version}
       />
+      <AnswerStyleLine
+        style={answer.answer_style}
+        wordCount={answer.status === "answered" ? answer.word_count : null}
+        longestSentenceWords={answer.longest_sentence_words}
+      />
       <RemovedList report={answer.validation_report} />
 
+      {answer.status === "answered" && answer.word_count > 0 && (
+        <FeedbackRating
+          targetType="answer"
+          targetId={answer.answer_id}
+          initial={answer.my_feedback}
+        />
+      )}
       <p className="jx-xs jx-muted">{answer.case_treatment_notice}</p>
     </>
   );

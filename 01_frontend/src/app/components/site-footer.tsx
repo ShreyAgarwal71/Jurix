@@ -1,3 +1,4 @@
+import { ReportProblemButton } from "./report-problem";
 import Link from "next/link";
 
 // The footer on every page (US-03-B-01, T-104): the "research, not legal advice" disclaimer and
@@ -10,12 +11,14 @@ export function SiteFooter() {
         <div>
           <strong>Research, not legal advice.</strong>
           <p>
-            Jurix explains statutes and court opinions with their sources. It is not a lawyer and does
-            not create an attorney–client relationship.
+            Jurix explains statutes and court opinions with their sources. It is
+            not a lawyer and does not create an attorney–client relationship.
           </p>
         </div>
         <nav aria-label="Footer">
           <Link href="/terms">Research terms</Link>
+          <Link href="/glossary">Glossary</Link>
+          <ReportProblemButton />
         </nav>
       </div>
     </footer>
