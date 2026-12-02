@@ -17,7 +17,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@clerk/nextjs", () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }),
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    getToken: mocks.getToken,
+  }),
   useClerk: () => ({ signOut: vi.fn() }),
 }));
 vi.mock("next/navigation", () => ({
@@ -25,14 +29,22 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 vi.mock("next/link", () => ({
-  default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
+  default: ({ children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props}>{children}</a>
+  ),
 }));
 vi.mock("../src/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/api")>()),
   apiRequest: mocks.apiRequest,
 }));
+vi.mock("../src/app/settings/my-reports", () => ({
+  MyProblemReports: () => null,
+}));
 
-const RECTS: Record<string, { top: number; left: number; width: number; height: number }> = {
+const RECTS: Record<
+  string,
+  { top: number; left: number; width: number; height: number }
+> = {
   "start-research": { top: 300, left: 24, width: 140, height: 48 },
   "research-results": { top: 300, left: 180, width: 200, height: 48 },
   "nav-matters": { top: 16, left: 200, width: 70, height: 32 },
@@ -52,7 +64,10 @@ function settings() {
 
 function saves() {
   return mocks.apiRequest.mock.calls
-    .filter(([path, , options]) => path === "/users/me" && options?.method === "PATCH")
+    .filter(
+      ([path, , options]) =>
+        path === "/users/me" && options?.method === "PATCH",
+    )
     .map(([, , options]) => JSON.parse(String(options.body)));
 }
 
@@ -81,26 +96,40 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.seen = false;
   Object.assign(window, { innerWidth: 1024, innerHeight: 768 });
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-    this: HTMLElement,
-  ) {
-    const rect = RECTS[this.dataset.tour ?? ""] ?? { top: 0, left: 0, width: 0, height: 0 };
-    return { ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height } as DOMRect;
-  });
-  mocks.apiRequest.mockImplementation(async (path: string, _token: string, options?: RequestInit) => {
-    if (path !== "/users/me") return { role: "user" };
-    if (options?.method === "PATCH") {
-      mocks.seen = JSON.parse(String(options.body)).walkthrough_seen ?? mocks.seen;
-    }
-    return settings();
-  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      const rect = RECTS[this.dataset.tour ?? ""] ?? {
+        top: 0,
+        left: 0,
+        width: 0,
+        height: 0,
+      };
+      return {
+        ...rect,
+        right: rect.left + rect.width,
+        bottom: rect.top + rect.height,
+      } as DOMRect;
+    },
+  );
+  mocks.apiRequest.mockImplementation(
+    async (path: string, _token: string, options?: RequestInit) => {
+      if (path !== "/users/me") return { role: "user" };
+      if (options?.method === "PATCH") {
+        mocks.seen =
+          JSON.parse(String(options.body)).walkthrough_seen ?? mocks.seen;
+      }
+      return settings();
+    },
+  );
 });
 
 describe("first-login walkthrough", () => {
   it("dims the page and highlights Start research first, for an account that hasn't seen it", async () => {
     renderHome();
 
-    const dialog = await screen.findByRole("dialog", { name: "Describe your situation" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Describe your situation",
+    });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(dialog.textContent).toMatch(/Start research opens the form/);
     expect(screen.getByText("Step 1 of 5")).toBeTruthy();
@@ -141,27 +170,47 @@ describe("first-login walkthrough", () => {
     await screen.findByRole("dialog", { name: "Describe your situation" });
 
     click("Next");
-    expect(await screen.findByRole("dialog", { name: "Review the law" })).toBeTruthy();
-    await vi.waitFor(() => expect(spotlight()!.dataset.spotlight).toBe("research-results"));
+    expect(
+      await screen.findByRole("dialog", { name: "Review the law" }),
+    ).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(spotlight()!.dataset.spotlight).toBe("research-results"),
+    );
     expect(spotlight()!.style.left).toBe("174px");
     expect(screen.getByText("Step 2 of 5")).toBeTruthy();
 
     click("Next");
-    expect(await screen.findByRole("dialog", { name: "Save it in a matter" })).toBeTruthy();
-    await vi.waitFor(() => expect(spotlight()!.dataset.spotlight).toBe("nav-matters"));
+    expect(
+      await screen.findByRole("dialog", { name: "Save it in a matter" }),
+    ).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(spotlight()!.dataset.spotlight).toBe("nav-matters"),
+    );
     expect(spotlight()!.style.top).toBe("10px");
 
     click("Next");
-    expect(await screen.findByRole("dialog", { name: "Upload a document" })).toBeTruthy();
-    await vi.waitFor(() => expect(spotlight()!.dataset.spotlight).toBe("nav-documents"));
+    expect(
+      await screen.findByRole("dialog", { name: "Upload a document" }),
+    ).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(spotlight()!.dataset.spotlight).toBe("nav-documents"),
+    );
     expect(spotlight()!.style.left).toBe("284px");
-    expect(screen.getByRole("dialog").textContent).toMatch(/Documents is where you upload/);
+    expect(screen.getByRole("dialog").textContent).toMatch(
+      /Documents is where you upload/,
+    );
 
     click("Next");
-    expect(await screen.findByRole("dialog", { name: "Make Jurix yours" })).toBeTruthy();
-    await vi.waitFor(() => expect(spotlight()!.dataset.spotlight).toBe("nav-settings"));
+    expect(
+      await screen.findByRole("dialog", { name: "Make Jurix yours" }),
+    ).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(spotlight()!.dataset.spotlight).toBe("nav-settings"),
+    );
     expect(spotlight()!.style.left).toBe("394px");
-    expect(screen.getByRole("dialog").textContent).toMatch(/Settings holds your display name/);
+    expect(screen.getByRole("dialog").textContent).toMatch(
+      /Settings holds your display name/,
+    );
     expect(screen.getByText("Step 5 of 5")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
     const tryIt = screen.getByRole("link", { name: "Try it" });
@@ -170,7 +219,9 @@ describe("first-login walkthrough", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(spotlight()).toBeNull();
-    await vi.waitFor(() => expect(saves()).toEqual([{ walkthrough_seen: true }]));
+    await vi.waitFor(() =>
+      expect(saves()).toEqual([{ walkthrough_seen: true }]),
+    );
   });
 
   it("Skip closes it and saves that it was seen", async () => {
@@ -180,7 +231,9 @@ describe("first-login walkthrough", () => {
     click("Skip");
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    await vi.waitFor(() => expect(saves()).toEqual([{ walkthrough_seen: true }]));
+    await vi.waitFor(() =>
+      expect(saves()).toEqual([{ walkthrough_seen: true }]),
+    );
   });
 
   it("does not open again after it was skipped", async () => {
@@ -203,15 +256,20 @@ describe("first-login walkthrough", () => {
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    await vi.waitFor(() => expect(saves()).toEqual([{ walkthrough_seen: true }]));
+    await vi.waitFor(() =>
+      expect(saves()).toEqual([{ walkthrough_seen: true }]),
+    );
   });
 
   it("stays closed for this visit when saving the flag fails", async () => {
     const usual = mocks.apiRequest.getMockImplementation()!;
-    mocks.apiRequest.mockImplementation(async (path: string, token: string, options?: RequestInit) => {
-      if (options?.method === "PATCH") throw new Error("Something went wrong on our side.");
-      return usual(path, token, options);
-    });
+    mocks.apiRequest.mockImplementation(
+      async (path: string, token: string, options?: RequestInit) => {
+        if (options?.method === "PATCH")
+          throw new Error("Something went wrong on our side.");
+        return usual(path, token, options);
+      },
+    );
     renderHome();
     await screen.findByRole("dialog");
 
@@ -228,7 +286,9 @@ describe("first-login walkthrough", () => {
     await screen.findByRole("dialog", { name: "Review the law" });
     click("Next");
 
-    const dialog = await screen.findByRole("dialog", { name: "Save it in a matter" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Save it in a matter",
+    });
     await vi.waitFor(() => expect(dialog.dataset.side).toBe("center"));
     expect(spotlight()).toBeNull();
   });
@@ -239,27 +299,38 @@ describe("Show the tour again", () => {
     mocks.seen = true;
     render(<SettingsPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Show the tour again" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Show the tour again" }),
+    );
 
     await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/"));
     expect(saves()).toEqual([{ walkthrough_seen: false }]);
     cleanup();
 
     renderHome();
-    expect(await screen.findByRole("dialog", { name: "Describe your situation" })).toBeTruthy();
+    expect(
+      await screen.findByRole("dialog", { name: "Describe your situation" }),
+    ).toBeTruthy();
   });
 
   it("stays on Settings and says why when the tour can't be restarted", async () => {
     const usual = mocks.apiRequest.getMockImplementation()!;
-    mocks.apiRequest.mockImplementation(async (path: string, token: string, options?: RequestInit) => {
-      if (options?.method === "PATCH") throw new Error("Something went wrong on our side.");
-      return usual(path, token, options);
-    });
+    mocks.apiRequest.mockImplementation(
+      async (path: string, token: string, options?: RequestInit) => {
+        if (options?.method === "PATCH")
+          throw new Error("Something went wrong on our side.");
+        return usual(path, token, options);
+      },
+    );
     render(<SettingsPage />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Show the tour again" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Show the tour again" }),
+    );
 
-    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong on our side.");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Something went wrong on our side.",
+    );
     expect(mocks.push).not.toHaveBeenCalled();
   });
 });
@@ -275,20 +346,26 @@ describe("walkthrough placement", () => {
     expect(left).toBeGreaterThanOrEqual(16);
     expect(left + width).toBeLessThanOrEqual(375 - 16);
     expect(dialog.className).toContain("wrap-break-word");
-    expect(screen.getByRole("button", { name: "Skip" }).parentElement!.className).toContain(
-      "flex-wrap",
-    );
+    expect(
+      screen.getByRole("button", { name: "Skip" }).parentElement!.className,
+    ).toContain("flex-wrap");
   });
 
   it("narrows the explanation on a very small screen", () => {
-    const spot = placement({ top: 100, left: 10, width: 100, height: 40 }, { width: 300, height: 600 });
+    const spot = placement(
+      { top: 100, left: 10, width: 100, height: 40 },
+      { width: 300, height: 600 },
+    );
 
     expect(spot.width).toBe(268);
     expect(spot.left).toBe(16);
   });
 
   it("goes above a button near the bottom of the screen", () => {
-    const spot = placement({ top: 700, left: 100, width: 140, height: 50 }, { width: 1024, height: 768 });
+    const spot = placement(
+      { top: 700, left: 100, width: 140, height: 50 },
+      { width: 1024, height: 768 },
+    );
 
     expect(spot.side).toBe("above");
     expect(spot.bottom).toBe(768 - 700 + 12);
