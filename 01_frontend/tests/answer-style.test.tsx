@@ -1,5 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "../src/app/settings/page";
 import AnswerPage from "../src/app/research/answer/page";
@@ -19,7 +25,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@clerk/nextjs", () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true, getToken: mocks.getToken }),
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    getToken: mocks.getToken,
+  }),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -27,7 +37,9 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ answerId: "ans_test_01" }),
 }));
 vi.mock("next/link", () => ({
-  default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
+  default: ({ children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props}>{children}</a>
+  ),
 }));
 vi.mock("../src/lib/settings", async (original) => ({
   ...(await original<typeof import("../src/lib/settings")>()),
@@ -46,6 +58,9 @@ vi.mock("../src/lib/urgency", async (original) => ({
     jurisdiction: "US-IN",
     urgency: { flags: [], dismissed: false },
   }),
+}));
+vi.mock("../src/app/settings/my-reports", () => ({
+  MyProblemReports: () => null,
 }));
 
 // GET /users/me for an account that chose Simple.
@@ -124,8 +139,10 @@ const SIMPLE = {
     removed_citations: [],
   },
 };
-const CHECKED_LINE = "Checked: 2 of 3 sentences kept, 1 removed, 0 citations removed";
-const NO_SUPPORT = "The retrieved sources did not support an answer that could be validated.";
+const CHECKED_LINE =
+  "Checked: 2 of 3 sentences kept, 1 removed, 0 citations removed";
+const NO_SUPPORT =
+  "The retrieved sources did not support an answer that could be validated.";
 // A "cannot answer" result in Simple as the API sends it; its tests add a stray word count.
 const CANNOT_ANSWER = {
   ...SIMPLE,
@@ -155,10 +172,12 @@ afterEach(() => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getSettings.mockResolvedValue(STORED);
-  mocks.updateSettings.mockImplementation(async (_token: string, changes: object) => ({
-    ...STORED,
-    ...changes,
-  }));
+  mocks.updateSettings.mockImplementation(
+    async (_token: string, changes: object) => ({
+      ...STORED,
+      ...changes,
+    }),
+  );
   answerIs(SIMPLE);
 });
 
@@ -172,10 +191,9 @@ describe("settings page: the answer style", () => {
   it("offers exactly Detailed and Simple", async () => {
     render(<SettingsPage />);
     await screen.findByLabelText("Answer style");
-    const options = Array.from(styleSelect().querySelectorAll("option")).map((option) => [
-      option.value,
-      option.textContent,
-    ]);
+    const options = Array.from(styleSelect().querySelectorAll("option")).map(
+      (option) => [option.value, option.textContent],
+    );
     expect(options).toEqual([
       ["detailed", "Detailed"],
       ["simple", "Simple"],
@@ -190,7 +208,10 @@ describe("settings page: the answer style", () => {
   });
 
   it("sends a chosen Simple on Save, shows Saved and keeps Simple selected", async () => {
-    mocks.getSettings.mockResolvedValue({ ...STORED, answer_style: "detailed" });
+    mocks.getSettings.mockResolvedValue({
+      ...STORED,
+      answer_style: "detailed",
+    });
     render(<SettingsPage />);
     await screen.findByLabelText("Answer style");
 
@@ -211,7 +232,9 @@ describe("settings page: the answer style", () => {
     render(<SettingsPage />);
     await screen.findByLabelText("Answer style");
 
-    fireEvent.change(screen.getByLabelText("Display theme"), { target: { value: "dark" } });
+    fireEvent.change(screen.getByLabelText("Display theme"), {
+      target: { value: "dark" },
+    });
     save();
 
     await screen.findByText("Saved");
@@ -245,11 +268,15 @@ describe("answer page: the style line", () => {
   it("shows the Simple line right after the Checked line and before the removed list", async () => {
     render(<AnswerPage />);
     const checked = await screen.findByText(CHECKED_LINE);
-    const line = screen.getByText("Style: Simple · 46 words · longest sentence: 22 words");
+    const line = screen.getByText(
+      "Style: Simple · 46 words · longest sentence: 22 words",
+    );
 
     expect(checked.nextElementSibling).toBe(line);
     expect(line.nextElementSibling?.tagName).toBe("DETAILS");
-    within(line.nextElementSibling as HTMLElement).getByText("What was removed and why");
+    within(line.nextElementSibling as HTMLElement).getByText(
+      "What was removed and why",
+    );
   });
 
   it("shows the Detailed line with the API's counts", async () => {
@@ -260,7 +287,9 @@ describe("answer page: the style line", () => {
       longest_sentence_words: 32,
     });
     render(<AnswerPage />);
-    await screen.findByText("Style: Detailed · 62 words · longest sentence: 32 words");
+    await screen.findByText(
+      "Style: Detailed · 62 words · longest sentence: 32 words",
+    );
   });
 
   it("follows every sentence of a Simple answer with its marker and shows the Checked line", async () => {
@@ -276,7 +305,9 @@ describe("answer page: the style line", () => {
       expect(marker).toHaveAccessibleName(
         `Source ${citation.citation_number}: ${citation.citation}`,
       );
-      expect(span.textContent).toBe(`${sentence.text}[${citation.citation_number}] `);
+      expect(span.textContent).toBe(
+        `${sentence.text}[${citation.citation_number}] `,
+      );
     });
   });
 
@@ -306,7 +337,9 @@ describe("saved-answer page: the style line", () => {
   it("shows the same line right under its Checked line", async () => {
     render(<SavedAnswerPage />);
     const checked = await screen.findByText(CHECKED_LINE);
-    const line = screen.getByText("Style: Simple · 46 words · longest sentence: 22 words");
+    const line = screen.getByText(
+      "Style: Simple · 46 words · longest sentence: 22 words",
+    );
     expect(checked.nextElementSibling).toBe(line);
     expect(line.nextElementSibling?.tagName).toBe("DETAILS");
   });
@@ -322,13 +355,19 @@ describe("saved-answer page: the style line", () => {
 
 describe("the style line component", () => {
   it("renders nothing without a style and without words", () => {
-    const { container } = render(<AnswerStyleLine wordCount={0} longestSentenceWords={0} />);
+    const { container } = render(
+      <AnswerStyleLine wordCount={0} longestSentenceWords={0} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
   it("gives no counts when the answer has no words, even with a longest sentence", () => {
     const { container } = render(
-      <AnswerStyleLine style="simple" wordCount={null} longestSentenceWords={22} />,
+      <AnswerStyleLine
+        style="simple"
+        wordCount={null}
+        longestSentenceWords={22}
+      />,
     );
     const paragraphs = container.querySelectorAll("p");
     expect(paragraphs).toHaveLength(1);

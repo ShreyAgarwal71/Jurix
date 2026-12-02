@@ -40,6 +40,7 @@ def error_response(
 
 
 ERROR_MESSAGES = {
+    "problem_report_not_found": "Problem report not found. Refresh the reports list.",
     "feedback_target_not_found": "Feedback could not be saved because the answer or explanation is unavailable. Reopen the item.",
     "research_query_busy": "This research request is still processing. Wait for it to finish, then try again.",
     "database_unavailable": "The database could not be reached. Try again.",

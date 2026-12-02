@@ -177,40 +177,52 @@ def test_upsert_and_own_reload_preserve_answer_content(state):
 def test_invalid_and_foreign_targets_and_admin_refusal(state):
     _, client, _, other, answer, *_ = state
 
-    assert client.post(
-        "/feedback",
-        json=payload(answer, rating="down"),
-    ).status_code == 422
+    assert (
+        client.post(
+            "/feedback",
+            json=payload(answer, rating="down"),
+        ).status_code
+        == 422
+    )
 
-    assert client.post(
-        "/feedback",
-        json=payload(
-            answer,
-            rating="down",
-            reason="other",
-            comment="🏠" * 501,
-        ),
-    ).status_code == 422
+    assert (
+        client.post(
+            "/feedback",
+            json=payload(
+                answer,
+                rating="down",
+                reason="other",
+                comment="🏠" * 501,
+            ),
+        ).status_code
+        == 422
+    )
 
-    assert client.post(
-        "/feedback",
-        json=payload(
-            answer,
-            rating="down",
-            reason="other",
-            comment="🏠" * 500,
-        ),
-    ).status_code == 200
+    assert (
+        client.post(
+            "/feedback",
+            json=payload(
+                answer,
+                rating="down",
+                reason="other",
+                comment="🏠" * 500,
+            ),
+        ).status_code
+        == 200
+    )
 
-    assert client.post(
-        "/feedback",
-        json=payload(
-            answer,
-            rating="down",
-            reason="other",
-            comment="bad\x00",
-        ),
-    ).status_code == 422
+    assert (
+        client.post(
+            "/feedback",
+            json=payload(
+                answer,
+                rating="down",
+                reason="other",
+                comment="bad\x00",
+            ),
+        ).status_code
+        == 422
+    )
 
     app.dependency_overrides[get_current_user] = lambda: other
     assert client.post("/feedback", json=payload(answer)).status_code == 404
@@ -220,15 +232,18 @@ def test_invalid_and_foreign_targets_and_admin_refusal(state):
 def test_explanation_and_clause_answer_read_and_admin_live_metadata(state):
     db, client, _, _, _answer, doc, explanation, question = state
 
-    assert client.post(
-        "/feedback",
-        json=payload(
-            explanation,
-            "explanation",
-            rating="down",
-            reason="other",
-        ),
-    ).status_code == 200
+    assert (
+        client.post(
+            "/feedback",
+            json=payload(
+                explanation,
+                "explanation",
+                rating="down",
+                reason="other",
+            ),
+        ).status_code
+        == 200
+    )
 
     assert client.post("/feedback", json=payload(question)).status_code == 200
 
@@ -238,9 +253,7 @@ def test_explanation_and_clause_answer_read_and_admin_live_metadata(state):
     assert stored["explanation_id"] == explanation.id
     assert stored["my_feedback"]["rating"] == "down"
 
-    questions = client.get(
-        f"/documents/{doc.id}/questions"
-    ).json()["questions"]
+    questions = client.get(f"/documents/{doc.id}/questions").json()["questions"]
     assert questions[0]["my_feedback"]["rating"] == "up"
 
     doc.title = "Renamed lease"
@@ -253,14 +266,8 @@ def test_explanation_and_clause_answer_read_and_admin_live_metadata(state):
     }
     assert body["reason_counts"]["other"] == 1
     assert body["reason_counts"]["hard_to_understand"] == 0
-    assert all(
-        item["target"]["document_title"] == "Renamed lease"
-        for item in body["latest"]
-    )
-    assert all(
-        item["target"]["clause_position"] == 1
-        for item in body["latest"]
-    )
+    assert all(item["target"]["document_title"] == "Renamed lease" for item in body["latest"])
+    assert all(item["target"]["clause_position"] == 1 for item in body["latest"])
     assert "user_id" not in str(body)
     assert "email" not in str(body)
 
@@ -273,10 +280,13 @@ def test_deleting_targets_cascades_ratings_and_unpublished_refused(state):
         (question, "answer"),
         (explanation, "explanation"),
     ]:
-        assert client.post(
-            "/feedback",
-            json=payload(row, kind),
-        ).status_code == 200
+        assert (
+            client.post(
+                "/feedback",
+                json=payload(row, kind),
+            ).status_code
+            == 200
+        )
 
     answer.status = "insufficient_support"
     answer.sentences = []
@@ -302,9 +312,7 @@ def test_deleting_targets_cascades_ratings_and_unpublished_refused(state):
 def test_admin_latest_is_limited_and_defaults_include_zeros(state):
     db, client, owner, _, answer, *_ = state
 
-    assert client.get(
-        "/admin/feedback"
-    ).json()["reason_counts"]["other"] == 0
+    assert client.get("/admin/feedback").json()["reason_counts"]["other"] == 0
 
     for _ in range(53):
         row = Answer(
@@ -364,10 +372,13 @@ def test_account_cleanup_removes_ratings_without_removing_another_account(state)
         (question, "answer"),
         (explanation, "explanation"),
     ]:
-        assert client.post(
-            "/feedback",
-            json=payload(row, kind),
-        ).status_code == 200
+        assert (
+            client.post(
+                "/feedback",
+                json=payload(row, kind),
+            ).status_code
+            == 200
+        )
 
     remove_local_rows(db, owner.clerk_user_id)
     db.commit()
@@ -452,15 +463,21 @@ def test_replacement_updates_totals_and_reason_counts_without_an_extra_vote(stat
 def test_invalid_reason_and_spoofed_owner_are_rejected(state):
     _, client, _, other, answer, *_ = state
 
-    assert client.post(
-        "/feedback",
-        json=payload(answer, rating="down", reason="unknown"),
-    ).status_code == 422
+    assert (
+        client.post(
+            "/feedback",
+            json=payload(answer, rating="down", reason="unknown"),
+        ).status_code
+        == 422
+    )
 
-    assert client.post(
-        "/feedback",
-        json=payload(answer, user_id=other.clerk_user_id),
-    ).status_code == 422
+    assert (
+        client.post(
+            "/feedback",
+            json=payload(answer, user_id=other.clerk_user_id),
+        ).status_code
+        == 422
+    )
 
     empty = client.post(
         "/feedback",

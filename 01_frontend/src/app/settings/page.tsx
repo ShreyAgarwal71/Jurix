@@ -15,6 +15,7 @@ import {
   type Theme,
 } from "@/lib/settings";
 import { DeleteAccount } from "./delete-account";
+import { MyProblemReports } from "./my-reports";
 import { THEME_CHANGED } from "../components/theme-sync";
 import { ErrorNotice } from "../components/error-notice";
 import { Checkbox, Loading, PageHead } from "../components/ui";
@@ -349,6 +350,7 @@ export default function SettingsPage() {
           </section>
         )}
 
+        {settings && <MyProblemReports />}
         <DeleteAccount />
       </div>
     </>
