@@ -58,7 +58,9 @@ function ResearchNavigation({ pathname, onNavigate }: {
   }, [open]);
 
   return (
-    <div ref={root} className="jx-research-nav">
+    <div ref={root} className="jx-research-nav" onBlur={(event) => {
+      if (event.relatedTarget instanceof Node && !root.current?.contains(event.relatedTarget)) setOpen(false);
+    }}>
       <Link href="/research" aria-current={isCurrent(pathname, "/research") ? "page" : undefined} onClick={onNavigate}>
         Research
       </Link>
@@ -86,6 +88,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const [account, setAccount] = useState<Account | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const signedIn = isLoaded && isSignedIn;
   const hidden = pathname.startsWith("/authentication");
 
@@ -113,6 +116,17 @@ export function SiteHeader() {
     void load();
     return () => { active = false; };
   }, [getToken, isLoaded, isSignedIn, userId, hidden]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || document.querySelector("#jx-mobile-nav .jx-research-menu")) return;
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [menuOpen]);
 
   const currentAccount = account?.userId === userId ? account : null;
   const links = signedIn ? [...PRIMARY_LINKS, ...(currentAccount?.admin ? [ADMIN_LINK] : [])] : [];
@@ -151,7 +165,7 @@ export function SiteHeader() {
               <Link href="/authentication/sign-in" className="jx-btn jx-btn-sm jx-btn-primary">Sign in</Link>
             )}
           </div>}
-          {isLoaded && <button type="button" className="jx-btn jx-btn-sm jx-menu-button"
+          {isLoaded && <button ref={menuButton} type="button" className="jx-btn jx-btn-sm jx-menu-button"
             aria-expanded={menuOpen} aria-controls="jx-mobile-nav"
             onClick={() => setMenuOpen((open) => !open)}>
             {menuOpen ? "Close" : "Menu"}
