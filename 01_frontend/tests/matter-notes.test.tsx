@@ -81,6 +81,14 @@ beforeEach(() => {
   vi.resetAllMocks();
   stored = [];
 
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+
   mocks.getToken.mockResolvedValue("token");
 
   mocks.api.mockImplementation(
@@ -280,6 +288,35 @@ it("deletes only after confirmation and keeps the note when cancelled", async ()
   });
 
   expect(stored).toEqual([]);
+});
+
+it("asks in a dialog that keeps Tab inside it and closes on Escape without deleting", async () => {
+  stored = [note("note-1", "Keep me")];
+
+  render(<MatterNotes matterId="matter-1" />);
+
+  const trigger = await screen.findByRole("button", { name: "Delete Keep me" });
+  trigger.focus();
+  fireEvent.click(trigger);
+
+  const dialog = screen.getByRole("dialog", { name: "Delete this note?" });
+  const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+  const confirm = within(dialog).getByRole("button", { name: "Confirm delete" });
+  expect(dialog).toHaveAttribute("open");
+  expect(cancel).toHaveFocus();
+
+  confirm.focus();
+  fireEvent.keyDown(confirm, { key: "Tab" });
+  expect(cancel).toHaveFocus();
+  fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true });
+  expect(confirm).toHaveFocus();
+
+  fireEvent.keyDown(confirm, { key: "Escape" });
+
+  expect(dialog).not.toHaveAttribute("open");
+  expect(trigger).toHaveFocus();
+  expect(screen.getByRole("heading", { name: "Keep me" })).toBeInTheDocument();
+  expect(mocks.api.mock.calls.filter(([, , options]) => options?.method === "DELETE")).toHaveLength(0);
 });
 
 it("sorts an unsorted response newest first and uses each first line as its title", async () => {

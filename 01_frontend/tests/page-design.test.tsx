@@ -1,12 +1,13 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/lib/api";
 import { SiteShell } from "../src/app/components/site-shell";
 import Home from "../src/app/page";
 import ResearchPage from "../src/app/research/page";
 import ResultsPage from "../src/app/research/results/page";
+import AnswerPage from "../src/app/research/answer/page";
 import HistoryPage from "../src/app/research/history/page";
 import MattersPage from "../src/app/matters/page";
 import DocumentsPage from "../src/app/documents/page";
@@ -17,7 +18,8 @@ import StatuteStatusPage from "../src/app/admin/statute-status/page";
 // Tests that every page is in the shared design (US-03-B-02, T-108): each page renders inside
 // the shell with one h1, its controls come from the shared component set, no page source keeps
 // the Sprint 2 button and input styles, and each empty, loading and error state renders with
-// the shared states.
+// the shared states. The research flow shares one layout, and a search, an upload and the matter
+// board each start from one link on the home page or the header (NFR-09).
 
 const mocks = vi.hoisted(() => ({
   pathname: "/",
@@ -63,6 +65,7 @@ const PAGES: [string, string, () => React.ReactElement][] = [
   ["/", "Welcome back, Rachel.", () => <Home />],
   ["/research", "Start your research", () => <ResearchPage />],
   ["/research/results", "Research results", () => <ResultsPage />],
+  ["/research/answer", "What the law says", () => <AnswerPage />],
   ["/research/history", "Past searches", () => <HistoryPage />],
   ["/matters", "Matters", () => <MattersPage />],
   ["/documents", "Documents", () => <DocumentsPage />],
@@ -193,5 +196,68 @@ describe("each state in the shared design", () => {
       return found!;
     });
     expect(action.classList.contains("jx-btn-primary")).toBe(true);
+  });
+});
+
+describe("the research flow in one layout", () => {
+  it.each([
+    ["/research", "Start your research", () => <ResearchPage />, "src/app/research/page.tsx"],
+    ["/research/results", "Research results", () => <ResultsPage />, "src/app/research/results/page.tsx"],
+    ["/research/answer", "What the law says", () => <AnswerPage />, "src/app/research/answer/page.tsx"],
+  ] as const)("%s has the reading width, the shared heading and the steps", async (pathname, title, page, file) => {
+    renderPage(pathname, page);
+    const heading = await screen.findByRole("heading", { level: 1, name: title });
+
+    const column = heading.closest(".jx-read")!;
+    expect(column.parentElement!.classList.contains("jx-container")).toBe(true);
+    expect(column.classList.contains("mx-auto")).toBe(true);
+    expect(heading.closest(".jx-page-head")).toBeTruthy();
+    const source = readFileSync(file, "utf8");
+    expect(source).toContain("<ResearchSteps current=");
+    expect(source).toContain('<div className="jx-form-actions">');
+  });
+});
+
+describe("main tasks in at most three clicks (NFR-09)", () => {
+  it("reaches research, upload and the matter board in one click from home", async () => {
+    renderPage("/", () => <Home />);
+    await screen.findByRole("heading", { level: 1, name: "Welcome back, Rachel." });
+    const tiles = within(screen.getByRole("navigation", { name: "Get started" }));
+    expect(tiles.getByRole("link", { name: "Start research" }).getAttribute("href")).toBe("/research");
+    expect(tiles.getByRole("link", { name: "Upload a document" }).getAttribute("href")).toBe("/documents");
+    const header = within(screen.getByRole("navigation", { name: "Primary" }));
+    expect(header.getByRole("link", { name: "Matters" }).getAttribute("href")).toBe("/matters");
+  });
+
+  it("saves a search with the form's own button, the second click", async () => {
+    renderPage("/research", () => <ResearchPage />);
+    const form = (await screen.findByLabelText("Jurisdiction")).closest("form")!;
+    expect(within(form).getByRole("button", { name: "Save research request" }).getAttribute("type")).toBe("submit");
+  });
+
+  it("uploads with the file field and Upload document on the page, the second and third clicks", async () => {
+    renderPage("/documents", () => <DocumentsPage />);
+    const file = await screen.findByLabelText("Contract file");
+    expect(file.getAttribute("type")).toBe("file");
+    const form = file.closest("form")!;
+    expect(within(form).getByRole("button", { name: "Upload document" }).getAttribute("type")).toBe("submit");
+  });
+
+  it("shows the matter board on the Matters page itself", async () => {
+    mocks.routes["/matters"] = [
+      {
+        id: "matter-1",
+        name: "Deposit dispute",
+        description: null,
+        jurisdiction: null,
+        status: "open",
+        tags: [],
+        research_query_id: null,
+        created_at: "2026-10-24T14:00:00Z",
+        updated_at: "2026-10-25T14:00:00Z",
+      },
+    ];
+    renderPage("/matters", () => <MattersPage />);
+    expect((await screen.findByRole("link", { name: /Deposit dispute/ })).getAttribute("href")).toBe("/matters/matter-1");
   });
 });

@@ -7,10 +7,12 @@ import { useEffect, useState } from "react";
 import { noteTitle, renderMarkdown } from "@/lib/markdown";
 import { createNote, deleteNote, getNotes, updateNote, type MatterNote } from "@/lib/notes";
 import { NoteEditor } from "./note-editor";
-import { Loading } from "@/app/components/ui";
+import { Dialog, Loading } from "@/app/components/ui";
 
 // The notes inside a matter (US-03-F, T-63), newest first, each titled by its first line. A note
 // is written in Markdown, edited in place, and deleted only after a confirmation.
+// The confirmation is a dialog (US-03-B-03): Tab stays inside it and Escape closes it without
+// deleting.
 
 function newestFirst(notes: MatterNote[]): MatterNote[] {
   return [...notes].sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -76,6 +78,14 @@ export function MatterNotes({ matterId }: { matterId: string }) {
     } finally { setDeleting(false); }
   }
 
+  function cancelDelete() {
+    if (deleting) return;
+    setConfirming(null);
+    setDeleteError("");
+  }
+
+  const confirmingNote = notes?.find((note) => note.id === confirming);
+
   return (
     <section aria-labelledby="matter-notes" className="jx-stack">
       <h2 id="matter-notes">Notes</h2>
@@ -102,7 +112,6 @@ export function MatterNotes({ matterId }: { matterId: string }) {
           onCancel={() => setWriting(false)}
         />
       )}
-      {deleteError && <ErrorNotice error={deleteError} onRetry={confirming ? () => remove(confirming) : undefined} retrying={deleting} />}
       {notes && notes.length === 0 && !writing && <p>No notes in this matter yet.</p>}
       {notes && notes.length > 0 && (
         <ul className="jx-stack">
@@ -128,52 +137,53 @@ export function MatterNotes({ matterId }: { matterId: string }) {
                       </>
                     )}
                   </p>
-                  {confirming === note.id ? (
-                    <div className="jx-small flex flex-wrap items-center gap-3">
-                      <p>Delete this note?</p>
-                      <button
-                        type="button"
-                        className="jx-btn jx-btn-sm"
-                        disabled={deleting}
-                        onClick={() => remove(note.id)}
-                      >
-                        {deleting ? "Deleting…" : "Confirm delete"}
-                      </button>
-                      <button
-                        type="button"
-                        className="jx-btn jx-btn-sm"
-                        disabled={deleting}
-                        onClick={() => setConfirming(null)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="jx-small jx-actions">
-                      <button
-                        type="button"
-                        className="jx-btn jx-btn-sm jx-btn-ghost"
-                        aria-label={`Edit ${noteTitle(note.body)}`}
-                        onClick={() => { setEditing(note.id); setConfirming(null); }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="jx-btn jx-btn-sm jx-btn-ghost"
-                        aria-label={`Delete ${noteTitle(note.body)}`}
-                        onClick={() => { setConfirming(note.id); setDeleteError(""); }}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  )}
+                  <div className="jx-small jx-actions">
+                    <button
+                      type="button"
+                      className="jx-btn jx-btn-sm jx-btn-ghost"
+                      aria-label={`Edit ${noteTitle(note.body)}`}
+                      onClick={() => setEditing(note.id)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="jx-btn jx-btn-sm jx-btn-ghost"
+                      aria-label={`Delete ${noteTitle(note.body)}`}
+                      onClick={() => { setConfirming(note.id); setDeleteError(""); }}
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </>
               )}
             </li>
           ))}
         </ul>
       )}
+      <Dialog
+        open={confirmingNote !== undefined}
+        onClose={cancelDelete}
+        title="Delete this note?"
+        actions={
+          <>
+            <button type="button" className="jx-btn" disabled={deleting} onClick={cancelDelete}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="jx-btn jx-btn-danger jx-btn-solid"
+              disabled={deleting}
+              onClick={() => confirming && remove(confirming)}
+            >
+              {deleting ? "Deleting…" : "Confirm delete"}
+            </button>
+          </>
+        }
+      >
+        {confirmingNote && <p className="wrap-break-word">{noteTitle(confirmingNote.body)}</p>}
+        {deleteError && <ErrorNotice error={deleteError} onRetry={confirming ? () => remove(confirming) : undefined} retrying={deleting} />}
+      </Dialog>
     </section>
   );
 }
