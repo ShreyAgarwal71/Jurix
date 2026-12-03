@@ -377,3 +377,16 @@ it("12. offers no Ask again when the server lists no broaden_scope or suggests n
   expect(card(2).getByText(noAnswer.cannot_answer!.reason)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Ask again/ })).toBeNull();
 });
+
+it("13. shows a failed request's message with its Reference line", async () => {
+  mocks.listClauseQuestions.mockResolvedValue([]);
+  mocks.askClauseQuestion.mockRejectedValueOnce(new ApiError(
+    "The answer took too long. Try again.", 504, "answer_timeout", [], { requestId: "req-ask" },
+  ));
+  renderList();
+  await settle();
+  askIn(1, LATE_FEE);
+  await settle();
+  expect(card(1).getByRole("alert").textContent).toBe("The answer took too long. Try again.");
+  expect(card(1).getByText("Reference: answer_timeout, request req-ask")).toBeTruthy();
+});

@@ -39,6 +39,7 @@ export function ClauseLaw({
       {lookup.status === "results_found" && lookup.retrieval_id && (
         <ul className="jx-stack">
           {lookup.sources.map((source) => (
+            // The excerpt is cut to one line; the full passage is on the source page.
             <li key={source.source_id}>
               <Link
                 className="jx-link"
@@ -46,7 +47,7 @@ export function ClauseLaw({
               >
                 {source.citation || source.title}
               </Link>
-              <p className="jx-small">{source.excerpt}</p>
+              <p className="jx-small line-clamp-1">{source.excerpt}</p>
             </li>
           ))}
         </ul>

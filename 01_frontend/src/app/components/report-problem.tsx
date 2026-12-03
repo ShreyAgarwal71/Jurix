@@ -9,6 +9,7 @@ import {
   sendProblemReport,
   type ReportContext,
 } from "@/lib/problem-reports";
+import { historyTime } from "@/lib/research-history";
 import { Dialog } from "./ui";
 import { ErrorNotice } from "./error-notice";
 
@@ -128,7 +129,11 @@ function ReportForm() {
 
                 <div>
                   <dt>Time</dt>
-                  <dd>{context.occurred_at}</dd>
+                  <dd>
+                    <time dateTime={context.occurred_at}>
+                      {historyTime(context.occurred_at)}
+                    </time>
+                  </dd>
                 </div>
 
                 <div>
@@ -153,7 +158,13 @@ function ReportForm() {
                 <div>
                   <dt>Last failed request time</dt>
                   <dd>
-                    {context.last_failure?.occurred_at ?? "None recorded"}
+                    {context.last_failure ? (
+                      <time dateTime={context.last_failure.occurred_at}>
+                        {historyTime(context.last_failure.occurred_at)}
+                      </time>
+                    ) : (
+                      "None recorded"
+                    )}
                   </dd>
                 </div>
               </dl>

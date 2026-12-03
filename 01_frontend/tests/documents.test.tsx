@@ -56,7 +56,7 @@ it("shows limits, document metadata and the correct Open link", async () => {
   const link = await screen.findByRole("link", { name: "Open Lease" });
   expect(link.getAttribute("href")).toBe("/documents/doc-1");
   expect(screen.getByText(/Upload a PDF, DOCX, or TXT file up to 20 MB/)).toBeTruthy();
-  expect(screen.getByText(/1 clauses/)).toBeTruthy();
+  expect(screen.getByText(/\b1 clause · /)).toBeTruthy();
 });
 
 it("shows a meaningful empty list", async () => {
@@ -145,13 +145,18 @@ it.each(["lease.pdf", "lease.docx", "lease.TXT"])("uploads %s and refreshes afte
   expect(onSaved).toHaveBeenCalledTimes(1);
 });
 
-it.each(["unsupported", "oversize", "empty"])("rejects an %s file before the API call", async (kind) => {
+// The unsupported and oversize sentences are the API's own for the same refusals.
+it.each([
+  ["unsupported", "Upload failed: unsupported file type. Choose a PDF, DOCX, or TXT file."],
+  ["oversize", "Upload failed: file over 20 MB. Try a smaller file."],
+  ["empty", "The selected file is empty. Choose another file."],
+])("rejects an %s file before the API call", async (kind, message) => {
   render(<DocumentUploadForm onSaved={vi.fn()} />);
   const file = new File(kind === "empty" ? [] : ["Fixture"], kind === "unsupported" ? "image.png" : "lease.txt");
   if (kind === "oversize") Object.defineProperty(file, "size", { value: 20000001 });
   fireEvent.change(screen.getByLabelText("Contract file"), { target: { files: [file] } });
   fireEvent.click(screen.getByRole("button", { name: "Upload document" }));
-  await screen.findByRole("alert");
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", message);
   expect(mocks.uploadDocument).not.toHaveBeenCalled();
 });
 
@@ -208,7 +213,7 @@ it("keeps the document-not-found heading and server reference without a retry", 
   ));
   render(<DocumentPage />);
   expect(await screen.findByRole("heading", {name: "Document not found"})).toBeTruthy();
-  expect(screen.getByRole("alert").textContent).toContain("Return to your documents list.");
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByText("Reference: document_not_found, request req-missing")).toBeTruthy();
   expect(screen.queryByRole("button", {name: "Try again"})).toBeNull();
 });
@@ -272,7 +277,7 @@ it("does not offer a retry for an unsupported upload", async () => {
   const file=new File(["image"], "image.png", {type:"image/png"});
   fireEvent.change(screen.getByLabelText("Contract file"),{target:{files:[file]}});
   fireEvent.click(screen.getByRole("button",{name:"Upload document"}));
-  expect(await screen.findByRole("alert")).toHaveProperty("textContent","Choose a PDF, DOCX, or TXT file.");
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent","Upload failed: unsupported file type. Choose a PDF, DOCX, or TXT file.");
   expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
   expect(mocks.uploadDocument).not.toHaveBeenCalled();
 });

@@ -22,7 +22,9 @@ def error_response(
     message: str,
     details: list | None = None,
     headers: Mapping[str, str] | None = None,
+    extra: Mapping[str, object] | None = None,
 ) -> JSONResponse:
+    # extra adds fields beside the standard four; the advice check uses it for its rules.
     return JSONResponse(
         status_code=status,
         headers=headers,
@@ -32,6 +34,7 @@ def error_response(
                 "message": message,
                 "retryable": ERROR_RETRYABLE.get(code, status in RETRYABLE_STATUSES),
                 "details": details or [],
+                **(extra or {}),
             },
             "request_id": str(uuid4()),
             "disclaimer": "Research, not legal advice.",
@@ -42,6 +45,7 @@ def error_response(
 ERROR_MESSAGES = {
     "problem_report_not_found": "Problem report not found. Refresh the reports list.",
     "feedback_target_not_found": "Feedback could not be saved because the answer or explanation is unavailable. Reopen the item.",
+    "feedback_item_not_found": "The rated answer or explanation is no longer available. Return to the feedback list.",
     "research_query_busy": "This research request is still processing. Wait for it to finish, then try again.",
     "database_unavailable": "The database could not be reached. Try again.",
     "database_setup_required": (
@@ -133,6 +137,7 @@ ERROR_MESSAGES = {
         "remaining clauses."
     ),
     "answer_check_unavailable": "The advice check is temporarily unavailable. Try again.",
+    "advice_language_detected": "This answer was flagged for advice-style wording and held back.",
     "internal_error": (
         "The request failed because of an unexpected server error. "
         "Report the problem using its reference."

@@ -71,15 +71,25 @@ describe("site frame", () => {
     expect(document.getElementById("content")!.textContent).toBe("Page content");
   });
 
-  it.each(["/authentication/sign-in", "/authentication/sign-up", "/drafts/home", "/landing"])(
-    "leaves %s in its own design",
+  it.each(["/authentication/sign-in", "/authentication/sign-up"])(
+    "keeps %s in its own design, with the footer under it",
     (route) => {
       renderAt(route);
       expect(screen.getByText("Page content")).toBeTruthy();
       expect(screen.queryByRole("banner")).toBeNull();
-      expect(screen.queryByRole("contentinfo")).toBeNull();
+      expect(screen.queryByRole("link", { name: "Skip to content" })).toBeNull();
+      const footer = screen.getByRole("contentinfo");
+      expect(within(footer).getByText("Research, not legal advice.")).toBeTruthy();
+      expect(within(footer).getByRole("link", { name: "Research terms" }).getAttribute("href")).toBe("/terms");
     },
   );
+
+  it.each(["/drafts/home", "/landing"])("leaves %s in its own design", (route) => {
+    renderAt(route);
+    expect(screen.getByText("Page content")).toBeTruthy();
+    expect(screen.queryByRole("banner")).toBeNull();
+    expect(screen.queryByRole("contentinfo")).toBeNull();
+  });
 
   it("starts with a Skip to content link to the page container", () => {
     renderAt("/research");

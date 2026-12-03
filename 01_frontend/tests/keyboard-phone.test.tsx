@@ -275,6 +275,17 @@ describe("focus order", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it("leaves the closing to the page when the browser cancels the dialog", () => {
+    const onClose = vi.fn();
+    render(<Dialog open onClose={onClose} title="Delete this note?"><button type="button">Confirm delete</button></Dialog>);
+    const cancel = new Event("cancel", { cancelable: true });
+
+    fireEvent(document.querySelector("dialog")!, cancel);
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(cancel.defaultPrevented).toBe(true);
+  });
+
   it("keeps Tab inside the walkthrough's box", async () => {
     render(<Walkthrough onClose={vi.fn()} />);
     const box = await screen.findByRole("dialog");

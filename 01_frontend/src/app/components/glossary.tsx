@@ -18,6 +18,7 @@ import {
   termKey,
   type GlossaryTerm,
 } from "@/lib/glossary";
+import { escapeBelongsToDialog } from "@/lib/modal";
 
 // Glossary marks in prose (US-01-I, T-138). A term is underlined once per page, at its first
 // appearance (acceptance criterion 58). So every piece of prose that may carry marks registers
@@ -152,7 +153,8 @@ function TermMark({ text, term }: { text: string; term: GlossaryTerm }) {
       if (!button.current?.contains(event.target as Node)) setMode("auto");
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setMode(shownByStylesheet(button.current) ? "closed" : "auto");
+      if (event.key !== "Escape" || escapeBelongsToDialog(event, button.current)) return;
+      setMode(shownByStylesheet(button.current) ? "closed" : "auto");
     }
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);

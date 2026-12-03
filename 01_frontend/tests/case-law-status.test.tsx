@@ -260,6 +260,35 @@ describe("case-law status page", () => {
     expect(decided?.textContent).toBe("Jun 30, 2026");
   });
 
+  it("prints a sample's case name once when its citation already starts with it", async () => {
+    const aegean = {
+      ...STATUS.samples[0],
+      source_id: "7",
+      title: "Aegean LLC v. Taggart",
+      citation: "Aegean LLC v. Taggart, No. 24A-PL-2270 (Ind. Ct. App. May 30, 2025)",
+    };
+    answer({ ...STATUS, samples: [aegean, STATUS.samples[1]] });
+    render(<CaseLawStatusPage />);
+    const name = await screen.findByText("Aegean LLC v. Taggart");
+    const line = name.closest("li")!.textContent!;
+    expect(line.split("Aegean LLC v. Taggart").length - 1).toBe(1);
+    expect(line).toContain("Aegean LLC v. Taggart, No. 24A-PL-2270 (Ind. Ct. App. May 30, 2025)");
+    // A reporter citation doesn't hold the name, so that sample reads as before.
+    const livingston = screen.getByText("Lisa Livingston v. State of Indiana").closest("li")!.textContent!;
+    expect(livingston).toContain("Lisa Livingston v. State of Indiana, 113 N.E.3d 611 (");
+  });
+
+  it("prints a search hit's case name once when its citation already starts with it", async () => {
+    render(<CaseLawStatusPage />);
+    const box = await screen.findByLabelText("Words to search for");
+    fireEvent.change(box, { target: { value: "unpaid rent" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const name = await screen.findByText("Hunter Warfield, Inc. v. Alexandra Mai");
+    const hit = name.closest("li")!.textContent!;
+    expect(hit.split("Hunter Warfield, Inc. v. Alexandra Mai").length - 1).toBe(1);
+    expect(hit).toContain("No. 25A-CT-48 (Ind. Ct. App. Sept. 30, 2026)");
+  });
+
   it("tells a signed-in user without the admin role, and never asks for the status", async () => {
     // Any other request would get the report, so a second call would show up below.
     mocks.apiRequest.mockImplementation(async (path: string) => {

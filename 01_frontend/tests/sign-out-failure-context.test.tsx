@@ -13,6 +13,7 @@ it("clears diagnostics before sign-out redirects", () => {
   recordFailure("source_not_found", "req-private");
   mocks.signOut.mockImplementation(() => {
     expect(getLastFailure()).toBeNull();
+    expect(sessionStorage.getItem("jurix:last-failure")).toBeNull();
     return Promise.resolve();
   });
   render(<SignOutButton />);

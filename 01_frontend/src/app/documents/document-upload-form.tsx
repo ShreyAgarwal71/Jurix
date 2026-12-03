@@ -40,13 +40,14 @@ export function DocumentUploadForm({ onSaved }: Props) {
 
     const extension = file.name.split(".").pop()?.toLowerCase();
 
+    // These two sentences are the API's own for the same refusals (app/core/errors.py).
     if (!extension || !ALLOWED_EXTENSIONS.has(extension)) {
-      setError(new Error("Choose a PDF, DOCX, or TXT file."));
+      setError(new Error("Upload failed: unsupported file type. Choose a PDF, DOCX, or TXT file."));
       return;
     }
 
     if (file.size > MAX_FILE_BYTES) {
-      setError(new Error("The file exceeds the 20 MB limit. Choose a smaller file."));
+      setError(new Error("Upload failed: file over 20 MB. Try a smaller file."));
       return;
     }
 

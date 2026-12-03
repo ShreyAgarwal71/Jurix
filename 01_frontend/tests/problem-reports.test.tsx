@@ -11,11 +11,13 @@ import { ReportProblemButton } from "../src/app/components/report-problem";
 import { MyProblemReports } from "../src/app/settings/my-reports";
 import AdminReportsPage from "../src/app/admin/problem-reports/page";
 import { ApiError } from "../src/lib/api";
+import { REPORTS_CHANGED } from "../src/lib/problem-reports";
 import {
   clearLastFailure,
   getLastFailure,
   recordFailure,
 } from "../src/lib/failure-context";
+import { historyTime } from "../src/lib/research-history";
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
@@ -59,6 +61,13 @@ const row = {
   browser: "Test browser",
   last_failure: null,
 };
+
+// The <time> element shown next to a label, or null when there is none.
+function timeFor(label: string) {
+  return screen
+    .getByText(label, { selector: "dt" })
+    .nextElementSibling?.querySelector("time") ?? null;
+}
 
 function openForm() {
   render(<ReportProblemButton />);
@@ -143,6 +152,32 @@ it("shows captured context, removes query/fragment values and confirms the refer
     "occurred_at",
     "page_address",
   ]);
+});
+
+it("shows the form's times in the reader's own time and sends the ISO text", async () => {
+  recordFailure("classification_timeout", "req-123");
+  const failure = getLastFailure()!;
+
+  openForm();
+
+  const time = timeFor("Time")!;
+  expect(time.dateTime).toMatch(/Z$/);
+  expect(time.textContent).toBe(historyTime(time.dateTime));
+
+  const failed = timeFor("Last failed request time")!;
+  expect(failed.dateTime).toBe(failure.occurred_at);
+  expect(failed.textContent).toBe(historyTime(failure.occurred_at));
+
+  fireEvent.change(screen.getByLabelText("Description"), {
+    target: { value: "The labels stopped loading." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+  await screen.findByText("Report sent. Reference R-123.");
+
+  const sent = JSON.parse(mocks.api.mock.calls[0][2].body);
+  expect(sent.occurred_at).toBe(time.dateTime);
+  expect(sent.last_failure.occurred_at).toBe(failure.occurred_at);
 });
 
 it("blocks invalid description lengths without losing the text or sending anything", () => {
@@ -322,6 +357,35 @@ it("shows admin context and removes a resolved report from the open list", async
   ).toBeNull();
 });
 
+it("shows the admin list's client times in the reader's own time", async () => {
+  const failedAt = "2026-12-01T11:58:00Z";
+  mocks.api.mockResolvedValueOnce({
+    reports: [
+      {
+        ...row,
+        last_failure: {
+          code: "classification_timeout",
+          request_id: "req-123",
+          occurred_at: failedAt,
+        },
+      },
+    ],
+    next_cursor: null,
+  });
+
+  render(<AdminReportsPage />);
+
+  await screen.findByText("R-123");
+
+  const client = timeFor("Client time")!;
+  expect(client.dateTime).toBe(row.occurred_at);
+  expect(client.textContent).toBe(historyTime(row.occurred_at));
+
+  const failed = timeFor("Last failed request time")!;
+  expect(failed.dateTime).toBe(failedAt);
+  expect(failed.textContent).toBe(historyTime(failedAt));
+});
+
 it("shows failed resolve errors while retaining the open report", async () => {
   mocks.api
     .mockResolvedValueOnce({
@@ -347,6 +411,72 @@ it("shows failed resolve errors while retaining the open report", async () => {
       name: "Mark R-123 resolved",
     }),
   ).toBeEnabled();
+});
+
+it("keeps the admin list on screen while a window focus reads it again", async () => {
+  let finish: (value: unknown) => void = () => {};
+  mocks.api
+    .mockResolvedValueOnce({ reports: [row], next_cursor: null })
+    .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+
+  render(<AdminReportsPage />);
+
+  await screen.findByText("R-123");
+
+  fireEvent.focus(window);
+
+  await waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(2));
+  expect(screen.getByText("R-123")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Mark R-123 resolved" }),
+  ).toBeInTheDocument();
+
+  finish({
+    reports: [{ ...row, report_id: "report-2", reference: "R-124" }],
+    next_cursor: null,
+  });
+
+  await screen.findByText("R-124");
+  expect(screen.queryByText("R-123")).toBeNull();
+});
+
+it("keeps My reports on screen while a sent report reads it again", async () => {
+  let finish: (value: unknown) => void = () => {};
+  mocks.api
+    .mockResolvedValueOnce({ reports: [row], next_cursor: null })
+    .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+
+  render(<MyProblemReports />);
+
+  await screen.findByText("R-123");
+
+  window.dispatchEvent(new Event(REPORTS_CHANGED));
+
+  await waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(2));
+  expect(screen.getByText("R-123")).toBeInTheDocument();
+
+  finish({
+    reports: [{ ...row, report_id: "report-2", reference: "R-124" }],
+    next_cursor: null,
+  });
+
+  await screen.findByText("R-124");
+  expect(screen.queryByText("R-123")).toBeNull();
+});
+
+it("clears a failed load's error when a focus refresh succeeds", async () => {
+  mocks.api
+    .mockRejectedValueOnce(new ApiError("Reports could not be loaded", 503))
+    .mockResolvedValueOnce({ reports: [row], next_cursor: null });
+
+  render(<AdminReportsPage />);
+
+  await screen.findByText("Reports could not be loaded");
+
+  fireEvent.focus(window);
+
+  await screen.findByText("R-123");
+  expect(screen.queryByText("Reports could not be loaded")).toBeNull();
 });
 
 it("filters admin reports and shows the admin rejection to a normal user", async () => {

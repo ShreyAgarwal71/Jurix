@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { clearLastFailure } from "@/lib/failure-context";
+import { escapeBelongsToDialog } from "@/lib/modal";
 import { getSettings } from "@/lib/settings";
 
 type NavLink = { href: string; label: string; tour?: string };
@@ -44,7 +45,7 @@ function ResearchNavigation({ pathname, onNavigate }: {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !escapeBelongsToDialog(event, root.current)) {
         setOpen(false);
         toggle.current?.focus();
       }
@@ -121,6 +122,7 @@ export function SiteHeader() {
     if (!menuOpen) return;
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || document.querySelector("#jx-mobile-nav .jx-research-menu")) return;
+      if (escapeBelongsToDialog(event, menuButton.current)) return;
       setMenuOpen(false);
       menuButton.current?.focus();
     }

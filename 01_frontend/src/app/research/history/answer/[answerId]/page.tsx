@@ -14,6 +14,7 @@ import {
 
 import { AiWritten, Loading, PageHead } from "@/app/components/ui";
 import { DisclaimerBanner } from "../../../../components/disclaimer-banner";
+import { ErrorNotice } from "../../../../components/error-notice";
 import { CannotAnswerPanel } from "../../../../components/cannot-answer-panel";
 import { GlossaryText } from "../../../../components/glossary";
 import { AnswerStyleLine } from "../../../../components/answer-style-line";
@@ -134,30 +135,21 @@ function Saved({ answerId }: { answerId: string }) {
 
   if (error) {
     return (
-      <div className="jx-callout jx-callout-danger">
-        <div>
-          <p role="alert" className="jx-callout-title">
-            {error.message}
-          </p>
+      <div className="jx-stack-sm">
+        <ErrorNotice
+          error={error}
+          onRetry={() => {
+            setError(null);
+            setAttempt((value) => value + 1);
+          }}
+        />
 
-          {error instanceof ApiError &&
-          error.code === "terms_acceptance_required" ? (
-            <Link href="/terms" className="jx-btn jx-btn-sm">
+        {error instanceof ApiError &&
+          error.code === "terms_acceptance_required" && (
+            <Link href="/terms" className="jx-btn jx-btn-sm self-start">
               Open the research terms
             </Link>
-          ) : (
-            <button
-              type="button"
-              className="jx-btn jx-btn-sm"
-              onClick={() => {
-                setError(null);
-                setAttempt((value) => value + 1);
-              }}
-            >
-              Try again
-            </button>
           )}
-        </div>
       </div>
     );
   }

@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 
 import {
   resultsHref,
@@ -123,10 +126,19 @@ export function HistoryComparison({
   result: HistoryRerun;
   description: string;
 }) {
+  const section = useRef<HTMLElement>(null);
+
+  // The comparison renders below a possibly long list: show it and move focus to it.
+  useEffect(() => {
+    section.current?.scrollIntoView({ block: "start" });
+    section.current?.focus({ preventScroll: true });
+  }, [result]);
+
   return (
     <section
+      ref={section}
       aria-labelledby="comparison-title"
-      className="jx-section jx-stack"
+      className="jx-section jx-stack scroll-mt-24"
       tabIndex={-1}
     >
       <h2 id="comparison-title">

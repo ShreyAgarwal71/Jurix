@@ -124,6 +124,13 @@ function DecisionDate({ date }: { date: string }) {
   return <time dateTime={date}>{shown}</time>;
 }
 
+// A newer opinion's stored citation is the docket-number form, which already begins with the
+// case name ("Aegean LLC v. Taggart, No. 24A-PL-2270 (…)"). Printed after the name, it would
+// repeat it, so the name is cut off the front; a reporter citation is returned as it is.
+function citationAfterName(citation: string, name: string | null): string {
+  return name && citation.startsWith(`${name}, `) ? citation.slice(name.length + 2) : citation;
+}
+
 export default function CaseLawStatusPage() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [role, setRole] = useState<string | null>(null); // from /auth/me, once signed in
@@ -250,7 +257,8 @@ function StatusReport({ status }: { status: CaseLawStatus }) {
           <ol>
             {status.samples.map((sample) => (
               <li key={sample.source_id}>
-                <span className="jx-label">{sample.title}</span>, {sample.citation} (
+                <span className="jx-label">{sample.title}</span>,{" "}
+                {citationAfterName(sample.citation, sample.title)} (
                 {sample.court_name}, <DecisionDate date={sample.decision_date} />,{" "}
                 {sample.jurisdiction})
                 {sample.source_url && (
@@ -394,7 +402,7 @@ function TestQuery({ getToken }: { getToken: GetToken }) {
               <span className="jx-label">{hit.title}</span>
               <br />
               <span className="jx-small">
-                {hit.citation} · {hit.court_name} · <DecisionDate date={hit.decision_date} /> ·{" "}
+                {citationAfterName(hit.citation, hit.title)} · {hit.court_name} · <DecisionDate date={hit.decision_date} /> ·{" "}
                 {hit.words_matched} {hit.words_matched === 1 ? "word" : "words"} matched ·{" "}
                 <a className="jx-link" href={hit.source_url} target="_blank" rel="noreferrer">
                   CourtListener ↗

@@ -44,9 +44,15 @@ export function ProblemReportsList({
     setAttempt((value) => value + 1);
   }, []);
 
+  // Read the first page again but keep the list on screen: a click that brings
+  // the window to the front fires "focus" first and must still reach its button.
+  const refresh = useCallback(() => {
+    generation.current += 1;
+    setAttempt((value) => value + 1);
+  }, []);
+
   useEffect(() => {
     mounted.current = true;
-    const refresh = reload;
 
     window.addEventListener(REPORTS_CHANGED, refresh);
     window.addEventListener("focus", refresh);
@@ -56,7 +62,7 @@ export function ProblemReportsList({
       window.removeEventListener(REPORTS_CHANGED, refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [reload]);
+  }, [refresh]);
 
   useEffect(() => {
     let active = true;
@@ -70,7 +76,10 @@ export function ProblemReportsList({
 
         const result = await loadReports(token, admin, status);
 
-        if (active) setPage(result);
+        if (active) {
+          setPage(result);
+          setError(null);
+        }
       } catch (value) {
         if (active) setError(value);
       }
@@ -217,7 +226,11 @@ export function ProblemReportsList({
 
                         <div>
                           <dt>Client time</dt>
-                          <dd>{row.occurred_at}</dd>
+                          <dd>
+                            <time dateTime={row.occurred_at}>
+                              {historyTime(row.occurred_at ?? null)}
+                            </time>
+                          </dd>
                         </div>
 
                         <div>
@@ -242,7 +255,13 @@ export function ProblemReportsList({
                         <div>
                           <dt>Last failed request time</dt>
                           <dd>
-                            {row.last_failure?.occurred_at ?? "None recorded"}
+                            {row.last_failure ? (
+                              <time dateTime={row.last_failure.occurred_at}>
+                                {historyTime(row.last_failure.occurred_at)}
+                              </time>
+                            ) : (
+                              "None recorded"
+                            )}
                           </dd>
                         </div>
                       </dl>

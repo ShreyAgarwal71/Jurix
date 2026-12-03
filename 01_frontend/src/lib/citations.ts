@@ -75,16 +75,21 @@ export function copyText(citation: SourceCitation): string {
   return citation.bluebook ?? citation.display;
 }
 
-// One citation per line, each exact string once, statutes first and then cases, each group in
-// the order the sources first appear. An empty string means there is nothing to copy.
+// One citation per line, each source once, statutes first and then cases, each group in the
+// order the sources first appear (the first line found is the one kept). A statute's citation
+// ends with the year of the corpus's refresh, so an answer saved before a refresh and the
+// statute's own page can give one section with two years: statutes are compared without that
+// year. A case's year is part of its citation, so cases are compared by their exact text. An
+// empty string means there is nothing to copy.
 export function copyAllList(citations: SourceCitation[]): string {
   const seen = new Set<string>();
   const statutes: string[] = [];
   const cases: string[] = [];
   for (const citation of citations) {
     const text = copyText(citation);
-    if (seen.has(text)) continue;
-    seen.add(text);
+    const key = citation.kind === "statute" ? text.replace(/ \(\d{4}\)$/, "") : text;
+    if (seen.has(key)) continue;
+    seen.add(key);
     (citation.kind === "statute" ? statutes : cases).push(text);
   }
   return [...statutes, ...cases].join("\n");

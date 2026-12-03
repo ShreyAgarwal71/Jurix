@@ -141,11 +141,13 @@ def test_batch_stage_selection_counts_ownership_and_query_count(db):
     active.status = "completed"
     db.flush()
     assert document_stages(db, "test-classification-storage", ids)[first.id].name == "failed"
+    # A completed explanation job made at the same time as the failed one ends that failure,
+    # and the smaller id breaks the tie between the two explanation jobs.
     tie = Operation(
         id="stage-aa",
         user_id="test-classification-storage",
         resource_id=first.id,
-        operation="classify_document",
+        operation="explain_document",
         status="completed",
         created_at=now,
     )
@@ -181,3 +183,71 @@ def test_list_and_detail_expose_the_same_stage(db):
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(require_research_user, None)
+
+
+STAGE_USER = "test-classification-storage"
+INTERRUPTED = {"code": "job_interrupted", "message": "Stopped. Try again.", "retryable": True}
+
+
+def add_job(db, document_id, job_id, operation, status, minutes_ago):
+    """Save a job for the document, made `minutes_ago` minutes before now."""
+    from datetime import UTC, datetime, timedelta
+
+    job = Operation(
+        id=job_id,
+        user_id=STAGE_USER,
+        resource_id=document_id,
+        operation=operation,
+        status=status,
+        created_at=datetime.now(UTC) - timedelta(minutes=minutes_ago),
+        error=INTERRUPTED if status == "failed" else None,
+    )
+    db.add(job)
+    db.flush()
+    return job
+
+
+def stage_of(db, document_id):
+    from app.services.document_stages import document_stages
+
+    return document_stages(db, STAGE_USER, [document_id])[document_id]
+
+
+@pytest.mark.parametrize(
+    "failed_operation,later_operation,action",
+    [
+        ("explain_document", "classify_document", "explain"),
+        ("classify_document", "explain_document", "classify"),
+    ],
+)
+def test_db_failure_is_not_hidden_by_a_later_job_of_the_other_kind(
+    db, failed_operation, later_operation, action
+):
+    from tests.test_classification_storage import document
+
+    doc = document(db, 2)
+    failed = add_job(db, doc.id, "stage-failed", failed_operation, "failed", 10)
+    add_job(db, doc.id, "stage-later", later_operation, "completed", 1)
+    stage = stage_of(db, doc.id)
+    assert (stage.name, stage.job_id, stage.retry_action) == ("failed", failed.id, action)
+    assert stage.error.code == "job_interrupted"
+
+
+def test_db_failure_retried_by_a_completed_job_of_the_same_kind_is_over(db):
+    from tests.test_classification_storage import document
+
+    doc = document(db, 2)
+    add_job(db, doc.id, "stage-failed", "explain_document", "failed", 10)
+    retried = add_job(db, doc.id, "stage-retried", "explain_document", "completed", 1)
+    stage = stage_of(db, doc.id)
+    assert (stage.name, stage.job_id, stage.error) == ("ready", retried.id, None)
+
+
+def test_db_running_job_wins_over_a_failed_job_of_the_other_kind(db):
+    from tests.test_classification_storage import document
+
+    doc = document(db, 2)
+    add_job(db, doc.id, "stage-failed", "explain_document", "failed", 1)
+    running = add_job(db, doc.id, "stage-running", "classify_document", "running", 10)
+    stage = stage_of(db, doc.id)
+    assert (stage.name, stage.job_id, stage.total) == ("labelling", running.id, 2)

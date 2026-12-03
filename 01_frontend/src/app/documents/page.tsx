@@ -222,7 +222,7 @@ export default function DocumentsPage() {
                         ? `${(document.size_bytes / 1_000_000).toFixed(2)} MB`
                         : `${document.character_count.toLocaleString()} characters`}
                       {" · "}
-                      {document.clause_count} clauses
+                      {document.clause_count} {document.clause_count === 1 ? "clause" : "clauses"}
                       {" · "}
                       {new Date(document.created_at).toLocaleDateString()}
                     </p>

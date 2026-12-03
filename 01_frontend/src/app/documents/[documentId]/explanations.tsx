@@ -11,6 +11,7 @@ import { ClassificationControls } from "./classification-controls";
 import { ClauseQuestions, useClauseQuestions } from "./clause-questions";
 import { RiskLabel, RiskLegend } from "./risk-labels";
 import { ClauseLaw } from "./clause-law";
+import { currentJob } from "./current-job";
 
 import {
   getJob,
@@ -267,9 +268,11 @@ function active(status: string) {
 // The "Explain clauses" button and the lines that follow a job until it ends.
 export function ExplainClauses({ document, progress, onChanged }: Props) {
   const { getToken } = useAuth();
-  const [job, setJob] = useState<JobEnvelope | null>(null); // the envelope being followed
+  const [keptJob, setKeptJob] = useState<JobEnvelope | null>(null); // the envelope being followed
   const [message, setMessage] = useState<Error | string | null>(null); // the error of a failed start or poll
   const [stopped, setStopped] = useState(false); // a poll failed: no following until a click
+  // The kept envelope while it is still the document's current job.
+  const job = currentJob(keptJob, progress.job_id);
 
   // The id of the job to poll, or null when no job is going or a poll failed. Before this
   // page starts a job, it follows the document's own queued or running one, so a page opened
@@ -278,12 +281,12 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
   const followedJobId =
     !stopped && active(followed.status) ? followed.job_id : null;
 
-  // One poll, POLL_MS after each new envelope: setJob stores the reply, which runs this effect
-  // again for the next poll, until the job ends and followedJobId becomes null. job is a
+  // One poll, POLL_MS after each new envelope: setKeptJob stores the reply, which runs this
+  // effect again for the next poll, until the job ends and followedJobId becomes null. job is a
   // dependency only for that. A job that ends re-fetches the document, which brings the
-  // stored explanations and the final status; a failed envelope stays in job, so its message
-  // shows below. A failed poll shows its error and stops the following, which enables the
-  // button again.
+  // stored explanations and the final status; a failed envelope stays kept, so its message
+  // shows below while it is still the document's current job. A failed poll shows its error
+  // and stops the following, which enables the button again.
   useEffect(() => {
     if (followedJobId === null) return;
 
@@ -295,7 +298,7 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
 
         if (!live) return;
 
-        setJob(next);
+        setKeptJob(next);
 
         if (!active(next.status)) {
           onChanged();
@@ -321,6 +324,8 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
   // The server answers with a job to follow, or with the document itself when every clause
   // already has an explanation; then the page only re-fetches the document. A start while a
   // job is going answers with that same job, so a click after a failed poll follows it again.
+  // After a started job the page also re-fetches the document, so its stage line turns to
+  // "Explaining clauses" and follows the job without a reload.
   async function start() {
     setStopped(false);
     setMessage("");
@@ -332,10 +337,9 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
       );
 
       if (isJobEnvelope(body)) {
-        setJob(body);
-      } else {
-        onChanged();
+        setKeptJob(body);
       }
+      onChanged();
     } catch (e) {
       setMessage(
         e instanceof Error
