@@ -45,7 +45,7 @@ function ResearchNavigation({ pathname, onNavigate }: {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !escapeBelongsToDialog(root.current)) {
+      if (event.key === "Escape" && !escapeBelongsToDialog(event, root.current)) {
         setOpen(false);
         toggle.current?.focus();
       }
@@ -122,7 +122,7 @@ export function SiteHeader() {
     if (!menuOpen) return;
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || document.querySelector("#jx-mobile-nav .jx-research-menu")) return;
-      if (escapeBelongsToDialog(menuButton.current)) return;
+      if (escapeBelongsToDialog(event, menuButton.current)) return;
       setMenuOpen(false);
       menuButton.current?.focus();
     }

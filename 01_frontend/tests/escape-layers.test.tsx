@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CitationMarker } from "@/app/components/citation-marker";
 import { GlossaryScope, GlossaryText } from "@/app/components/glossary";
@@ -51,11 +51,15 @@ function openDialogElsewhere() {
 }
 
 describe("escapeBelongsToDialog", () => {
+  function escape() {
+    return new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+  }
+
   it("is false while no dialog is open", () => {
     const popup = document.createElement("span");
     document.body.appendChild(popup);
-    expect(escapeBelongsToDialog(popup)).toBe(false);
-    expect(escapeBelongsToDialog(null)).toBe(false);
+    expect(escapeBelongsToDialog(escape(), popup)).toBe(false);
+    expect(escapeBelongsToDialog(escape(), null)).toBe(false);
     popup.remove();
   });
 
@@ -63,8 +67,8 @@ describe("escapeBelongsToDialog", () => {
     openDialogElsewhere();
     const popup = document.createElement("span");
     document.body.appendChild(popup);
-    expect(escapeBelongsToDialog(popup)).toBe(true);
-    expect(escapeBelongsToDialog(null)).toBe(true);
+    expect(escapeBelongsToDialog(escape(), popup)).toBe(true);
+    expect(escapeBelongsToDialog(escape(), null)).toBe(true);
     popup.remove();
   });
 
@@ -72,7 +76,16 @@ describe("escapeBelongsToDialog", () => {
     const dialog = openDialogElsewhere();
     const popup = document.createElement("span");
     dialog.appendChild(popup);
-    expect(escapeBelongsToDialog(popup)).toBe(false);
+    expect(escapeBelongsToDialog(escape(), popup)).toBe(false);
+  });
+
+  it("is true for a key a dialog has already handled, though no dialog is open any more", () => {
+    const popup = document.createElement("span");
+    document.body.appendChild(popup);
+    const handled = escape();
+    handled.preventDefault();
+    expect(escapeBelongsToDialog(handled, popup)).toBe(true);
+    popup.remove();
   });
 });
 
@@ -173,5 +186,61 @@ describe("the research menu", () => {
     openResearchMenu();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("link", { name: "Past searches" })).toBeNull();
+  });
+});
+
+// The order in a browser: the shared Dialog handles Escape itself, marks the key handled and is
+// already gone from the page when the key reaches the document. A capture listener on the
+// document stands in for the Dialog: it marks the key handled before the popups hear it.
+function pressHandledEscape() {
+  const handled = (event: Event) => event.preventDefault();
+  document.addEventListener("keydown", handled, { capture: true });
+  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  act(() => {
+    document.dispatchEvent(event);
+  });
+  document.removeEventListener("keydown", handled, { capture: true });
+  expect(event.defaultPrevented).toBe(true);
+}
+
+describe("an Escape already handled by a dialog that has closed", () => {
+  it("leaves the citation popover open", () => {
+    render(
+      <p className="relative">
+        A sentence.
+        <CitationMarker number={1} citation="Ind. Code § 32-31-3-12" title="Return of deposits"
+          passage="A landlord shall return the deposit." href="/sources/1637" />
+      </p>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Show the cited passage/ }));
+    pressHandledEscape();
+    expect(screen.getByRole("blockquote")).toBeInTheDocument();
+  });
+
+  it("leaves a pinned glossary tooltip pinned", async () => {
+    render(
+      <GlossaryScope>
+        <GlossaryText text="The tenant pays." />
+      </GlossaryScope>,
+    );
+    const button = await screen.findByRole("button", { name: "tenant" });
+    fireEvent.click(button);
+    pressHandledEscape();
+    expect(within(button).getByRole("tooltip").style.display).toBe("block");
+  });
+
+  it("leaves the phone menu open", () => {
+    render(<SiteHeader />);
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    pressHandledEscape();
+    expect(document.getElementById("jx-mobile-nav")).not.toBeNull();
+  });
+
+  it("leaves the research menu open", () => {
+    mocks.signedIn = true;
+    render(<SiteHeader />);
+    fireEvent.click(screen.getByRole("button", { name: "Research menu" }));
+    pressHandledEscape();
+    expect(screen.getByRole("link", { name: "Past searches" })).toBeInTheDocument();
   });
 });

@@ -32,7 +32,7 @@ export function CitationMarker({ number, citation, title, passage, href }: Props
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
-      if (escapeBelongsToDialog(wrapper.current)) return;
+      if (escapeBelongsToDialog(event, wrapper.current)) return;
       setOpen(false);
       marker.current?.focus();
     }

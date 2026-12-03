@@ -153,7 +153,7 @@ function TermMark({ text, term }: { text: string; term: GlossaryTerm }) {
       if (!button.current?.contains(event.target as Node)) setMode("auto");
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || escapeBelongsToDialog(button.current)) return;
+      if (event.key !== "Escape" || escapeBelongsToDialog(event, button.current)) return;
       setMode(shownByStylesheet(button.current) ? "closed" : "auto");
     }
     document.addEventListener("pointerdown", onPointerDown);
