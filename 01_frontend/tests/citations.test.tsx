@@ -65,6 +65,17 @@ describe("Bluebook form", () => {
     expect(bluebookCitation(opinion(slip, "indctapp", "2025-05-30"))).toBe(slip);
   });
 
+  it("dates a statute by the year its code was last refreshed", () => {
+    const refreshed = { corpus: { last_refreshed: "2026-10-11T15:45:31Z" } };
+    expect(bluebookCitation({ ...statute("US-IN", "32", "32-31-3-12"), ...refreshed })).toBe(
+      "Ind. Code § 32-31-3-12 (2026)",
+    );
+    expect(bluebookCitation({ ...statute("US-FED", "15", "1681"), ...refreshed })).toBe("15 U.S.C. § 1681 (2026)");
+    expect(bluebookCitation({ ...statute("US-IN", "32", "32-31-3-12"), corpus: { last_refreshed: null } })).toBe(
+      "Ind. Code § 32-31-3-12",
+    );
+  });
+
   it("invents nothing when the court or the year is missing", () => {
     expect(bluebookCitation(opinion("113 N.E.3d 611", null, "2020-05-01"))).toBeNull();
     expect(bluebookCitation(opinion("113 N.E.3d 611", "ca7", "2020-05-01"))).toBeNull();
@@ -100,6 +111,26 @@ describe("Bluebook form", () => {
         section: null,
       }),
     ).toEqual({ kind: "case", bluebook: "Doe v. Roe, 113 N.E.3d 611 (Ind. 2020)", display: "113 N.E.3d 611" });
+  });
+
+  it("dates a statute search hit with the same year as its source", () => {
+    const hit = hitCitation({
+      source_type: "statute",
+      title: "A section",
+      citation: "stored citation",
+      jurisdiction: "US-IN",
+      court: null,
+      decision_date: null,
+      code_title: "32",
+      section: "32-31-3-12",
+      corpus_refreshed_at: "2026-10-11T15:45:31Z",
+    });
+    const source = sourceCitation({
+      ...statute("US-IN", "32", "32-31-3-12"),
+      corpus: { last_refreshed: "2026-10-11T15:45:31Z" },
+    });
+    expect(hit).toEqual(source);
+    expect(hit.bluebook).toBe("Ind. Code § 32-31-3-12 (2026)");
   });
 });
 

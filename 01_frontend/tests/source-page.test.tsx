@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ getToken: vi.fn(async () => "token") }));
@@ -104,6 +104,41 @@ describe("SourcePage", () => {
     expect(
       await screen.findByText(/No effective date stated/),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      "a statute",
+      { ...statute, corpus: { source_name: "United States Code", last_refreshed: "2026-10-11T15:45:31Z", current_through: null } },
+      "4 U.S.C. § 113 (2026)",
+    ],
+    [
+      "an opinion",
+      {
+        ...base,
+        title: "Doe v. Roe",
+        citation: "113 N.E.3d 611",
+        source_type: "case_law",
+        jurisdiction: "US-IN",
+        statute: null,
+        date: "2020-05-01",
+        date_kind: "decision_date",
+        case_law: { court: "ind", court_name: "Indiana Supreme Court", docket_number: null },
+      },
+      "Doe v. Roe, 113 N.E.3d 611 (Ind. 2020)",
+    ],
+  ])("copies %s in Bluebook form with Copy citation and says Copied (US-07-F)", async (_kind, source, bluebook) => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    vi.mocked(apiRequest).mockResolvedValue(source);
+    render(<SourcePage />);
+
+    const button = await screen.findByRole("button", { name: /^Copy citation/ });
+    expect(button).toHaveTextContent("Copy citation");
+    fireEvent.click(button);
+
+    expect(await screen.findByText("Copied")).toBe(button);
+    expect(writeText).toHaveBeenCalledWith(bluebook);
   });
 
   it("shows the not-found state on a 404", async () => {
