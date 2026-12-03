@@ -10,5 +10,5 @@
 export function escapeBelongsToDialog(event: KeyboardEvent, popup: Element | null): boolean {
   if (event.defaultPrevented) return true;
   const dialog = document.querySelector("dialog[open]");
-  return dialog !== null && !(popup !== null && dialog.contains(popup));
+  return dialog !== null && !dialog.contains(popup);
 }

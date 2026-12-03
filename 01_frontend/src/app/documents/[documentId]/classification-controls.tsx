@@ -31,7 +31,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction | "">(
     progress?.jurisdiction ?? "",
   );
-  const [keptJob, setJob] = useState<JobEnvelope | null>(null);
+  const [keptJob, setKeptJob] = useState<JobEnvelope | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pollPaused, setPollPaused] = useState(false);
   const [message, setMessage] = useState<Error | string | null>(null);
@@ -99,7 +99,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
         const next = await getJob(await getToken(), followedJobId);
         if (!live) return;
 
-        setJob(next);
+        setKeptJob(next);
         onChanged();
       } catch (error) {
         if (!live) return;
@@ -136,9 +136,9 @@ export function ClassificationControls({ document, onChanged }: Props) {
       setPollPaused(false);
 
       if (isJobEnvelope(result)) {
-        setJob(result);
+        setKeptJob(result);
       } else {
-        setJob(null);
+        setKeptJob(null);
       }
 
       onChanged();

@@ -268,7 +268,7 @@ function active(status: string) {
 // The "Explain clauses" button and the lines that follow a job until it ends.
 export function ExplainClauses({ document, progress, onChanged }: Props) {
   const { getToken } = useAuth();
-  const [keptJob, setJob] = useState<JobEnvelope | null>(null); // the envelope being followed
+  const [keptJob, setKeptJob] = useState<JobEnvelope | null>(null); // the envelope being followed
   const [message, setMessage] = useState<Error | string | null>(null); // the error of a failed start or poll
   const [stopped, setStopped] = useState(false); // a poll failed: no following until a click
   // The kept envelope while it is still the document's current job.
@@ -281,12 +281,12 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
   const followedJobId =
     !stopped && active(followed.status) ? followed.job_id : null;
 
-  // One poll, POLL_MS after each new envelope: setJob stores the reply, which runs this effect
-  // again for the next poll, until the job ends and followedJobId becomes null. job is a
+  // One poll, POLL_MS after each new envelope: setKeptJob stores the reply, which runs this
+  // effect again for the next poll, until the job ends and followedJobId becomes null. job is a
   // dependency only for that. A job that ends re-fetches the document, which brings the
-  // stored explanations and the final status; a failed envelope stays in job, so its message
-  // shows below. A failed poll shows its error and stops the following, which enables the
-  // button again.
+  // stored explanations and the final status; a failed envelope stays kept, so its message
+  // shows below while it is still the document's current job. A failed poll shows its error
+  // and stops the following, which enables the button again.
   useEffect(() => {
     if (followedJobId === null) return;
 
@@ -298,7 +298,7 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
 
         if (!live) return;
 
-        setJob(next);
+        setKeptJob(next);
 
         if (!active(next.status)) {
           onChanged();
@@ -337,7 +337,7 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
       );
 
       if (isJobEnvelope(body)) {
-        setJob(body);
+        setKeptJob(body);
       }
       onChanged();
     } catch (e) {

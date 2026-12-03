@@ -29,7 +29,7 @@ export function recordFailure(
   } catch {}
 }
 
-function isTextOrNull(value: unknown): boolean {
+function isTextOrNull(value: unknown): value is string | null {
   return typeof value === "string" || value === null;
 }
 
@@ -53,8 +53,8 @@ function readStoredFailure(): FailureContext | null {
     ) {
       // Copy only the three fields, whatever else the stored text held.
       return {
-        code: value.code as string | null,
-        request_id: value.request_id as string | null,
+        code: value.code,
+        request_id: value.request_id,
         occurred_at: value.occurred_at,
       };
     }

@@ -68,14 +68,15 @@ def find_clause_law(
     hits: list[RetrievalHit] = []
     seen = set()
 
-    # Two chunks of one opinion are one source to the reader, so only its best-ranked
-    # passage is listed.
+    # The search already keeps one hit per opinion or section, but two opinions can be filed
+    # under one citation, and to the reader that is one source listed twice. So only the
+    # best-ranked hit of each citation is kept, and the check runs before the hit is built.
     for fused in search(db, text, jurisdiction):
-        hit = hit_for(db, fused, len(hits) + 1, refreshed)
-        if (hit.source_type, hit.citation) in seen:
+        row = fused.candidate.row
+        if (row.source_type, row.citation) in seen:
             continue
-        seen.add((hit.source_type, hit.citation))
-        hits.append(hit)
+        seen.add((row.source_type, row.citation))
+        hits.append(hit_for(db, fused, len(hits) + 1, refreshed))
         if len(hits) == 3:
             break
 

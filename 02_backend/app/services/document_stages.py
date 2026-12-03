@@ -8,6 +8,7 @@ from app.models.documents import Document
 from app.models.operation import Operation
 from app.schemas.document_stage import DocumentStage
 from app.schemas.operations import JobError
+from app.services.jobs import ACTIVE_STATUSES
 
 
 def document_stages(db: Session, user_id: str, document_ids: list[str]) -> dict[str, DocumentStage]:
@@ -90,12 +91,10 @@ def job_for_stage(jobs: list[Operation]) -> Operation | None:
     """
     # Sorting by id first makes max() keep the smaller id when two jobs have the same time.
     by_id = sorted(jobs, key=lambda job: job.id)
-    active = [job for job in by_id if job.status in ("queued", "running")]
+    active = [job for job in by_id if job.status in ACTIVE_STATUSES]
     failed = [job for job in by_id if job.status == "failed"]
     candidates = active or failed or by_id
-    if not candidates:
-        return None
-    return max(candidates, key=lambda job: job.created_at)
+    return max(candidates, key=lambda job: job.created_at, default=None)
 
 
 def stage_from_job(

@@ -1,7 +1,7 @@
 """T-146 history reads and reruns; never clean up history or generate an answer."""
 
 from fastapi import HTTPException
-from sqlalchemy import and_, or_, select
+from sqlalchemy import Row, and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.answer import Answer
@@ -57,14 +57,15 @@ def saved_matters(db: Session, user_id: str, query_id: str) -> list[SavedMatter]
     return [SavedMatter(matter_id=row.id, name=row.name) for row in rows]
 
 
-def kept_answer(db: Session, user_id: str, row: ResearchQuery) -> Answer | None:
-    """The newest answer for the request's current facts.
+def kept_answer(db: Session, user_id: str, row: ResearchQuery) -> Row | None:
+    """The id and status of the newest answer for the request's current facts.
 
     "Run again" stores a new search without an answer; the request keeps the
-    answer it already has, so Past searches still shows and opens it.
+    answer it already has, so Past searches still shows and opens it. Only the
+    two columns the list reads are loaded, not the answer's large JSON columns.
     """
-    return db.scalar(
-        select(Answer)
+    return db.execute(
+        select(Answer.id, Answer.status)
         .where(
             Answer.user_id == user_id,
             Answer.query_id == row.id,
@@ -72,7 +73,7 @@ def kept_answer(db: Session, user_id: str, row: ResearchQuery) -> Answer | None:
         )
         .order_by(Answer.created_at.desc(), Answer.id.desc())
         .limit(1)
-    )
+    ).first()
 
 
 def list_searches(

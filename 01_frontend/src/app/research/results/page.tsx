@@ -204,17 +204,12 @@ async function storedSearch(
       throw error;
     }
 
-    const request = await apiRequest(
-      `/intake/${encodeURIComponent(queryId)}`,
-      token,
-    ).then(
-      () => null,
-      (value: unknown) => value,
-    );
-
-    throw request instanceof ApiError && request.status === 404
-      ? request
-      : error;
+    try {
+      await apiRequest(`/intake/${encodeURIComponent(queryId)}`, token);
+    } catch (lookup) {
+      if (lookup instanceof ApiError && lookup.status === 404) throw lookup;
+    }
+    throw error;
   }
 }
 

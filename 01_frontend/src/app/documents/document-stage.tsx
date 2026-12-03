@@ -67,10 +67,11 @@ export function DocumentStageView({
   // A failed stage gets a button only when the user can act on it from this card. The
   // explanation check's failure is not retryable, but its own sentence names the next step
   // ("Continue explaining"), and the documents list's card has no other control for it.
-  const failedAction = stage.name !== "failed" || !stage.retry_action ? null
-    : stage.error?.retryable ? "Try again"
-    : stage.error?.code === "explanation_check_failed" ? "Continue explaining"
-    : null;
+  let failedAction: string | null = null;
+  if (stage.name === "failed" && stage.retry_action) {
+    if (stage.error?.retryable) failedAction = "Try again";
+    else if (stage.error?.code === "explanation_check_failed") failedAction = "Continue explaining";
+  }
   return (
     <div className="jx-stack-sm" aria-label="Document processing">
       <p role="status" className="jx-small">
