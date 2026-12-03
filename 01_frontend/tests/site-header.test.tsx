@@ -187,9 +187,9 @@ describe("site header", () => {
     expect(within(mobile).getAllByRole("link").map((link) => link.textContent)).toEqual(["Sign in"]);
   });
 
-  it("shows the Menu button instead of the links and account below 768 px", () => {
+  it("shows the Menu button instead of the links and account below 1024 px", () => {
     const css = readFileSync("src/app/components/ui/ui.css", "utf8");
-    const phone = css.slice(css.indexOf("@media (max-width: 767px)"));
+    const phone = css.slice(css.indexOf("@media (max-width: 1023px)"));
     expect(css).toMatch(/\.jx-header \.jx-menu-button \{ display: none; \}/);
     expect(phone).toMatch(/\.jx-header \.jx-nav,\s*\.jx-header \.jx-account \{ display: none; \}/);
     expect(phone).toMatch(/\.jx-header \.jx-menu-button \{ display: inline-flex;/);

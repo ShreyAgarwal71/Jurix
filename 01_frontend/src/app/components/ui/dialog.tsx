@@ -5,6 +5,36 @@ import { useEffect, useId, useRef, useState } from "react";
 // The dialog of the shared component set (US-03-B-01, T-103): a modal <dialog>, so the browser
 // keeps focus inside it and Escape closes it. ConfirmDialog is a button that opens one asking to
 // confirm an action, optionally only after the user types a word.
+// Keyboard (US-03-B-03, T-109): Tab and Shift+Tab wrap inside the dialog, Escape closes it, the
+// first control takes the focus when it opens and the control that opened it gets it back.
+
+const FOCUSABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  'input:not([disabled]):not([type="hidden"])',
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+export function trapFocus(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab") return;
+  const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
+  if (items.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !event.currentTarget.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || !event.currentTarget.contains(active))) {
+    event.preventDefault();
+    first.focus();
+  }
+}
 
 export function Dialog({
   open,
@@ -20,17 +50,39 @@ export function Dialog({
   actions?: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const id = useId();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    const back = opener;
+    if (!open) {
+      if (dialog.open) dialog.close();
+      if (back.current?.isConnected) back.current.focus();
+      back.current = null;
+      return;
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !dialog.contains(active)) back.current = active;
+    if (!dialog.open) dialog.showModal();
+    if (!dialog.contains(document.activeElement)) dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    return () => {
+      if (!dialog.isConnected && back.current?.isConnected) back.current.focus();
+    };
   }, [open]);
 
+  function keyDown(event: React.KeyboardEvent<HTMLDialogElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    trapFocus(event);
+  }
+
   return (
-    <dialog ref={ref} className="jx-dialog" aria-labelledby={`${id}-title`} onClose={onClose}>
+    <dialog ref={ref} className="jx-dialog" aria-labelledby={`${id}-title`} onClose={onClose} onKeyDown={keyDown}>
       <div className="jx-dialog-body">
         <h2 id={`${id}-title`}>{title}</h2>
         {children}

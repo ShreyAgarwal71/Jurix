@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { trapFocus } from "./ui";
 
 // The first-login walkthrough (US-02-B, T-79): the page is dimmed and each step highlights one
 // button on it, with a box beside the button explaining what it does, "Next" and "Skip". The last
 // step's "Try it" closes the tour and opens the research form. The page that shows it saves the
 // seen flag when it closes. A button is found by its data-tour attribute.
+// Keyboard (US-03-B-03, T-109): Tab and Shift+Tab stay inside the explanation box.
 
 export type TourStep = { target: string; title: string; body: string };
 
@@ -177,6 +179,7 @@ export function Walkthrough({ onClose }: { onClose: () => void }) {
           aria-labelledby="walkthrough-title"
           aria-describedby="walkthrough-body"
           data-side={spot.side}
+          onKeyDown={trapFocus}
           className="jx-card jx-walkthrough jx-stack-sm fixed shadow-lg wrap-break-word"
           style={{ width: spot.width, left: spot.left, top: spot.top, bottom: spot.bottom }}
         >

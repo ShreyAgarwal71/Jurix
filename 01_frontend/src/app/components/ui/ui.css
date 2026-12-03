@@ -147,7 +147,9 @@
 .jx-header .jx-menu-button { display: none; }
 .jx-mobile-nav { display: none; }
 
-@media (max-width: 767px) {
+/* Below 1024px the links and the account don't fit in one row, so the Menu button shows them
+   (US-03-B-03, T-110). */
+@media (max-width: 1023px) {
   .jx-header .jx-nav,
   .jx-header .jx-account { display: none; }
   .jx-header .jx-menu-button { display: inline-flex; margin-left: auto; }
@@ -218,7 +220,7 @@
 }
 .jx-nav .jx-research-menu a { height: auto; min-height: 44px; padding: var(--jx-space-2) var(--jx-space-4); }
 .jx-nav .jx-research-menu a[aria-current="page"] { background: var(--jx-surface); }
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .jx-mobile-nav .jx-research-nav { display: grid; grid-template-columns: 1fr auto; }
   .jx-mobile-nav .jx-research-toggle { width: 44px; }
   .jx-mobile-nav .jx-research-menu {
@@ -876,6 +878,31 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Phone width (US-03-B-03, T-110): links that stand on their own line, checkboxes and the skip
+   link are at least 44px tall, like the buttons. */
+@media (max-width: 767px) {
+  .jx-skip,
+  .jx-brand,
+  .jx-tabs a,
+  .jx-breadcrumb a,
+  .jx-footer nav a,
+  .jx-footer nav button,
+  .jx-spread > a.jx-link,
+  .jx-auth div > a.jx-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  :is(li, div, section, nav) > a.jx-link,
+  :is(li, .jx-card) > :is(h2, h3) > a.jx-link,
+  h3 > button.jx-link {
+    display: inline-block;
+    min-height: 44px;
+    padding-block: 0.625rem;
+  }
+  .jx-check { min-height: 44px; padding: var(--jx-space-1) 0; }
 }
 
 /* Print */
