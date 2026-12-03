@@ -226,7 +226,11 @@ export function ProblemReportsList({
 
                         <div>
                           <dt>Client time</dt>
-                          <dd>{row.occurred_at}</dd>
+                          <dd>
+                            <time dateTime={row.occurred_at}>
+                              {historyTime(row.occurred_at ?? null)}
+                            </time>
+                          </dd>
                         </div>
 
                         <div>
@@ -251,7 +255,13 @@ export function ProblemReportsList({
                         <div>
                           <dt>Last failed request time</dt>
                           <dd>
-                            {row.last_failure?.occurred_at ?? "None recorded"}
+                            {row.last_failure ? (
+                              <time dateTime={row.last_failure.occurred_at}>
+                                {historyTime(row.last_failure.occurred_at)}
+                              </time>
+                            ) : (
+                              "None recorded"
+                            )}
                           </dd>
                         </div>
                       </dl>

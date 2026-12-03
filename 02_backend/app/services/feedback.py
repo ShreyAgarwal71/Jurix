@@ -217,16 +217,22 @@ def admin_feedback(db: Session) -> dict:
 def admin_target(db: Session, feedback_id: str) -> dict:
     row = db.get(Feedback, feedback_id)
 
+    # The administrator is only reading, so the save path's sentence would mislead here.
     if row is None:
-        raise HTTPException(404, detail="feedback_target_not_found")
+        raise HTTPException(404, detail="feedback_item_not_found")
 
-    descriptor = target(
-        db,
-        row.user_id,
-        row.target_type,
-        row.target_id,
-        lock=True,
-    )
+    try:
+        descriptor = target(
+            db,
+            row.user_id,
+            row.target_type,
+            row.target_id,
+            lock=True,
+        )
+    except HTTPException as error:
+        if error.status_code == 404:
+            raise HTTPException(404, detail="feedback_item_not_found") from error
+        raise
 
     if descriptor["kind"] == "research_answer":
         from app.services.answers import response_for

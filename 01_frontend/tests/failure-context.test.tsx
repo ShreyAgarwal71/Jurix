@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "../src/lib/api";
 import { clearLastFailure, getLastFailure, recordFailure } from "../src/lib/failure-context";
 
-beforeEach(() => clearLastFailure());
-afterEach(() => { clearLastFailure(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+beforeEach(() => { clearLastFailure(); sessionStorage.clear(); });
+afterEach(() => { clearLastFailure(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 it("preserves server retry decisions, references and existing rules", async () => {
   vi.useFakeTimers();
@@ -64,4 +64,37 @@ it("records unavailable metadata honestly for non-JSON HTTP failures", async () 
 it("keeps old ApiError constructor calls compatible", () => {
   const error=new ApiError("Old caller",403,"blocked",["rule"]);
   expect(error).toMatchObject({message:"Old caller",status:403,code:"blocked",rules:["rule"],retryable:false,requestId:null});
+});
+
+it("keeps the last failure across a reload in the same tab", async () => {
+  recordFailure("document_not_found","req-1");
+  vi.resetModules();
+  const fresh=await import("../src/lib/failure-context");
+  expect(fresh.getLastFailure()).toMatchObject({code:"document_not_found",request_id:"req-1"});
+});
+
+it("clears the stored failure as well", async () => {
+  recordFailure("document_not_found","req-1");
+  clearLastFailure();
+  expect(sessionStorage.getItem("jurix:last-failure")).toBeNull();
+  vi.resetModules();
+  const fresh=await import("../src/lib/failure-context");
+  expect(fresh.getLastFailure()).toBeNull();
+});
+
+it.each([
+  "not json",
+  JSON.stringify(null),
+  JSON.stringify({code:1,request_id:null,occurred_at:"2026-12-03T17:06:12.345Z"}),
+  JSON.stringify({code:null,request_id:null}),
+])("ignores and removes a stored value %j", (stored) => {
+  sessionStorage.setItem("jurix:last-failure",stored);
+  expect(getLastFailure()).toBeNull();
+  expect(sessionStorage.getItem("jurix:last-failure")).toBeNull();
+});
+
+it("keeps the failure for this page load when storage is switched off", () => {
+  vi.spyOn(Storage.prototype,"setItem").mockImplementation(() => {throw new Error("Storage disabled");});
+  recordFailure("document_not_found","req-1");
+  expect(getLastFailure()).toMatchObject({code:"document_not_found",request_id:"req-1"});
 });

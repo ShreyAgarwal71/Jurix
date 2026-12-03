@@ -66,7 +66,9 @@ export function DeleteAccount() {
   }
 
   function close() {
-    if (inFlight.current || pending || deleted) return;
+    // A pending deletion's result is unknown, so the dialog may be left, but
+    // closing it promises nothing: reopening asks the server again.
+    if (inFlight.current || deleted) return;
     dialog.current?.close();
     setOpened(false);
     trigger.current?.focus();
@@ -213,10 +215,10 @@ export function DeleteAccount() {
                 <button
                   type="button"
                   onClick={close}
-                  disabled={busy || pending}
+                  disabled={busy}
                   className="jx-btn"
                 >
-                  Cancel
+                  {pending ? "Close" : "Cancel"}
                 </button>
                 <button
                   disabled={

@@ -362,6 +362,45 @@ def test_admin_preview_is_read_only_and_restricted(state):
         app.dependency_overrides[get_current_user] = old
 
 
+ITEM_GONE = "The rated answer or explanation is no longer available. Return to the feedback list."
+
+
+def test_db_admin_preview_of_a_missing_rating_names_the_missing_item(state):
+    _, client, *_ = state
+
+    view = client.get(f"/admin/feedback/{uuid4()}/target")
+    assert view.status_code == 404
+    assert view.json()["error"]["code"] == "feedback_item_not_found"
+    assert view.json()["error"]["message"] == ITEM_GONE
+
+
+def test_db_admin_preview_of_an_unavailable_rated_item_names_the_missing_item(state):
+    db, client, _, _, answer, *_ = state
+    rating = client.post("/feedback", json=payload(answer)).json()
+
+    # The rating stays, but its answer is no longer a published answer.
+    answer.status = "insufficient_support"
+    answer.sentences = []
+    answer.word_count = 0
+    db.commit()
+    assert db.get(Feedback, rating["feedback_id"]) is not None
+
+    view = client.get(f"/admin/feedback/{rating['feedback_id']}/target")
+    assert view.status_code == 404
+    assert view.json()["error"]["code"] == "feedback_item_not_found"
+    assert view.json()["error"]["message"] == ITEM_GONE
+
+
+def test_db_saving_a_rating_for_a_missing_item_keeps_the_save_sentence(state):
+    _, client, *_ = state
+
+    result = client.post(
+        "/feedback", json={"target_type": "answer", "target_id": str(uuid4()), "rating": "up"}
+    )
+    assert result.status_code == 404
+    assert result.json()["error"]["code"] == "feedback_target_not_found"
+
+
 def test_account_cleanup_removes_ratings_without_removing_another_account(state):
     from app.services.account_deletion import remove_local_rows
 

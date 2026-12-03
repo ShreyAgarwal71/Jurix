@@ -17,6 +17,7 @@ import {
   getLastFailure,
   recordFailure,
 } from "../src/lib/failure-context";
+import { historyTime } from "../src/lib/research-history";
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
@@ -60,6 +61,13 @@ const row = {
   browser: "Test browser",
   last_failure: null,
 };
+
+// The <time> element shown next to a label, or null when there is none.
+function timeFor(label: string) {
+  return screen
+    .getByText(label, { selector: "dt" })
+    .nextElementSibling?.querySelector("time") ?? null;
+}
 
 function openForm() {
   render(<ReportProblemButton />);
@@ -144,6 +152,32 @@ it("shows captured context, removes query/fragment values and confirms the refer
     "occurred_at",
     "page_address",
   ]);
+});
+
+it("shows the form's times in the reader's own time and sends the ISO text", async () => {
+  recordFailure("classification_timeout", "req-123");
+  const failure = getLastFailure()!;
+
+  openForm();
+
+  const time = timeFor("Time")!;
+  expect(time.dateTime).toMatch(/Z$/);
+  expect(time.textContent).toBe(historyTime(time.dateTime));
+
+  const failed = timeFor("Last failed request time")!;
+  expect(failed.dateTime).toBe(failure.occurred_at);
+  expect(failed.textContent).toBe(historyTime(failure.occurred_at));
+
+  fireEvent.change(screen.getByLabelText("Description"), {
+    target: { value: "The labels stopped loading." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+  await screen.findByText("Report sent. Reference R-123.");
+
+  const sent = JSON.parse(mocks.api.mock.calls[0][2].body);
+  expect(sent.occurred_at).toBe(time.dateTime);
+  expect(sent.last_failure.occurred_at).toBe(failure.occurred_at);
 });
 
 it("blocks invalid description lengths without losing the text or sending anything", () => {
@@ -321,6 +355,35 @@ it("shows admin context and removes a resolved report from the open list", async
       name: "Mark R-123 resolved",
     }),
   ).toBeNull();
+});
+
+it("shows the admin list's client times in the reader's own time", async () => {
+  const failedAt = "2026-12-01T11:58:00Z";
+  mocks.api.mockResolvedValueOnce({
+    reports: [
+      {
+        ...row,
+        last_failure: {
+          code: "classification_timeout",
+          request_id: "req-123",
+          occurred_at: failedAt,
+        },
+      },
+    ],
+    next_cursor: null,
+  });
+
+  render(<AdminReportsPage />);
+
+  await screen.findByText("R-123");
+
+  const client = timeFor("Client time")!;
+  expect(client.dateTime).toBe(row.occurred_at);
+  expect(client.textContent).toBe(historyTime(row.occurred_at));
+
+  const failed = timeFor("Last failed request time")!;
+  expect(failed.dateTime).toBe(failedAt);
+  expect(failed.textContent).toBe(historyTime(failedAt));
 });
 
 it("shows failed resolve errors while retaining the open report", async () => {
