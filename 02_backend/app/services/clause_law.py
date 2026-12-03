@@ -64,10 +64,22 @@ def find_clause_law(
         raise ValueError("Unsupported jurisdiction.")
 
     text = law_search_text(category, clause_text)
-    found = search(db, text, jurisdiction)[:3]
     refreshed = {}
+    hits: list[RetrievalHit] = []
+    seen = set()
 
-    return [hit_for(db, fused, rank, refreshed) for rank, fused in enumerate(found, start=1)]
+    # Two chunks of one opinion are one source to the reader, so only its best-ranked
+    # passage is listed.
+    for fused in search(db, text, jurisdiction):
+        hit = hit_for(db, fused, len(hits) + 1, refreshed)
+        if (hit.source_type, hit.citation) in seen:
+            continue
+        seen.add((hit.source_type, hit.citation))
+        hits.append(hit)
+        if len(hits) == 3:
+            break
+
+    return hits
 
 
 def lookup_and_store_clause_law(

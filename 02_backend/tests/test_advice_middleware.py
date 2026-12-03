@@ -82,6 +82,24 @@ def test_flagged_error_lists_the_rule_names_only():
     assert "You should" not in str(body)
 
 
+def test_flagged_error_uses_the_common_error_envelope():
+    res = make_client(answer=DIRECTIVE).post("/intake/q1/answer")
+    body = res.json()
+    assert res.status_code == 502
+    assert res.headers["x-advice-check"] == "flagged"
+    # The three fields the front end reads stay exactly as before.
+    assert body["error"]["code"] == "advice_language_detected"
+    assert body["error"]["message"] == (
+        "This answer was flagged for advice-style wording and held back."
+    )
+    assert body["error"]["rules"] == ["second_person_directive"]
+    # The same stored answer would be flagged again, so a retry cannot help.
+    assert body["error"]["retryable"] is False
+    assert body["error"]["details"] == []
+    assert isinstance(body["request_id"], str) and body["request_id"]
+    assert body["disclaimer"] == "Research, not legal advice."
+
+
 def test_warning_names_the_rule_not_the_phrase(caplog):
     make_client(answer=DIRECTIVE).post("/intake/q1/answer")
     (record,) = caplog.records

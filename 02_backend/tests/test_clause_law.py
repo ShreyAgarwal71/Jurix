@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from typing import get_args
 from unittest.mock import Mock
 
@@ -11,20 +12,60 @@ from app.services.clause_law import (
 )
 
 
+def candidate(source_type, citation):
+    return SimpleNamespace(source_type=source_type, citation=citation)
+
+
+def built_hit(db, fused, rank, cache):
+    # Stands in for hit_for: the built hit keeps its candidate's source and its rank.
+    return SimpleNamespace(
+        fused=fused, rank=rank, source_type=fused.source_type, citation=fused.citation
+    )
+
+
 @pytest.mark.parametrize("scope", ["US-IN", "US-FED"])
 def test_lookup_uses_scope_and_limits_sources(monkeypatch, scope):
     db = Mock()
-    ranked = [object() for _ in range(5)]
+    ranked = [candidate("case", f"Case {n}") for n in range(5)]
     search = Mock(return_value=ranked)
-    formatter = Mock(side_effect=lambda db, hit, rank, cache: (hit, rank))
+    formatter = Mock(side_effect=built_hit)
     monkeypatch.setattr(clause_law, "search", search)
     monkeypatch.setattr(clause_law, "hit_for", formatter)
     result = clause_law.find_clause_law(db, "auto_renewal", "Renews annually.", scope)
     search.assert_called_once_with(db, law_search_text("auto_renewal", "Renews annually."), scope)
-    assert result == list(zip(ranked[:3], [1, 2, 3]))
+    assert [(hit.fused, hit.rank) for hit in result] == list(zip(ranked[:3], [1, 2, 3]))
     assert formatter.call_count == 3
     caches = [call.args[3] for call in formatter.call_args_list]
     assert all(cache is caches[0] for cache in caches)
+
+
+def test_two_chunks_of_one_case_are_listed_once(monkeypatch):
+    first_chunk = candidate("case", "Smith v. Jones, 1 N.E.3d 1")
+    ranked = [
+        first_chunk,
+        candidate("case", "Smith v. Jones, 1 N.E.3d 1"),
+        candidate("statute", "Ind. Code 24-5-0.5-3"),
+        candidate("case", "Doe v. Roe, 2 N.E.3d 2"),
+        candidate("case", "Lee v. Park, 3 N.E.3d 3"),
+    ]
+    monkeypatch.setattr(clause_law, "search", Mock(return_value=ranked))
+    monkeypatch.setattr(clause_law, "hit_for", Mock(side_effect=built_hit))
+    result = clause_law.find_clause_law(Mock(), "auto_renewal", "Renews annually.", "US-IN")
+    assert [hit.citation for hit in result] == [
+        "Smith v. Jones, 1 N.E.3d 1",
+        "Ind. Code 24-5-0.5-3",
+        "Doe v. Roe, 2 N.E.3d 2",
+    ]
+    assert [hit.rank for hit in result] == [1, 2, 3]
+    assert result[0].fused is first_chunk
+
+
+def test_two_chunks_of_one_source_give_one_hit(monkeypatch):
+    ranked = [candidate("statute", "Ind. Code 24-5-0.5-3")] * 2
+    monkeypatch.setattr(clause_law, "search", Mock(return_value=ranked))
+    monkeypatch.setattr(clause_law, "hit_for", Mock(side_effect=built_hit))
+    result = clause_law.find_clause_law(Mock(), "auto_renewal", "Renews annually.", "US-IN")
+    assert [(hit.citation, hit.rank) for hit in result] == [("Ind. Code 24-5-0.5-3", 1)]
 
 
 def test_no_sources_returns_empty_list(monkeypatch):
