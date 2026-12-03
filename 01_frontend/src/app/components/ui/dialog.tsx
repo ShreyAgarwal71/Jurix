@@ -82,7 +82,18 @@ export function Dialog({
   }
 
   return (
-    <dialog ref={ref} className="jx-dialog" aria-labelledby={`${id}-title`} onClose={onClose} onKeyDown={keyDown}>
+    // onCancel stops the browser from closing the dialog on Escape by itself, so the page alone decides.
+    <dialog
+      ref={ref}
+      className="jx-dialog"
+      aria-labelledby={`${id}-title`}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClose={onClose}
+      onKeyDown={keyDown}
+    >
       <div className="jx-dialog-body">
         <h2 id={`${id}-title`}>{title}</h2>
         {children}
