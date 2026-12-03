@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, TextLink } from "@/app/components/ui";
+import { escapeBelongsToDialog } from "@/lib/modal";
 
 // A citation marker [n] of an answer (US-07-D, T-134). With the cited passage at hand it is a
 // disclosure button that opens the passage in a popover under the marker's line; without one
@@ -31,6 +32,7 @@ export function CitationMarker({ number, citation, title, passage, href }: Props
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      if (escapeBelongsToDialog(wrapper.current)) return;
       setOpen(false);
       marker.current?.focus();
     }

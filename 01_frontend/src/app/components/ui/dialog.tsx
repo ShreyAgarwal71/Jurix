@@ -36,6 +36,21 @@ export function trapFocus(event: React.KeyboardEvent<HTMLElement>) {
   }
 }
 
+// The control that opened a dialog can be gone with its row (a deleted note, a deleted search).
+// Then the page's content, the skip link's target, takes the focus, so the next Tab goes on there
+// and not at the top of the page.
+export function focusPageContent() {
+  document.getElementById("content")?.focus({ preventScroll: true });
+}
+
+// Gives the focus back when a dialog closes. No opener means the dialog was never opened, so the
+// focus stays where it is.
+function giveFocusBack(opener: HTMLElement | null) {
+  if (!opener) return;
+  if (opener.isConnected) opener.focus();
+  else focusPageContent();
+}
+
 export function Dialog({
   open,
   onClose,
@@ -59,7 +74,7 @@ export function Dialog({
     const back = opener;
     if (!open) {
       if (dialog.open) dialog.close();
-      if (back.current?.isConnected) back.current.focus();
+      giveFocusBack(back.current);
       back.current = null;
       return;
     }
@@ -68,7 +83,7 @@ export function Dialog({
     if (!dialog.open) dialog.showModal();
     if (!dialog.contains(document.activeElement)) dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     return () => {
-      if (!dialog.isConnected && back.current?.isConnected) back.current.focus();
+      if (!dialog.isConnected) giveFocusBack(back.current);
     };
   }, [open]);
 
