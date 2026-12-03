@@ -64,6 +64,13 @@ export function DocumentStageView({
   }
 
   if (!stage) return null;
+  // A failed stage gets a button only when the user can act on it from this card. The
+  // explanation check's failure is not retryable, but its own sentence names the next step
+  // ("Continue explaining"), and the documents list's card has no other control for it.
+  const failedAction = stage.name !== "failed" || !stage.retry_action ? null
+    : stage.error?.retryable ? "Try again"
+    : stage.error?.code === "explanation_check_failed" ? "Continue explaining"
+    : null;
   return (
     <div className="jx-stack-sm" aria-label="Document processing">
       <p role="status" className="jx-small">
@@ -72,11 +79,11 @@ export function DocumentStageView({
           : `${stage.name === "explaining" ? "Explaining" : "Labelling"} clauses (${stage.completed} of ${stage.total})`}
       </p>
       <p className="jx-small jx-muted">
-        {stage.clause_count} clauses · {stage.explained_count === 0 ? "none" : stage.explained_count} explained · {stage.labelled_count} labelled · {stage.flagged_count} flagged
+        {stage.clause_count} {stage.clause_count === 1 ? "clause" : "clauses"} · {stage.explained_count === 0 ? "none" : stage.explained_count} explained · {stage.labelled_count} labelled · {stage.flagged_count} flagged
       </p>
-      {stage.name === "failed" && stage.error?.retryable && stage.retry_action && (
+      {failedAction && (
         <button type="button" className="jx-btn jx-btn-sm self-start" onClick={resume} disabled={busy}>
-          {busy ? "Resuming…" : "Try again"}
+          {busy ? "Resuming…" : failedAction}
         </button>
       )}
       <ErrorNotice error={error} onRetry={() => {

@@ -97,3 +97,30 @@ it("keeps polling after a non-retryable failed poll and clears the notice once a
   expect(screen.queryByRole("alert")).toBeNull();
   expect(mocks.getDocument).toHaveBeenCalledTimes(2);
 });
+
+it("says clause in the singular for a document of one clause", () => {
+  render(<Harness initial={{...doc,stage:{...stage,clause_count:1}}}/>);
+  expect(screen.getByText("1 clause · none explained · 0 labelled · 0 flagged")).toBeTruthy();
+});
+
+it("offers Continue explaining when an explanation was not kept as advice", async () => {
+  const resumed = {...doc,stage:{...stage,name:"explaining" as const,job_id:"new",completed:0,total:3}};
+  mocks.getDocument.mockResolvedValue(resumed);
+  mocks.explain.mockResolvedValue({});
+  render(<Harness initial={{...doc,stage:{...stage,name:"failed",retry_action:"explain",
+    error:{code:"explanation_check_failed",message:"An explanation read as advice and was not kept. Continue explaining to try the remaining clauses.",
+      retryable:false}}}}/>);
+  expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Continue explaining"}));
+  await act(async () => {});
+  expect(mocks.explain).toHaveBeenCalledTimes(1);
+  expect(mocks.explain).toHaveBeenCalledWith("token","doc");
+  expect(mocks.classify).not.toHaveBeenCalled();
+  expect(screen.getByText("Explaining clauses (0 of 3)")).toBeTruthy();
+});
+
+it("offers no button for another nonretryable failure", () => {
+  render(<Harness initial={{...doc,stage:{...stage,name:"failed",retry_action:"explain",
+    error:{code:"internal_error",message:"Report this failure.",retryable:false}}}}/>);
+  expect(screen.queryByRole("button")).toBeNull();
+});

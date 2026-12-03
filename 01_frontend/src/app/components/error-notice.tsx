@@ -44,13 +44,20 @@ export function ErrorNotice({
           </button>
         )}
 
-        {apiError && (
-          <p className="jx-reference wrap-break-word">
-            Reference: {apiError.code ?? "unavailable"}, request{" "}
-            {apiError.requestId ?? "unavailable"}
-          </p>
-        )}
+        <ErrorReference error={error} />
       </div>
     </div>
+  );
+}
+
+// The line users quote in a problem report. Exported so a page that shows its own message
+// (a not-found card) can keep the reference without repeating the server's sentence.
+export function ErrorReference({ error }: { error: unknown }) {
+  if (!(error instanceof ApiError)) return null;
+  return (
+    <p className="jx-reference wrap-break-word">
+      Reference: {error.code ?? "unavailable"}, request{" "}
+      {error.requestId ?? "unavailable"}
+    </p>
   );
 }

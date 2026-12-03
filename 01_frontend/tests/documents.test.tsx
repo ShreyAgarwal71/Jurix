@@ -56,7 +56,7 @@ it("shows limits, document metadata and the correct Open link", async () => {
   const link = await screen.findByRole("link", { name: "Open Lease" });
   expect(link.getAttribute("href")).toBe("/documents/doc-1");
   expect(screen.getByText(/Upload a PDF, DOCX, or TXT file up to 20 MB/)).toBeTruthy();
-  expect(screen.getByText(/1 clauses/)).toBeTruthy();
+  expect(screen.getByText(/\b1 clause · /)).toBeTruthy();
 });
 
 it("shows a meaningful empty list", async () => {
@@ -213,7 +213,7 @@ it("keeps the document-not-found heading and server reference without a retry", 
   ));
   render(<DocumentPage />);
   expect(await screen.findByRole("heading", {name: "Document not found"})).toBeTruthy();
-  expect(screen.getByRole("alert").textContent).toContain("Return to your documents list.");
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByText("Reference: document_not_found, request req-missing")).toBeTruthy();
   expect(screen.queryByRole("button", {name: "Try again"})).toBeNull();
 });
