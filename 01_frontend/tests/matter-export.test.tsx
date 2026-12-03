@@ -253,4 +253,25 @@ describe("matter export view", () => {
     }
     expect(print).toMatch(/display: none !important/);
   });
+
+  it("prints black text on a white page whatever the theme", () => {
+    const css = readFileSync("src/app/components/ui/ui.css", "utf8");
+    const print = css.slice(css.indexOf("@media print"));
+    expect(print).toMatch(/body \{ background: #fff !important;/);
+    expect(print).toMatch(/\*, \*::before, \*::after \{[^}]*color: #000 !important;/);
+    expect(print).toMatch(/\*, \*::before, \*::after \{[^}]*border-color: #999 !important;/);
+    expect(print).toMatch(/\.jx-muted \{ color: #000 !important; \}/);
+  });
+
+  it("shows a note's Markdown as it is shown on the matter page", async () => {
+    fullMatter();
+    mocks.routes["/matters/m1/notes"] = [{ ...NOTE, body: "**Called the landlord**\n\n- Asked for the list" }];
+    render(<MatterExportPage />);
+    await screen.findByRole("heading", { level: 1, name: "Deposit dispute" });
+    const notes = within(screen.getByRole("region", { name: "Notes" }));
+
+    expect(notes.getByText("Called the landlord").tagName).toBe("STRONG");
+    expect(notes.getByRole("listitem").textContent).toBe("Asked for the list");
+    expect(screen.getByRole("article").textContent).not.toContain("**");
+  });
 });

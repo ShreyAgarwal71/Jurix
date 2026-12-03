@@ -909,6 +909,11 @@
 .jx-print-only { display: none; }
 @media print {
   body { background: #fff !important; color: #000; }
+  /* Print black on white whatever the theme: the dark theme's light text and borders would print
+     white on white. The theme's colours are set outside this layer, so only !important wins here. */
+  *, *::before, *::after { color: #000 !important; background: transparent !important; border-color: #999 !important; box-shadow: none !important; text-shadow: none !important; }
+  /* The muted class sets its colour with !important, so it needs its own print rule. */
+  .jx-muted { color: #000 !important; }
   .jx-header,
   .jx-footer,
   .jx-skip,
