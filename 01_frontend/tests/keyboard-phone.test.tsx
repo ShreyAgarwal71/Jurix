@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialog, Dialog } from "../src/app/components/ui";
 import { SiteHeader } from "../src/app/components/site-header";
@@ -113,7 +113,7 @@ const ITEM = {
 
 const PHONE = (() => {
   const css = readFileSync("src/app/components/ui/ui.css", "utf8");
-  return css.slice(css.indexOf("/* Phone width (US-03-B-03"), css.indexOf("/* Print */"));
+  return css.slice(css.indexOf("/* Phone and tablet width (US-03-B-03"), css.indexOf("/* Print */"));
 })();
 
 function name(element: HTMLElement) {
@@ -191,6 +191,40 @@ describe("focus order", () => {
       expect(name(field)).not.toBe("");
     }
     expect(document.querySelector("[tabindex]:not([tabindex='0']):not([tabindex='-1'])")).toBeNull();
+  });
+
+  it("saves the research request with Enter on Save research request, after Cancel", async () => {
+    render(<ResearchPage />);
+    fireEvent.change(await screen.findByLabelText("Jurisdiction"), { target: { value: "US-IN" } });
+    fireEvent.change(screen.getByLabelText("Issue category"), { target: { value: "housing" } });
+    fireEvent.change(screen.getByLabelText("Describe your situation"), {
+      target: { value: "My landlord kept my whole security deposit." },
+    });
+
+    const save = screen.getByRole("button", { name: "Save research request" }) as HTMLButtonElement;
+    expect(tabOrder().slice(-2)).toEqual(["Cancel", "Save research request"]);
+    expect(save.type).toBe("submit");
+    expect(save.form).toBe(screen.getByLabelText("Jurisdiction").closest("form"));
+
+    const answer = mocks.apiRequest.getMockImplementation()!;
+    mocks.apiRequest.mockImplementation((path: string, ...rest: unknown[]) =>
+      path === "/intake" ? new Promise(() => {}) : answer(path, ...rest),
+    );
+    save.focus();
+    expect(document.activeElement).toBe(save);
+    save.click();
+
+    await waitFor(() =>
+      expect(mocks.apiRequest).toHaveBeenCalledWith("/intake", "test-token", {
+        method: "POST",
+        body: JSON.stringify({
+          jurisdiction: "US-IN",
+          issue_category: "housing",
+          description: "My landlord kept my whole security deposit.",
+        }),
+      }),
+    );
+    expect(save.textContent).toBe("Saving…");
   });
 
   it("puts the focus in a dialog, wraps Tab inside it and gives it back on Escape", () => {
@@ -277,10 +311,11 @@ describe("header menu by keyboard", () => {
   });
 });
 
-describe("phone width", () => {
-  it("makes buttons, list links and checkboxes at least 44px tall below 768px", () => {
+describe("phone and tablet width", () => {
+  it("makes buttons, list links and checkboxes at least 44px tall below 1024px", () => {
     const css = readFileSync("src/app/components/ui/ui.css", "utf8");
-    expect(css).toMatch(/@media \(max-width: 767px\) \{\s*\.jx-btn \{ min-height: 44px; \}/);
+    expect(css).toMatch(/@media \(max-width: 1023px\) \{\s*\.jx-btn \{ min-height: 44px; \}/);
+    expect(PHONE).toMatch(/^[^{]*@media \(max-width: 1023px\) \{/);
     expect(PHONE).toMatch(/:is\(li, div, section, nav\) > a\.jx-link,[^{]*\{[^}]*min-height: 44px;/);
     expect(PHONE).toMatch(/\.jx-check \{ min-height: 44px;/);
     expect(css).toMatch(/\.jx-table-wrap \{\s*overflow-x: auto;/);
