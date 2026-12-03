@@ -145,6 +145,28 @@ describe("Copy all sources", () => {
     );
   });
 
+  it("lists a statute once when two copies differ only in the refresh year, keeping the first", () => {
+    const old = displayCitation("Ind. Code § 32-31-3-12 (2026)");
+    const newer = displayCitation("Ind. Code § 32-31-3-12 (2027)");
+    expect(copyAllList([old, newer])).toBe("Ind. Code § 32-31-3-12 (2026)");
+    expect(copyAllList([indiana, newer])).toBe("Ind. Code § 32-31-3-12");
+  });
+
+  it("keeps two different sections and two cases that differ in their year", () => {
+    const rent = displayCitation("Ind. Code § 32-31-3-12 (2026)");
+    const other = displayCitation("Ind. Code § 32-31-3-13 (2026)");
+    const early = displayCitation("Doe v. Roe, 113 N.E.3d 611 (Ind. 2020)");
+    const later = displayCitation("Doe v. Roe, 113 N.E.3d 611 (Ind. 2021)");
+    expect(copyAllList([early, rent, later, other, rent])).toBe(
+      [
+        "Ind. Code § 32-31-3-12 (2026)",
+        "Ind. Code § 32-31-3-13 (2026)",
+        "Doe v. Roe, 113 N.E.3d 611 (Ind. 2020)",
+        "Doe v. Roe, 113 N.E.3d 611 (Ind. 2021)",
+      ].join("\n"),
+    );
+  });
+
   it("copies the stored citation of a source it couldn't format", () => {
     expect(copyAllList([sourceCitation(opinion("113 N.E.3d 611", null, null)), displayCitation("4 U.S.C. § 113")])).toBe(
       "4 U.S.C. § 113\n113 N.E.3d 611",

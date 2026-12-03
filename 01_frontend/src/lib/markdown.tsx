@@ -1,21 +1,33 @@
 import type { ReactNode } from "react";
 
 // The Markdown a note may use (US-03-F, T-63): **bold**, *italic* or _italic_, bulleted and
-// numbered lists, and [links](https://…). Everything is built as React text, so HTML in a note is
-// shown as typed and never runs.
+// numbered lists, # headings, and [links](https://…). Everything is built as React text, so HTML
+// in a note is shown as typed and never runs.
 
 const INLINE = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*\s][^*]*?)\*|(?<!\w)_([^_\s][^_]*?)_(?!\w)/g;
 const BULLET = /^\s*[-*]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
+// One to six "#", a space and some text, as in Markdown; "#1 priority" and a bare "# " stay
+// ordinary text (an empty heading would be read out by a screen reader).
+const HEADING = /^\s*#{1,6}\s+(\S.*)$/;
 const SAFE_LINK = /^(https?:\/\/|mailto:)/i;
 
 type Block =
   | { kind: "paragraph"; lines: string[] }
+  | { kind: "heading"; text: string }
   | { kind: "bullets" | "numbers"; items: string[] };
 
-// A note's text as paragraphs and lists, with its inline formatting.
+// A note's text as paragraphs, headings and lists, with its inline formatting.
 export function renderMarkdown(text: string): ReactNode[] {
   return blocks(text).map((block, b) => {
+    if (block.kind === "heading") {
+      // One h4 for every level: a note sits under the page's own h2 and h3.
+      return (
+        <h4 key={b} className="font-semibold wrap-break-word">
+          {inline(block.text, `${b}`)}
+        </h4>
+      );
+    }
     if (block.kind === "paragraph") {
       return (
         <p key={b} className="whitespace-pre-wrap wrap-break-word">
@@ -59,7 +71,10 @@ function blocks(text: string): Block[] {
     const last = found[found.length - 1];
     const bullet = line.match(BULLET);
     const numbered = bullet ? null : line.match(NUMBERED);
-    if (bullet || numbered) {
+    const heading = line.match(HEADING);
+    if (heading) {
+      found.push({ kind: "heading", text: heading[1] });
+    } else if (bullet || numbered) {
       const kind = bullet ? "bullets" : "numbers";
       const item = (bullet ?? numbered)![1];
       if (last?.kind === kind) last.items.push(item);
