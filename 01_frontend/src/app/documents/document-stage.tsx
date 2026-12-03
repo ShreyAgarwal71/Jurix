@@ -21,13 +21,17 @@ export function DocumentStageView({
   const [busy, setBusy] = useState(false);
   const retrying = useRef(false);
 
+  // One failed poll must not stop the following: the next poll comes 2 seconds later anyway.
   useEffect(() => {
-    if (!processing || error || isSignedIn === false) return;
+    if (!processing || isSignedIn === false) return;
     let active = true;
     const timer = setTimeout(async () => {
       try {
         const updated = await getDocument(await getToken(), document.document_id);
-        if (active) onChanged(updated);
+        if (active) {
+          setError(null);
+          onChanged(updated);
+        }
       } catch (failure) {
         if (active) setError(failure instanceof Error ? failure : new Error("Document progress could not be checked. Reload the page."));
       }

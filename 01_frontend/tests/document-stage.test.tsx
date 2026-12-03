@@ -68,7 +68,7 @@ it("does not offer automatic retry for a nonretryable failure", () => {
   expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
 });
 
-it("pauses after a failed progress check and retries checking without restarting the job", async () => {
+it("retries checking after a failed progress check without restarting the job", async () => {
   const {ApiError} = await import("../src/lib/api");
   vi.useFakeTimers();
   mocks.getDocument.mockRejectedValueOnce(new ApiError("Connection lost. Try again.",0,"network_error",[],{retryable:true}))
@@ -76,11 +76,24 @@ it("pauses after a failed progress check and retries checking without restarting
   render(<Harness initial={{...doc,stage:{...stage,name:"explaining",job_id:"job",completed:1,total:3}}}/>);
   await act(async () => {await vi.advanceTimersByTimeAsync(2000);});
   expect(screen.getByRole("alert").textContent).toBe("Connection lost. Try again.");
-  await act(async () => {await vi.advanceTimersByTimeAsync(6000);});
-  expect(mocks.getDocument).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button",{name:"Try again"}));
   await act(async () => {await vi.advanceTimersByTimeAsync(2000);});
   expect(screen.getByRole("status").textContent).toBe("Ready");
+  expect(mocks.getDocument).toHaveBeenCalledTimes(2);
   expect(mocks.explain).not.toHaveBeenCalled();
   expect(mocks.classify).not.toHaveBeenCalled();
+});
+
+it("keeps polling after a non-retryable failed poll and clears the notice once a poll succeeds", async () => {
+  const {ApiError} = await import("../src/lib/api");
+  vi.useFakeTimers();
+  mocks.getDocument.mockRejectedValueOnce(new ApiError("Progress could not be read.",500,"internal_error",[],{retryable:false}))
+    .mockResolvedValueOnce(doc);
+  render(<Harness initial={{...doc,stage:{...stage,name:"explaining",job_id:"job",completed:3,total:3}}}/>);
+  await act(async () => {await vi.advanceTimersByTimeAsync(2000);});
+  expect(screen.getByRole("alert").textContent).toBe("Progress could not be read.");
+  await act(async () => {await vi.advanceTimersByTimeAsync(2000);});
+  expect(screen.getByRole("status").textContent).toBe("Ready");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(mocks.getDocument).toHaveBeenCalledTimes(2);
 });

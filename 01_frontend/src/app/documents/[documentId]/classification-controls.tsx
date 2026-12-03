@@ -14,6 +14,7 @@ import {
   type JobEnvelope,
 } from "@/lib/documents";
 import { getSettings, type Jurisdiction } from "@/lib/settings";
+import { currentJob } from "./current-job";
 
 function active(status: string) {
   return status === "queued" || status === "running";
@@ -30,13 +31,15 @@ export function ClassificationControls({ document, onChanged }: Props) {
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction | "">(
     progress?.jurisdiction ?? "",
   );
-  const [job, setJob] = useState<JobEnvelope | null>(null);
+  const [keptJob, setJob] = useState<JobEnvelope | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pollPaused, setPollPaused] = useState(false);
   const [message, setMessage] = useState<Error | string | null>(null);
   const [settingsError, setSettingsError] = useState("");
   const touched = useRef(false);
   const starting = useRef(false);
+  // The kept envelope while it is still the document's current job.
+  const job = currentJob(keptJob, progress?.job_id);
 
   const status = job?.status ?? progress?.status ?? "not_started";
   const processing = active(status);
