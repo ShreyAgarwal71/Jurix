@@ -1,0 +1,815 @@
+.lp {
+  --lp-bg: rgb(18, 27, 48);
+  --lp-fg: rgb(243, 243, 236);
+  --lp-brass: #c9a24a;
+  --lp-oxblood: #4a0f1e;
+  --lp-bone: rgb(243, 243, 236);
+  --lp-display: var(--font-lp-display), Didot, "Bodoni MT", serif;
+  --lp-script: var(--font-lp-script), "Snell Roundhand", cursive;
+  --lp-label: var(--font-lp-label), Arial, sans-serif;
+  --lp-gutter: clamp(1.25rem, 5vw, 5rem);
+  --lp-inset: max(calc(var(--lp-gutter) + 2rem), calc(50% - 36rem));
+  position: relative;
+  background: var(--lp-bg);
+  color: var(--lp-fg);
+  font-family: var(--lp-label);
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-x: clip;
+}
+
+.lp a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.lp a:focus-visible {
+  outline: 2px solid var(--lp-brass);
+  outline-offset: 4px;
+}
+
+.lp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.lp-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding: 0.08em 0.02em 0.12em;
+  margin: -0.08em -0.02em -0.12em;
+}
+
+.lp-char {
+  display: inline-block;
+  will-change: transform;
+}
+
+.lp-script {
+  display: block;
+  font-family: var(--lp-script);
+  font-size: 1.15em;
+  line-height: 0.9;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--lp-brass);
+  margin: -0.12em 0 -0.02em;
+}
+
+.lp-eyebrow,
+.lp-corner,
+.lp-nav,
+.lp-rail-label,
+.lp-quote figcaption,
+.lp-counter-total {
+  font-stretch: 125%;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.lp-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: end start;
+  padding: var(--lp-gutter);
+  background: var(--lp-bone);
+  color: rgb(18, 27, 48);
+}
+
+.lp-count {
+  font-family: var(--lp-display);
+  font-size: clamp(5rem, 18vw, 16rem);
+  line-height: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.lp-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.25rem var(--lp-gutter);
+}
+
+.lp-nav nav {
+  display: flex;
+  gap: 1.75rem;
+}
+
+.lp-nav a {
+  padding: 0.5rem 0;
+}
+
+.lp-brand {
+  font-family: var(--lp-display);
+  font-stretch: 100%;
+  font-size: 1.375rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.lp-rail {
+  position: fixed;
+  left: 1.5rem;
+  top: 50%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  transform: translateY(-50%);
+}
+
+.lp-rail-track {
+  display: block;
+  width: 1px;
+  height: 7rem;
+  background: color-mix(in srgb, var(--lp-fg) 25%, transparent);
+}
+
+.lp-rail-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--lp-fg);
+  transform: scaleY(0);
+  transform-origin: top;
+}
+
+.lp-rail-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.lp-screen {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+}
+
+.lp-hero-area {
+  height: 420vh;
+}
+
+.lp-wordmark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  overflow: hidden;
+  padding: 0.04em 0 0.1em;
+  transform: translateY(-56%);
+  font-family: var(--lp-display);
+  font-size: 30vw;
+  font-weight: 400;
+  line-height: 0.82;
+  letter-spacing: -0.02em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.lp-corner {
+  position: absolute;
+  bottom: 1.75rem;
+  margin: 0;
+}
+
+.lp-corner-left {
+  left: var(--lp-gutter);
+}
+
+.lp-corner-right {
+  right: var(--lp-gutter);
+  text-align: right;
+}
+
+.lp-ring {
+  position: absolute;
+  left: var(--lp-ring-x, 40%);
+  top: var(--lp-ring-y, 82%);
+  width: 130vmax;
+  height: 130vmax;
+  margin: -65vmax 0 0 -65vmax;
+  border: 1px solid var(--lp-brass);
+  border-radius: 50%;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.lp-statement {
+  position: absolute;
+  left: var(--lp-gutter);
+  right: var(--lp-gutter);
+  top: 13svh;
+  text-align: center;
+}
+
+.lp-headline,
+.lp-title,
+.lp-question {
+  margin: 0;
+  font-family: var(--lp-display);
+  font-weight: 400;
+  line-height: 0.96;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.lp-headline {
+  font-size: clamp(2.25rem, 6.2vw, 6.5rem);
+}
+
+.lp-lede {
+  max-width: 36ch;
+  margin: 1.5rem auto 0;
+  font-size: 1rem;
+}
+
+.lp-steps-area {
+  height: 460vh;
+}
+
+.lp-steps {
+  position: absolute;
+  left: var(--lp-inset);
+  top: 50%;
+  width: min(34rem, 46vw);
+  transform: translateY(-50%);
+}
+
+.lp-counter {
+  display: flex;
+  align-items: baseline;
+  margin: 0 0 2rem;
+  font-family: var(--lp-display);
+  font-size: clamp(5rem, 11vw, 10rem);
+  line-height: 1;
+  color: var(--lp-brass);
+}
+
+.lp-digit-window {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+}
+
+.lp-digits {
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-digits span {
+  height: 1em;
+}
+
+.lp-counter-total {
+  margin-left: 1rem;
+  color: var(--lp-fg);
+}
+
+.lp-step-list {
+  position: relative;
+  min-height: 15rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-step {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.lp-step h2 {
+  margin: 0 0 1rem;
+  font-family: var(--lp-display);
+  font-size: clamp(2rem, 4.4vw, 4.25rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.lp-step p,
+.lp-body {
+  max-width: 38ch;
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.lp-sources {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(2rem, 6vw, 6rem);
+  align-items: center;
+  padding: 18vh var(--lp-inset);
+}
+
+.lp-eyebrow {
+  display: block;
+  margin: 0 0 1.5rem;
+}
+
+.lp-title {
+  font-size: clamp(2.25rem, 5.4vw, 5.5rem);
+}
+
+.lp-sources .lp-body {
+  margin-top: 2rem;
+}
+
+.lp-quote {
+  margin: 0;
+  padding: clamp(1.5rem, 3vw, 3rem);
+  border: 1px solid color-mix(in srgb, var(--lp-fg) 22%, transparent);
+  background: color-mix(in srgb, var(--lp-fg) 4%, transparent);
+}
+
+.lp-quote figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  justify-content: space-between;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--lp-fg) 22%, transparent);
+}
+
+.lp-quote blockquote {
+  margin: 1.75rem 0;
+  font-family: var(--lp-display);
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  line-height: 1.35;
+}
+
+.lp-mark {
+  color: inherit;
+  background: linear-gradient(color-mix(in srgb, var(--lp-brass) 45%, transparent) 0 0) no-repeat 0 60% / 100% 72%;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.lp-answer {
+  margin: 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid color-mix(in srgb, var(--lp-fg) 22%, transparent);
+}
+
+.lp-cite {
+  display: inline-grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-left: 0.25rem;
+  border-radius: 50%;
+  background: var(--lp-fg);
+  color: var(--lp-bg);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.lp-sources-visual {
+  position: relative;
+  padding-bottom: 6rem;
+}
+
+.lp-frame,
+.lp-limit-frame {
+  position: relative;
+  overflow: hidden;
+}
+
+.lp-frame-arch {
+  border-radius: 50vw 50vw 0 0;
+}
+
+.lp-frame {
+  width: 78%;
+  margin-left: auto;
+  aspect-ratio: 3 / 4;
+}
+
+.lp-frame > img {
+  display: block;
+  width: 100%;
+  height: 116%;
+  object-fit: cover;
+  filter: saturate(0.8) contrast(1.05);
+}
+
+.lp-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 3rem 1.25rem 1rem;
+  background: linear-gradient(transparent, rgb(8 12 24 / 0.75));
+  color: var(--lp-bone);
+  font-stretch: 125%;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lp-sources-visual .lp-quote {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 74%;
+  background: var(--lp-bone);
+  box-shadow: 0 2rem 4rem rgb(18 27 48 / 0.18);
+}
+
+.lp-band {
+  position: relative;
+  overflow: hidden;
+  padding: 6vh 0 10vh;
+}
+
+.lp-band-track {
+  width: max-content;
+  font-family: var(--lp-display);
+  font-size: clamp(3.5rem, 11vw, 11rem);
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--lp-fg);
+}
+
+.lp-limits-area {
+  height: 400vh;
+}
+
+.lp-limit-frame {
+  position: absolute;
+  left: var(--lp-inset);
+  top: 14svh;
+  bottom: 0;
+  width: min(34rem, 38vw);
+}
+
+.lp-limit-image {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.lp-limit-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.75) brightness(0.85);
+}
+
+.lp-limits {
+  position: absolute;
+  left: calc(var(--lp-inset) + min(34rem, 38vw) + clamp(2rem, 5vw, 6rem));
+  right: var(--lp-inset);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.lp-limit-count {
+  display: flex;
+  justify-content: space-between;
+  max-width: 34rem;
+  margin: 0 0 2.5rem;
+}
+
+.lp-limit-window {
+  display: inline-block;
+  height: 1.5em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.lp-limit-digits {
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-limit-digits span {
+  height: 1.5em;
+}
+
+.lp-limit-list {
+  position: relative;
+  padding-left: 1.75rem;
+}
+
+.lp-limit-rule {
+  position: absolute;
+  left: 0;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  width: 1px;
+  background: var(--lp-brass);
+  transform-origin: top;
+}
+
+.lp-limit {
+  margin: 0 0 0.35em;
+  font-family: var(--lp-display);
+  font-size: clamp(2rem, 4.2vw, 4.25rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+.lp-limit-texts {
+  position: relative;
+  min-height: 7rem;
+  margin: 2rem 0 0 1.75rem;
+}
+
+.lp-limit-text {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: 36ch;
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.lp-cta-area {
+  height: 240vh;
+}
+
+.lp-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.lp-backdrop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.6) brightness(0.32);
+}
+
+.lp-question {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 var(--lp-gutter);
+  font-size: clamp(2.5rem, 8vw, 8rem);
+  text-align: center;
+}
+
+.lp-arch {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5rem;
+  padding: 0 var(--lp-gutter);
+  background: var(--lp-oxblood);
+  color: var(--lp-bone);
+  text-align: center;
+}
+
+.lp-cta-actions {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+}
+
+.lp-button {
+  display: inline-block;
+  padding: 1.125rem 2.25rem;
+  border-radius: 999px;
+  background: var(--lp-bone);
+  color: var(--lp-oxblood) !important;
+  font-stretch: 125%;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lp-link {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid currentColor;
+  font-stretch: 125%;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lp-footer {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  justify-content: space-between;
+  padding: 2rem var(--lp-gutter);
+  background: var(--lp-oxblood);
+  color: var(--lp-bone);
+  font-size: 0.875rem;
+}
+
+.lp-footer p {
+  margin: 0;
+}
+
+.lp-footer a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 767px) {
+  .lp-rail {
+    display: none;
+  }
+
+  .lp-nav nav {
+    gap: 1rem;
+  }
+
+  .lp-wordmark {
+    top: 46%;
+  }
+
+  .lp-statement {
+    top: 12svh;
+  }
+
+  .lp-steps {
+    left: var(--lp-gutter);
+    right: var(--lp-gutter);
+    top: auto;
+    bottom: 4svh;
+    width: auto;
+    transform: none;
+  }
+
+  .lp-counter {
+    margin-bottom: 1rem;
+  }
+
+  .lp-step-list {
+    min-height: 13rem;
+  }
+
+  .lp-sources {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12vh var(--lp-gutter);
+  }
+
+  .lp-frame {
+    width: 86%;
+  }
+
+  .lp-sources-visual {
+    padding-bottom: 0;
+  }
+
+  .lp-sources-visual .lp-quote {
+    position: relative;
+    width: 92%;
+    margin-top: -5rem;
+  }
+
+  .lp-limit-frame {
+    left: var(--lp-gutter);
+    right: var(--lp-gutter);
+    top: 10svh;
+    bottom: auto;
+    width: auto;
+    height: 38svh;
+  }
+
+  .lp-limits {
+    left: var(--lp-gutter);
+    right: var(--lp-gutter);
+    top: 52svh;
+    transform: none;
+  }
+
+  .lp-limit-count {
+    margin-bottom: 1.25rem;
+  }
+
+  .lp-limit-texts {
+    margin-top: 1.25rem;
+  }
+
+  .lp-cta-actions {
+    flex-direction: column;
+    gap: 1rem;
+  }
+}
+
+.lp-still .lp-loader,
+.lp-still .lp-ring,
+.lp-still .lp-rail,
+.lp-still .lp-question {
+  display: none;
+}
+
+.lp-still .lp-hero-area,
+.lp-still .lp-steps-area,
+.lp-still .lp-limits-area,
+.lp-still .lp-cta-area {
+  height: auto;
+}
+
+.lp-still .lp-screen {
+  position: static;
+  height: auto;
+  overflow: visible;
+}
+
+.lp-still .lp-canvas {
+  position: absolute;
+  height: 100svh;
+}
+
+.lp-still .lp-wordmark {
+  position: static;
+  transform: none;
+  padding-top: 30svh;
+  height: 100svh;
+}
+
+.lp-still .lp-corner {
+  display: none;
+}
+
+.lp-still .lp-limit-frame,
+.lp-still .lp-limit-count,
+.lp-still .lp-limit-rule,
+.lp-still .lp-backdrop {
+  display: none;
+}
+
+.lp-still .lp-limits {
+  padding: 12vh var(--lp-gutter);
+}
+
+.lp-still .lp-statement,
+.lp-still .lp-steps,
+.lp-still .lp-step,
+.lp-still .lp-limits,
+.lp-still .lp-limit-text,
+.lp-still .lp-arch {
+  position: static;
+  transform: none;
+}
+
+.lp-still .lp-statement {
+  padding: 12vh var(--lp-gutter);
+}
+
+.lp-still .lp-steps {
+  width: auto;
+  padding: 12vh var(--lp-gutter);
+}
+
+.lp-still .lp-counter {
+  display: none;
+}
+
+.lp-still .lp-step {
+  margin-bottom: 3rem;
+}
+
+.lp-still .lp-arch {
+  padding: 16vh var(--lp-gutter);
+}
