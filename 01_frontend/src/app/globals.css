@@ -4,7 +4,8 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /* Design tokens (US-03-B-01, T-103) on top of the Sprint 2 theme variables (T-77), which now
-   take their colors from the tokens. */
+   take their colors from the tokens. Text colors meet AA contrast (4.5:1) on the page, card and
+   soft backgrounds in both themes (US-03-B-03, T-110). */
 
 :root {
   color-scheme: light;
@@ -16,13 +17,13 @@
   --jx-sunken: #f1f4f8;
   --jx-ink: #1d2530;
   --jx-ink-2: #4b5563;
-  --jx-ink-3: #6b7480;
+  --jx-ink-3: #626b77;
   --jx-rule: #e2e7ee;
   --jx-rule-strong: #cdd6e1;
   --jx-primary: #2c6aa3;
   --jx-primary-hover: #245a8c;
   --jx-on-primary: #ffffff;
-  --jx-brass: #94730f;
+  --jx-brass: #806300;
   --jx-brass-soft: #fff3c7;
   --jx-danger: #ad3838;
   --jx-danger-soft: #fde8e8;
