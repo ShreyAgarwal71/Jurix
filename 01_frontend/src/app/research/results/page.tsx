@@ -187,6 +187,37 @@ function ResultsView({
   );
 }
 
+// A deleted request takes its results with it: then say the request is gone,
+// rather than pointing the user back at it to run the search again.
+async function storedSearch(
+  retrievalId: string,
+  queryId: string,
+  token: string | null,
+): Promise<Retrieval> {
+  try {
+    return await apiRequest(
+      `/research/retrievals/${encodeURIComponent(retrievalId)}`,
+      token,
+    );
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== "retrieval_not_found") {
+      throw error;
+    }
+
+    const request = await apiRequest(
+      `/intake/${encodeURIComponent(queryId)}`,
+      token,
+    ).then(
+      () => null,
+      (value: unknown) => value,
+    );
+
+    throw request instanceof ApiError && request.status === 404
+      ? request
+      : error;
+  }
+}
+
 function Results({
   queryId,
   retrievalId,
@@ -223,10 +254,7 @@ function Results({
         if (!active) return;
 
         const loaded: Retrieval = retrievalId
-          ? await apiRequest(
-              `/research/retrievals/${encodeURIComponent(retrievalId)}`,
-              token,
-            )
+          ? await storedSearch(retrievalId, queryId, token)
           : await retrieve(token);
 
         if (loaded.query_id !== queryId) {

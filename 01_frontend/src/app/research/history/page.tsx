@@ -17,6 +17,7 @@ import {
 } from "@/lib/research-history";
 
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { ErrorNotice } from "../../components/error-notice";
 import { HistoryComparison } from "./comparison";
 import { HistoryControls } from "./history-controls";
 import { Badge, EmptyState, Loading, PageHead } from "@/app/components/ui";
@@ -26,24 +27,14 @@ function Failure({ error, retry }: { error: Error; retry?: () => void }) {
     error instanceof ApiError && error.code === "terms_acceptance_required";
 
   return (
-    <div className="jx-callout jx-callout-danger">
-      <div>
-        <p role="alert" className="jx-callout-title">
-          {error.message}
-        </p>
+    <div className="jx-stack-sm">
+      <ErrorNotice error={error} onRetry={retry} />
 
-        {terms ? (
-          <Link href="/terms" className="jx-btn jx-btn-sm">
-            Open the research terms
-          </Link>
-        ) : (
-          retry && (
-            <button type="button" className="jx-btn jx-btn-sm" onClick={retry}>
-              Try again
-            </button>
-          )
-        )}
-      </div>
+      {terms && (
+        <Link href="/terms" className="jx-btn jx-btn-sm self-start">
+          Open the research terms
+        </Link>
+      )}
     </div>
   );
 }

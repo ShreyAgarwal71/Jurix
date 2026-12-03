@@ -138,8 +138,12 @@ const RERUN: HistoryRerun = {
   },
 };
 
+// jsdom has no scrollIntoView; the comparison scrolls itself into view.
+const scrollIntoView = vi.fn();
+
 beforeEach(() => {
   vi.clearAllMocks();
+  Element.prototype.scrollIntoView = scrollIntoView;
   mocks.signedIn = true;
   mocks.userId = "user-one";
 
@@ -153,7 +157,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+});
 
 it("shows date, scope, first line, outcome and saved-answer Open link", async () => {
   render(<HistoryPage />);
@@ -504,7 +511,11 @@ it("adds Past searches to the header Research menu", () => {
 });
 
 it("can retry a failed initial load", async () => {
-  mocks.apiRequest.mockRejectedValueOnce(new Error("Connection failed"));
+  mocks.apiRequest.mockRejectedValueOnce(
+    new ApiError("Connection failed", 0, "network_error", [], {
+      retryable: true,
+    }),
+  );
 
   render(<HistoryPage />);
 
@@ -519,4 +530,153 @@ it("can retry a failed initial load", async () => {
   await waitFor(() =>
     expect(screen.getByText("First line")).toBeInTheDocument(),
   );
+});
+
+it("brings the comparison into view and focuses it after Run again", async () => {
+  render(<HistoryPage />);
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Run again: First line" }),
+  );
+
+  const heading = await screen.findByRole("heading", {
+    name: "Compare search results",
+  });
+  const section = heading.closest("section");
+
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+  expect(scrollIntoView.mock.contexts).toContain(section);
+  expect(section).toHaveFocus();
+});
+
+it("shows the reference line when the list fails to load", async () => {
+  mocks.apiRequest.mockRejectedValue(
+    new ApiError("Past searches could not be loaded.", 503, "service_unavailable", [], {
+      retryable: true,
+      requestId: "req-list-1",
+    }),
+  );
+
+  render(<HistoryPage />);
+
+  expect(
+    await screen.findByText("Reference: service_unavailable, request req-list-1"),
+  ).toBeInTheDocument();
+});
+
+it("shows the reference line and no retry for a missing saved answer", async () => {
+  mocks.apiRequest.mockRejectedValue(
+    new ApiError("Answer not found.", 404, "answer_not_found", [], {
+      retryable: false,
+      requestId: "req-answer-1",
+    }),
+  );
+
+  render(<SavedAnswerPage />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Answer not found.",
+  );
+  expect(
+    screen.getByText("Reference: answer_not_found, request req-answer-1"),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Try again" }),
+  ).not.toBeInTheDocument();
+});
+
+it("retries a saved answer after a retryable failure", async () => {
+  mocks.apiRequest.mockRejectedValueOnce(
+    new ApiError("The request could not be completed. Try again.", 503, "service_unavailable", [], {
+      retryable: true,
+      requestId: "req-answer-2",
+    }),
+  );
+  mocks.apiRequest.mockResolvedValueOnce({
+    answer_id: "answer-1",
+    query_id: "q1",
+    retrieval_id: "old",
+    status: "answered",
+    word_count: 3,
+    sentences: [{ sentence_id: "s1", text: "Saved answer text.", citations: [] }],
+    validation_report: null,
+    validation_version: "legacy",
+    case_treatment_notice: "Case treatment notice.",
+  });
+
+  render(<SavedAnswerPage />);
+
+  expect(
+    await screen.findByText("Reference: service_unavailable, request req-answer-2"),
+  ).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByText("Saved answer text.")).toBeInTheDocument();
+});
+
+it("links to terms on a saved-answer terms failure", async () => {
+  mocks.apiRequest.mockRejectedValue(
+    new ApiError("Accept the terms", 403, "terms_acceptance_required"),
+  );
+
+  render(<SavedAnswerPage />);
+
+  expect(
+    await screen.findByRole("link", { name: "Open the research terms" }),
+  ).toHaveAttribute("href", "/terms");
+});
+
+it("keeps the delete dialog open on Escape while the deletion runs", async () => {
+  // jsdom has no modal dialogs; open and close them by their attribute.
+  const { showModal, close } = HTMLDialogElement.prototype;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
+
+  try {
+    let finish: (value: null) => void = () => {};
+    render(<HistoryPage />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete: First line" }),
+    );
+    mocks.apiRequest.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete research request" }),
+    );
+    await waitFor(() =>
+      expect(mocks.apiRequest).toHaveBeenCalledWith(
+        "/research/queries/q1",
+        "token",
+        { method: "DELETE" },
+      ),
+    );
+
+    fireEvent.keyDown(
+      screen.getByRole("dialog", { name: "Delete this research request?" }),
+      { key: "Escape" },
+    );
+
+    expect(
+      screen.getByRole("dialog", { name: "Delete this research request?" }),
+    ).toBeInTheDocument();
+
+    finish(null);
+
+    expect(
+      await screen.findByText("Research request deleted."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Delete this research request?" }),
+    ).not.toBeInTheDocument();
+  } finally {
+    HTMLDialogElement.prototype.showModal = showModal;
+    HTMLDialogElement.prototype.close = close;
+  }
 });

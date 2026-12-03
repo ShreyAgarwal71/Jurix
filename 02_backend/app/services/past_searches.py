@@ -57,6 +57,24 @@ def saved_matters(db: Session, user_id: str, query_id: str) -> list[SavedMatter]
     return [SavedMatter(matter_id=row.id, name=row.name) for row in rows]
 
 
+def kept_answer(db: Session, user_id: str, row: ResearchQuery) -> Answer | None:
+    """The newest answer for the request's current facts.
+
+    "Run again" stores a new search without an answer; the request keeps the
+    answer it already has, so Past searches still shows and opens it.
+    """
+    return db.scalar(
+        select(Answer)
+        .where(
+            Answer.user_id == user_id,
+            Answer.query_id == row.id,
+            Answer.facts_revision == row.facts_revision,
+        )
+        .order_by(Answer.created_at.desc(), Answer.id.desc())
+        .limit(1)
+    )
+
+
 def list_searches(
     db: Session,
     user_id: str,
@@ -103,7 +121,18 @@ def list_searches(
         if row.facts_status != "confirmed":
             outcome = "not_finished"
 
-        if history["latest_answer_id"] is not None:
+        kept = None
+        if (
+            history["latest_answer_id"] is None
+            and status == "not_requested"
+            and row.facts_status == "confirmed"
+        ):
+            kept = kept_answer(db, user_id, row)
+
+        if kept is not None:
+            outcome = "answered" if kept.status == "answered" else "no_answer"
+            target = OpenTarget(kind="answer", resource_id=kept.id)
+        elif history["latest_answer_id"] is not None:
             target = OpenTarget(
                 kind="answer",
                 resource_id=history["latest_answer_id"],
@@ -188,34 +217,54 @@ def compare_retrievals(
     return RetrievalComparison(unchanged=unchanged, changes=changes)
 
 
+def original_retrieval_id(
+    db: Session,
+    user_id: str,
+    query_id: str,
+    facts_revision: int,
+) -> str | None:
+    """The oldest search for the current facts, else the latest search (or None)."""
+    owned = select(Retrieval.id).where(
+        Retrieval.user_id == user_id,
+        Retrieval.query_id == query_id,
+    )
+    first_for_facts = db.scalar(
+        owned.where(Retrieval.facts_revision == facts_revision)
+        .order_by(Retrieval.created_at, Retrieval.id)
+        .limit(1)
+    )
+    if first_for_facts is not None:
+        return first_for_facts
+
+    # No search for these facts yet: keep the latest search as the baseline.
+    return db.scalar(owned.order_by(Retrieval.created_at.desc(), Retrieval.id.desc()).limit(1))
+
+
 def rerun_search(
     db: Session,
     user_id: str,
     query_id: str,
 ) -> RerunResponse:
-    """Search current facts and corpus without replacing the original run."""
+    """Search current facts and corpus without replacing the original run.
+
+    "The original" is the request's first search for its current facts, so every
+    "Run again" compares with that same run, not with the previous re-run.
+    """
     owned = select(ResearchQuery).where(
         ResearchQuery.id == query_id,
         ResearchQuery.user_id == user_id,
     )
-    if db.scalar(owned) is None:
+    row = db.scalar(owned)
+    if row is None:
         raise HTTPException(404, detail="query_not_found")
 
-    latest_id = db.scalar(
-        select(Retrieval.id)
-        .where(
-            Retrieval.user_id == user_id,
-            Retrieval.query_id == query_id,
-        )
-        .order_by(Retrieval.created_at.desc(), Retrieval.id.desc())
-        .limit(1)
-    )
+    original_id = original_retrieval_id(db, user_id, query_id, row.facts_revision)
 
     # Freeze the baseline BEFORE locking/searching/committing, so concurrent reruns
     # retain their own originals. Never reread old passages from the current corpus.
     original = (
-        get_retrieval(db, user_id, latest_id).model_copy(deep=True)
-        if latest_id is not None
+        get_retrieval(db, user_id, original_id).model_copy(deep=True)
+        if original_id is not None
         else None
     )
 

@@ -11,6 +11,7 @@ import { ReportProblemButton } from "../src/app/components/report-problem";
 import { MyProblemReports } from "../src/app/settings/my-reports";
 import AdminReportsPage from "../src/app/admin/problem-reports/page";
 import { ApiError } from "../src/lib/api";
+import { REPORTS_CHANGED } from "../src/lib/problem-reports";
 import {
   clearLastFailure,
   getLastFailure,
@@ -347,6 +348,72 @@ it("shows failed resolve errors while retaining the open report", async () => {
       name: "Mark R-123 resolved",
     }),
   ).toBeEnabled();
+});
+
+it("keeps the admin list on screen while a window focus reads it again", async () => {
+  let finish: (value: unknown) => void = () => {};
+  mocks.api
+    .mockResolvedValueOnce({ reports: [row], next_cursor: null })
+    .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+
+  render(<AdminReportsPage />);
+
+  await screen.findByText("R-123");
+
+  fireEvent.focus(window);
+
+  await waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(2));
+  expect(screen.getByText("R-123")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Mark R-123 resolved" }),
+  ).toBeInTheDocument();
+
+  finish({
+    reports: [{ ...row, report_id: "report-2", reference: "R-124" }],
+    next_cursor: null,
+  });
+
+  await screen.findByText("R-124");
+  expect(screen.queryByText("R-123")).toBeNull();
+});
+
+it("keeps My reports on screen while a sent report reads it again", async () => {
+  let finish: (value: unknown) => void = () => {};
+  mocks.api
+    .mockResolvedValueOnce({ reports: [row], next_cursor: null })
+    .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+
+  render(<MyProblemReports />);
+
+  await screen.findByText("R-123");
+
+  window.dispatchEvent(new Event(REPORTS_CHANGED));
+
+  await waitFor(() => expect(mocks.api).toHaveBeenCalledTimes(2));
+  expect(screen.getByText("R-123")).toBeInTheDocument();
+
+  finish({
+    reports: [{ ...row, report_id: "report-2", reference: "R-124" }],
+    next_cursor: null,
+  });
+
+  await screen.findByText("R-124");
+  expect(screen.queryByText("R-123")).toBeNull();
+});
+
+it("clears a failed load's error when a focus refresh succeeds", async () => {
+  mocks.api
+    .mockRejectedValueOnce(new ApiError("Reports could not be loaded", 503))
+    .mockResolvedValueOnce({ reports: [row], next_cursor: null });
+
+  render(<AdminReportsPage />);
+
+  await screen.findByText("Reports could not be loaded");
+
+  fireEvent.focus(window);
+
+  await screen.findByText("R-123");
+  expect(screen.queryByText("Reports could not be loaded")).toBeNull();
 });
 
 it("filters admin reports and shows the admin rejection to a normal user", async () => {
