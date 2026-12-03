@@ -16,7 +16,7 @@ import { MatterNotes } from "./matter-notes";
 import { SavedRequest } from "./saved-request";
 import { LoadAndCopyAllSources } from "../../components/source-citations";
 import { Loading } from "../../components/ui";
-import { loadMatterCitations } from "@/lib/matter-export";
+import { loadMatterCitations, matterHasSources } from "@/lib/matter-export";
 
 // One matter's page (US-01-F, US-04-F and US-03-F): its details from GET /matters/{id}, the edit
 // form, the request it was saved from, its saved items and its notes, or "Matter not found" for a
@@ -131,6 +131,20 @@ export default function MatterPage() {
 
 function MatterDetails({ matter }: { matter: Matter }) {
   const { getToken } = useAuth();
+  const [noSources, setNoSources] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function check() {
+      try {
+        const has = await matterHasSources(await getToken(), matter.id);
+        if (active) setNoSources(!has);
+      } catch {}
+    }
+    check();
+    return () => { active = false; };
+  }, [getToken, matter.id]);
+
   return (
     <section className="jx-page-head mb-0">
       <div className="jx-stack-sm min-w-0">
@@ -157,6 +171,7 @@ function MatterDetails({ matter }: { matter: Matter }) {
       <div className="jx-actions items-start">
         <LoadAndCopyAllSources
           load={async () => loadMatterCitations(await getToken(), matter.id)}
+          empty={noSources}
         />
         <Link className="jx-btn jx-btn-primary" href={`/matters/${encodeURIComponent(matter.id)}/export`}>
           Export
