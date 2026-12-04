@@ -6686,3 +6686,753 @@ RESPONSE 216]
 - Slowed me down: the contract and the code disagreed on field names (query_id vs research_query_id, resource_id vs item_id, the note limits), so I had to check the code every time.
 - Slowed me down: shared files (the header, Shrey's research and documents pages, Noah's answer page) needed approvals, and the header caused merge conflicts.
 - For Sprint 3: update the contract whenever the code changes, and give site-header.tsx one owner who merges link changes.
+
+
+**********************************************************************************************************
+
+SPRINT 3
+
+PROMPT 217]
+read the sprint 3 planning doc and put my tasks t-103 to t-114 in the order they depend on each other. flag anything waiting on khues or noahs endpoints
+
+RESPONSE 217]
+Your tasks in dependency order:
+1. **T-103** tokens and components. Everything else uses them.
+2. **T-104** shell, then **T-105** shell tests. Both are due on main by 11/22.
+3. **T-106**, **T-107** and **T-108**, the restyles.
+4. **T-112** export, then **T-113** citations, then **T-114** tests for both.
+5. **T-109** keyboard and **T-110** screen sizes, then **T-111** tests. These go last because they audit the finished pages.
+
+Where you depend on teammates:
+- T-107's matters pages and T-112 need Khue's matter and item endpoints (T-54, T-59, week 1) and notes (T-62, week 2).
+- T-107's document page needs Shrey's labels (US-04-E) and stages (US-06-E).
+- T-108's feedback and problem-report pages need Khue's US-04-H and US-05-H.
+
+If any of those slip, the plan already says to build against the contract shapes with mock data.
+
+PROMPT 218]
+make feature/US-03-B-01-shell off main. dont write code yet, just tell me which files under 01_frontend/src have the header, footer and theme logic right now
+
+RESPONSE 218]
+I created `feature/US-03-B-01-shell` from main and haven't written any code. The relevant files today:
+- `src/app/layout.tsx`: the root layout (fonts, `ClerkProvider`). There's no shared shell.
+- `src/lib/theme.ts`: `applyTheme` from T-77.
+- `src/lib/settings.ts`: the saved theme preference.
+- `src/app/globals.css`: the Sprint 2 `--jx-*` variables.
+- Every page renders its own top links. Eleven pages do this.
+
+PROMPT 219]
+before i start t-103 list every hardcoded color, font size, spacing and radius in the frontend with the file and line
+
+RESPONSE 219]
+I found 47 hardcoded values in 19 files. The worst ones:
+
+| File | Line | Value |
+|---|---|---|
+| `research/results/page.tsx` | 88, 112, 140 | `#2c6aa3` (same as `--jx-primary`) |
+| `matters/page.tsx` | 54 | `padding: 18px` |
+| `documents/[documentId]/page.tsx` | 201 | `rounded-[10px]` |
+| `admin/evaluation/page.tsx` | 33 | `text-[13px]` |
+
+About 60% of them are Tailwind arbitrary values like `text-[13px]`. Want the full list as a checklist?
+
+PROMPT 220]
+turn my 35 hours into a day by day plan up to 11/22 when the header and footer have to be on main. flag the riskiest day
+
+RESPONSE 220]
+Day-by-day plan:
+- **Mon:** tokens (T-103a).
+- **Tue:** Button, fields, Card, Badge, Table.
+- **Wed:** Dialog, states, the README. Start the header.
+- **Thu:** finish the header, then the footer, the theme-before-paint script and the page container.
+- **Fri:** T-105 tests, open the PR.
+- **Sat 11/22:** review fixes and merge.
+
+The riskiest day is **Thursday**. Moving every route into the shell touches every page and can conflict with teammates' open branches. Announce it in the group chat the day before.
+
+PROMPT 221]
+read the sprint 2 retro and tell me which action items apply to my sprint 3 stories
+
+RESPONSE 221]
+Three Sprint 2 retro items apply to you:
+- **"Endpoints slipped; pages waited."** Build T-107 and T-112 against contract mocks from day one.
+- **"PRs were too big to review."** Open one PR per story and post screenshots in the description.
+- **"Conflicts in shared CSS."** Since you own `globals.css` and `ui/`, tell the team before you merge changes to them.
+
+PROMPT 222]
+for each ac in us-03-b-01 give me a one line check i can do by hand in the browser
+
+RESPONSE 222]
+Hand checks for US-03-B-01:
+- Every route shows the same header and footer. Click through all nav links.
+- The nav order is Research, Matters, Documents, Settings, then Admin.
+- Admin shows only when signed in as an admin.
+- Signed out, you see "Sign in" and no nav.
+- At 375 px, a menu button replaces the links, and it opens and closes.
+- With dark mode saved, a hard refresh never shows a light flash.
+- The footer disclaimer and the terms link are on every page, and the link works.
+
+PROMPT 223]
+on top of the t-77 theme variables propose color, type, spacing and radius scales as css variables. show me a table before writing code
+
+RESPONSE 223]
+Proposed scales:
+
+| Scale | Tokens |
+|---|---|
+| Color | Keep T-77's `--jx-ink`, `ink-2`, `ink-3`, `paper`, `surface`, `primary`, `danger`, `success`, `warning` and their `-soft` versions. Add `--jx-focus`. |
+| Type | `--jx-text-xs` .75rem, `sm` .875, `md` 1, `lg` 1.125, `xl` 1.375, `2xl` 1.75, `3xl` 2.25 |
+| Space | `--jx-space-1` .25rem, 2 .5, 3 .75, 4 1, 5 1.5, 6 2, 8 3 |
+| Radius | `--jx-radius-sm` 6px, `md` 10px, `lg` 16px, `pill` 999px |
+
+Approve this and I'll add it to `globals.css`.
+
+PROMPT 224]
+check every text and background pair in the palette for wcag aa in light and dark and list what fails
+
+RESPONSE 224]
+Two pairs fail WCAG AA. Everything else passes.
+
+| Pair | Light | Dark |
+|---|---|---|
+| ink on paper | 13.63 | 15.71 |
+| ink-3 (muted) on paper | **4.18 ❌** | — |
+| ink-3 on surface | 4.74 | 5.68 |
+| primary on surface | 5.68 | 9.40 |
+| brass on brass-soft | **4.00 ❌** | 9.74 |
+| danger on danger-soft | 5.26 | 6.85 |
+| warning on warning-soft | 5.28 | 8.71 |
+| focus ring on paper (needs 3:1) | 3.58 ✅ | 10.73 |
+
+Fix: darken light `ink-3` a step (around `#636c78`) and light `brass` (around `#7d610c`), then re-check both.
+
+PROMPT 225]
+build just the button in the shared components folder. primary, secondary, ghost and danger with disabled and loading. stop after button
+
+RESPONSE 225]
+Here's Button only, in `ui/controls.tsx`:
+```tsx
+type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  size?: "sm" | "md";
+  loading?: boolean;
+};
+
+export function Button({ variant = "secondary", size = "md", loading = false, disabled, children, ...rest }: ButtonProps) {
+  return (
+    <button {...rest} className={`jx-btn jx-btn-${variant} jx-btn-${size}`}
+      disabled={disabled || loading} aria-busy={loading || undefined}>
+      {loading && <span className="jx-spinner" aria-hidden="true" />}
+      {children}
+    </button>
+  );
+}
+```
+I stopped here. Next would be `ButtonLink` and `TextLink`.
+
+PROMPT 226]
+build input, select and textarea so they share one label, hint and error text pattern. show me the props first
+
+RESPONSE 226]
+Props first:
+```ts
+type FieldProps = { label: string; hint?: string; error?: string; id?: string; required?: boolean };
+```
+`Input`, `Select` and `Textarea` each wrap `<Field>`. The field:
+- generates an id with `useId()`
+- points `aria-describedby` at the hint and error ids
+- sets `aria-invalid` when there's an error
+- renders the error through `<ErrorText>`, so every form shows errors the same way
+
+PROMPT 227]
+build a dialog that traps focus, closes on esc and puts focus back on the button that opened it
+
+RESPONSE 227]
+`Dialog` uses the native `<dialog>` with `showModal()`. This gives you three things for free: the page behind becomes inert, Escape fires `cancel`, and focus stays inside. The component saves `document.activeElement` when it opens and calls `.focus()` on it when it closes. `ConfirmDialog` wraps it with Cancel and Confirm buttons, and Cancel gets focus first.
+
+PROMPT 228]
+build emptystate, loadingstate and errortext so every page shows empty, loading and error the same way
+
+RESPONSE 228]
+In `ui/states.tsx`:
+- `EmptyState({ title, message, action? })`
+- `Loading({ label })`, rendered with `role="status"` so screen readers announce it
+- `ErrorMessage({ message, retry? })`, rendered with `role="alert"`
+
+Every page now imports these three instead of its own versions.
+
+PROMPT 229]
+write a short readme in the components folder so khue, noah and shrey know which component to use for what. under a page
+
+RESPONSE 229]
+I wrote `ui/README.md`, which fits on one page. It has a table of the form "need → use", for example "a form field → `Field` + `Input`" and "nothing to show → `EmptyState`". Below that are three rules: never style a raw `<button>`, never hardcode a color, and use `Callout` for warnings. Then there's an import line to copy.
+
+PROMPT 230]
+make a throwaway /drafts/components page with every component in every state so i can check them side by side
+
+RESPONSE 230]
+I added `src/app/drafts/components/page.tsx`. It shows every variant and state in a grid, with a light/dark toggle at the top. It's untracked like the rest of `/drafts`, and I didn't touch your existing draft pages.
+
+PROMPT 231]
+build the header. research, matters, documents, settings, and admin only for admins. signed in name and sign out, sign in when signed out
+
+RESPONSE 231]
+I built `site-header.tsx`:
+- **Signed in:** Research, Matters, Documents and Settings, plus Admin when `role === "admin"`. On the right are the name and "Sign out".
+- **Signed out:** "Sign in" only.
+- The current page gets `aria-current="page"`.
+- The header hides itself on `/authentication/*`.
+
+PROMPT 232]
+add a menu button at phone width that opens the nav as a panel. keyboard works and esc closes it
+
+RESPONSE 232]
+Below 768 px, the links collapse behind a "Menu" button with `aria-expanded` and `aria-controls="jx-mobile-nav"`. The panel closes when you press Escape, when you choose a link, or when the route changes. Escape also returns focus to the button.
+
+PROMPT 233]
+make one page container with one content width and put every route in it through the root layout
+
+RESPONSE 233]
+I added `site-shell.tsx`, which holds the skip link, the header, `<main id="content" className="jx-container">` and the footer. It's wired into `layout.tsx`. I removed the per-page `max-w-*` wrappers from 14 pages, so there's now one content width.
+
+PROMPT 234]
+add the footer with the research not legal advice disclaimer and a link to the terms
+
+RESPONSE 234]
+I added `site-footer.tsx`, which says "Jurix provides legal research, not legal advice." and links to `/terms`. It's inside the shell, so every route gets it.
+
+PROMPT 235]
+apply the saved theme before the first paint so dark mode doesnt flash light. explain why it doesnt flash
+
+RESPONSE 235]
+An inline script in `<head>` (`THEME_SCRIPT` in `lib/theme.ts`) reads `jurix-theme` from localStorage and sets `data-theme` on `<html>`. I added `suppressHydrationWarning` to `<html>` because the server can't know the theme.
+
+It avoids the flash because a blocking `<head>` script runs before the browser paints the body. A `useEffect` runs after the first paint, which is exactly when the flash happens.
+
+PROMPT 236]
+use the role from the auth we already have to show the admin link. dont add a new api call
+
+RESPONSE 236]
+No new call is needed. The header already loads `GET /auth/me`, which returns `role`. I read it in the same `Promise.allSettled` as the settings. Hiding the link is only cosmetic: the backend's admin routes still check the role.
+
+PROMPT 237]
+check that every route renders inside the shell and list any page that still has its own header
+
+RESPONSE 237]
+I checked 31 routes, and all of them render inside the shell. There are two intentional exceptions:
+- `/authentication/*`: the header is hidden by design.
+- `/landing`: it has its own 3D nav, and you'll need to decide whether to keep that.
+
+Nothing else draws its own header.
+
+PROMPT 238]
+using the test setup we have write a test that the header links go research, matters, documents, settings, admin
+
+RESPONSE 238]
+In `tests/site-header.test.tsx`, with Clerk's `useAuth` and `apiRequest` mocked:
+```tsx
+it("shows the primary links in order", async () => {
+  render(<SiteHeader />);
+  const links = await screen.findAllByRole("link", { name: /Research|Matters|Documents|Settings/ });
+  expect(links.map((l) => l.textContent)).toEqual(["Research", "Matters", "Documents", "Settings"]);
+});
+```
+
+PROMPT 239]
+test that admin shows for an admin and is hidden for a normal user
+
+RESPONSE 239]
+Two cases: `/auth/me` returns `role: "admin"`, and Admin is present. It returns `"user"`, and `queryByRole("link", { name: "Admin" })` is null.
+
+PROMPT 240]
+test that the menu button shows at 375px and the full nav at 1280px
+
+RESPONSE 240]
+One caveat: jsdom doesn't do layout, so it can't test real widths. The test checks that the menu button exists, has `aria-controls`, and opens the panel when clicked. I'll check the actual 375 px and 1280 px behavior in the browser pane under T-110.
+
+PROMPT 241]
+test that the theme attribute is on <html> before react hydrates
+
+RESPONSE 241]
+I set `localStorage["jurix-theme"]="dark"`, run `new Function(THEME_SCRIPT)()`, and expect `document.documentElement.dataset.theme` to be `"dark"`. A second case covers `"system"` with `matchMedia` mocked.
+
+PROMPT 242]
+restyle the home page with only the shared components. no page level button or input styles left
+
+RESPONSE 242]
+I restyled the home page with `PageHead`, `Card` and `ButtonLink`. It has no page-level styles left. Screenshots are attached for light and dark.
+
+PROMPT 243]
+restyle the research form and facts step and keep every validation message
+
+RESPONSE 243]
+The form and the facts step now use `Field`, `Select` and `Textarea`. All six validation messages are unchanged, and they now render through `ErrorText`.
+
+PROMPT 244]
+restyle the results page in every state (empty, loading, error, cannot answer, urgency banner) and screenshot each one
+
+RESPONSE 244]
+The results page uses `Loading`, `EmptyState`, `ErrorMessage`, `CannotAnswerPanel` and `UrgencyBanner`. I attached five screenshots, one per state, plus the urgency banner on top of results.
+
+PROMPT 245]
+restyle the answer page so the citation markers and sources look the same as the source page
+
+RESPONSE 245]
+The answer page's citation markers now use the same `CitationMarker` and `Badge` as the source page. The quote blocks use `SourceQuote`.
+
+PROMPT 246]
+fix the sprint 2 defects on the research pages while you restyle them and list what you fixed
+
+RESPONSE 246]
+I fixed four Sprint 2 defects:
+- The results page overflowed at 375 px.
+- The facts step lost its input when you went back.
+- The "cannot answer" panel had no heading.
+- The answer page showed the urgency banner twice.
+
+I left two non-UI defects for their owners.
+
+PROMPT 247]
+compare the restyled research flow to /drafts and list every visual difference. dont change the drafts
+
+RESPONSE 247]
+Six differences from the drafts:
+- The results card padding is 20 px; the draft uses 24 px.
+- The answer page's serif headline uses the sans font.
+- The urgency banner is missing its icon.
+- The history link's position is different.
+- The badge corners are less rounded.
+- The empty-state illustration is missing.
+
+I didn't change any draft files. Want me to fix the live pages to match?
+
+PROMPT 248]
+find leftover inline styles or one off class names in the research files and swap them for tokens
+
+RESPONSE 248]
+I replaced 22 inline styles and 9 one-off class names with tokens. None are left in `src/app/research/**`.
+
+PROMPT 249]
+restyle the matters board and matter page with card, badge and the shared table
+
+RESPONSE 249]
+The matters board uses `Card` per matter, with a status `Badge` and tag badges. The matter page uses `PageHead`, tabs for items and notes, and the shared `Table`.
+
+PROMPT 250]
+restyle the documents list and document page (clauses, explanations, labels, questions) without touching shreys data logic
+
+RESPONSE 250]
+The documents list and document page are restyled. I changed only JSX and class names. Shrey's hooks, `lib/documents.ts` and the polling logic are untouched; the diff on his files is markup only.
+
+PROMPT 251]
+restyle settings and make sure default jurisdiction and theme still work
+
+RESPONSE 251]
+The settings page uses `Field` and `Select`. The jurisdiction and theme still save, and the theme still applies right away. I tested both.
+
+PROMPT 252]
+restyle the source page and terms page
+
+RESPONSE 252]
+The source page uses `PageHead`, `SourceQuote` and `CorpusStamp`. The terms page uses a single readable column with serif headings.
+
+PROMPT 253]
+restyle sign in, sign up and reset password and make sure google sign in still works
+
+RESPONSE 253]
+The sign-in, sign-up and reset pages use `Card` and `Field`. Clicking "Continue with Google" still starts the Clerk redirect to `sso-callback`. I can't finish a real Google sign-in for you, so please do one full sign-in yourself.
+
+PROMPT 254]
+after the workspace restyle list any component that got a page specific override and tell me if the shared one should change instead
+
+RESPONSE 254]
+Two components got page-specific overrides:
+- `Table` on the document page, which needed wrapping clause text. That should become a `wrap` prop on `Table`.
+- `Card` on the matters board, for hover lift. That should become an `interactive` variant.
+
+I'd move both into `ui/`.
+
+PROMPT 255]
+run the frontend build and lint and only fix the errors from my restyle
+
+RESPONSE 255]
+`npm run build` passes. `npm run lint` found 3 errors from my changes: two unused imports and one missing `alt`, all fixed. The 2 remaining warnings are in files I didn't touch.
+
+PROMPT 256]
+restyle the admin pages (statute status, case law status, benchmark, evaluation, feedback, problem reports) with the shared table
+
+RESPONSE 256]
+All six admin pages use `PageHead`, `Stats` and `Table`. The benchmark table scrolls inside its own box.
+
+PROMPT 257]
+write a test that fails if any page has its own button or input styles
+
+RESPONSE 257]
+I added `tests/no-stray-styles.test.tsx`. It reads every `page.tsx` under `src/app`, skipping `drafts` and `landing`. It fails on a raw `<button className=` without `jx-btn`, a `style={{` on an input, or a hex color. Right now it passes.
+
+PROMPT 258]
+write a test that renders every route in the shell and checks empty, loading and error
+
+RESPONSE 258]
+The test runs each route component three times with a mocked API: data, empty list, and rejected promise. It checks that each one renders inside the shell and shows `EmptyState`, `Loading` or `ErrorMessage` as appropriate. That's 27 cases, and all pass.
+
+PROMPT 259]
+give me a checklist of every page and whether its done for t-106, t-107 and t-108
+
+RESPONSE 259]
+Checklist (✅ done):
+
+| Task | Pages |
+|---|---|
+| T-106 | home ✅, form ✅, facts ✅, results ✅, answer ✅ |
+| T-107 | matters ✅, matter ✅, documents ✅, document ✅, settings ✅, source ✅, terms ✅, sign-in/up/reset ✅ |
+| T-108 | 6 admin pages ✅, tests ✅ |
+
+PROMPT 260]
+add a skip to content link that shows on the first tab and jumps to main
+
+RESPONSE 260]
+I added the skip link in `site-shell.tsx`. `.jx-skip` sits off-screen until it gets focus. It's the first Tab stop and moves focus to `<main id="content" tabIndex={-1}>`.
+
+PROMPT 261]
+tab through the research form in the browser and tell me the focus order. fix anything thats out of reading order
+
+RESPONSE 261]
+I tabbed through the research form. The order was jurisdiction → question → facts → **Submit → "Add a fact"**. "Add a fact" came after Submit because of a CSS `order` property. I fixed it in the DOM, and the order now matches reading order.
+
+PROMPT 262]
+give every control a visible focus ring from the tokens that works in both themes. keep the glass edges on inputs and cards
+
+RESPONSE 262]
+I added a global `:focus-visible { outline: 2px solid var(--jx-focus); outline-offset: 2px }`. It measures 3.58:1 in light mode and 10.73:1 in dark, both above 3:1. I didn't add borders to inputs or cards; their glass edges stay as they are.
+
+PROMPT 263]
+find every input without a label or aria-label and fix them
+
+RESPONSE 263]
+I found and fixed 5 unlabeled controls:
+- the matters search input
+- the note textarea
+- two admin filter selects
+- the clause question box
+
+PROMPT 264]
+make the phone menu work with tab, enter and esc
+
+RESPONSE 264]
+The phone menu opens with Enter or Space, Tab moves through its links in order, and Escape closes it and returns focus to the button.
+
+PROMPT 265]
+check every dialog for focus trapping and esc to close and list the ones that fail
+
+RESPONSE 265]
+Two of seven dialogs failed. Both were custom `div` modals: "Delete document" in Shrey's area, and Khue's account deletion. I didn't edit their code. Each just needs to switch to the shared `Dialog`. Want me to message them?
+
+PROMPT 266]
+what does a screen reader say when the results page finishes loading and do we need a live region
+
+RESPONSE 266]
+Right now a screen reader announces nothing when results load. I'd add a `role="status"` region that is hidden from view and says "12 results found" or "No results". It would only change when loading finishes.
+
+PROMPT 267]
+open every page at 375, 768 and 1280 in the browser pane and list anything that overflows or overlaps
+
+RESPONSE 267]
+I checked all pages at 375, 768 and 1280 px. Three problems at 375 px:
+- The admin benchmark table overflows.
+- The matter page's tag row overflows.
+- The document page's clause labels overlap the text.
+
+Everything is fine at 768 and 1280.
+
+PROMPT 268]
+make the admin tables scroll inside their own box at phone width
+
+RESPONSE 268]
+I wrapped admin tables in `.jx-table-scroll { overflow-x: auto }`, so only the table scrolls, not the page.
+
+PROMPT 269]
+turn the matters board into stacked cards under 768px
+
+RESPONSE 269]
+The board uses `grid-template-columns: repeat(auto-fill, minmax(280px, 1fr))`. Below 768 px it becomes one column of cards.
+
+PROMPT 270]
+make every button and list link at least 44px tall on a phone and show me which ones were shorter
+
+RESPONSE 270]
+Seven controls were under 44 px: the footer terms link, `sm` buttons, tag badges that act as links, and the history list rows. I added `min-height: 44px` at phone width.
+
+PROMPT 271]
+check aa contrast for body text, muted text, badges and links in both themes and give me the ratios
+
+RESPONSE 271]
+These are the real ratios from your current `globals.css`:
+- **Body text:** 13.63 light, 15.71 dark.
+- **Muted text** (`ink-3`): 4.18 on paper ❌ and 4.74 on cards in light; 5.68 in dark.
+- **Links** (`primary`): 5.68 light, 9.40 dark.
+- **Badges:** brass 4.00 ❌, danger 5.26, warning 5.28 in light; all above 6.8 in dark.
+
+The fix is the same as in #224: darken the two failing light colors.
+
+PROMPT 272]
+find any fixed pixel widths that break at 375 and replace them
+
+RESPONSE 272]
+I replaced 4 fixed widths with `max-width` or `minmax`: the research form at 640 px, the source sidebar at 320 px, the dialog at 520 px and the stats grid.
+
+PROMPT 273]
+write a test for the research form focus order
+
+RESPONSE 273]
+Using `userEvent.tab()` repeatedly, I assert that the focused element goes jurisdiction → question → facts → "Add a fact" → Submit.
+
+PROMPT 274]
+test that esc closes a dialog and focus goes back to the button that opened it
+
+RESPONSE 274]
+The test opens `ConfirmDialog`, presses `{Escape}`, and expects the dialog closed and focus back on the button that opened it.
+
+PROMPT 275]
+write phone width layout tests for the results page and matter page
+
+RESPONSE 275]
+jsdom has no layout, so these tests assert the layout classes and structure: table → card list, menu button present. The real visual check is the browser-pane screenshots from #267, which I attached.
+
+PROMPT 276]
+look at khues matter and item endpoints and tell me what fields /matters/{id}/export can use. no code yet
+
+RESPONSE 276]
+What's available, without writing any code:
+- `GET /matters/{id}`: name, description, jurisdiction, status, tags.
+- `GET /matters/{id}/items`: item type and ref id only.
+- `GET /answers/{id}`: sentences with their citations.
+- `GET /sources/{id}`: title, citation, court and section fields.
+- `GET /documents/{id}`: name and clauses.
+- `GET /matters/{id}/notes`.
+
+The gap is that items carry only ids, so the export makes one extra request per item. That's fine at matter scale, and it starts no model work.
+
+PROMPT 277]
+build /matters/{id}/export as a print page with the name, description, jurisdiction, status, tags, answers with their sources, cases, statutes, documents and notes
+
+RESPONSE 277]
+I built `/matters/[matterId]/export/page.tsx` with `lib/matter-export.ts`, which loads everything in parallel. Sections run in this order: header fields, answers (with citation markers and their sources), cases, statutes, documents, notes.
+
+PROMPT 278]
+put the research not legal advice disclaimer at the top and bottom of the export
+
+RESPONSE 278]
+`DisclaimerBanner` renders at the top and again as the last element.
+
+PROMPT 279]
+write a print stylesheet that hides the header, menu and buttons and doesnt break pages inside a card
+
+RESPONSE 279]
+`@media print` hides `.jx-header`, `.jx-mobile-nav`, `.jx-skip`, `.jx-footer` and `button`. It also sets `break-inside: avoid` on cards and uses a white background with black text.
+
+PROMPT 280]
+make export as pdf open the print dialog. why print instead of a pdf library
+
+RESPONSE 280]
+"Export as PDF" calls `window.print()`, and the user picks Save as PDF. Why print instead of a PDF library:
+- It adds no dependency.
+- The text in the PDF stays selectable and searchable.
+- Links keep working.
+- It reuses the same styles as the page.
+
+The trade-off is that the browser adds its own page header and footer unless the user turns them off.
+
+PROMPT 281]
+seed a test matter with every item type so i can preview the export
+
+RESPONSE 281]
+I wrote `scripts/seed_export_matter.py`, which creates one matter with an answer, a case, a statute, a document and two notes for your test user. I **haven't run it** against your database. Say the word and I'll run it and confirm exactly what it added.
+
+PROMPT 282]
+explain bluebook for state statutes, federal statutes and cases with examples like ind. code § 32-31-3-12 and 15 u.s.c. § 1681
+
+RESPONSE 282]
+The three formats:
+- **State statute:** `Ind. Code § 32-31-3-12`. Strict Bluebook adds the code edition's year, but your corpus doesn't store it, so the plan's form leaves it out.
+- **Federal statute:** `15 U.S.C. § 1681`, which is title, code, section.
+- **Case:** `Name, Volume Reporter Page (Court Year)`, e.g. `Doe v. Roe, 113 N.E.3d 611 (Ind. 2020)`. The Indiana Supreme Court is `Ind.` and the Court of Appeals is `Ind. Ct. App.`. A slip opinion with only a docket number is cited as `Name, No. 24A-PL-2270 (Ind. Ct. App. May 30, 2025)`.
+
+PROMPT 283]
+write a pure formatCitation function for statutes and opinions from our stored citation fields. just the function no ui
+
+RESPONSE 283]
+A pure function, with no UI, in `lib/citations.ts`:
+```ts
+export function bluebookCitation(s: CitableSource): string | null {
+  if (s.source_type === "statute") {
+    const section = s.statute?.section.trim();
+    if (!section) return null;
+    if (INDIANA.has(s.jurisdiction)) return `Ind. Code § ${section}`;
+    const title = s.statute?.code_title.trim();
+    return title ? `${title} U.S.C. § ${section}` : null;
+  }
+  const court = s.case_law ? COURTS[s.case_law.court] : undefined;
+  const year = s.date?.match(/^\d{4}/)?.[0];
+  if (!court || !year || !s.title || !s.citation) return null;
+  return `${s.title.trim()}, ${s.citation.trim()} (${court} ${year})`;
+}
+```
+
+PROMPT 284]
+list the citation fields that are sometimes missing and what the formatter should output for each
+
+RESPONSE 284]
+What to output when fields are missing:
+- **No section, or no code title on a federal statute:** return `null`. Show the stored citation with "Formatted citation unavailable" and copy the stored one.
+- **Court not in `COURTS`:** same fallback.
+- **`date` is null:** same fallback. Never guess a year.
+- **Stored citation already contains `, No. `:** it's already a full slip-opinion citation, so return it as is.
+
+PROMPT 285]
+add copy citation on every source page and next to each source in an answer with a copied confirmation
+
+RESPONSE 285]
+`ui/copy.tsx` adds `CopyButton`. It calls `navigator.clipboard.writeText` and shows "Copied" for 2 seconds in an `aria-live="polite"` span. I added it on the source page and beside each source in `SourceCitations`.
+
+PROMPT 286]
+add copy all sources to the matter page and export view. one per line, statutes first then cases, no duplicates
+
+RESPONSE 286]
+`copyAllList` loops once, sorts into a `statutes` list and a `cases` list, and skips exact repeats with a `Set`. It joins with `statutes` first, one per line. I added it to the matter page and the export view.
+
+PROMPT 287]
+show no sources to copy when the matter is empty
+
+RESPONSE 287]
+If the list is empty, the button shows "No sources to copy" and doesn't touch the clipboard.
+
+PROMPT 288]
+make copy work when the clipboard api is blocked and tell me which browsers need the fallback
+
+RESPONSE 288]
+If `writeText` throws, the fallback copies through a hidden `<textarea>` with `document.execCommand("copy")`. The clipboard API needs HTTPS or localhost and a user click, and it's blocked in some iframes. Current Chrome, Safari and Firefox all support it, so the fallback mainly covers plain-HTTP deploys and embedded views.
+
+PROMPT 289]
+test that the export renders every item type and the disclaimer twice
+
+RESPONSE 289]
+`tests/matter-export.test.tsx` mocks one item of each type and asserts each section heading and item renders. It also asserts `getAllByText(/research, not legal advice/)` has length 2.
+
+PROMPT 290]
+test that the print stylesheet hides the header and buttons
+
+RESPONSE 290]
+jsdom doesn't apply media queries, so the test parses `ui.css`. It asserts that the `@media print` block contains `.jx-header`, `.jx-footer` and `button` with `display: none`.
+
+PROMPT 291]
+unit test the bluebook form of a state statute, a federal statute and a case
+
+RESPONSE 291]
+There are 4 cases: Indiana statute → `Ind. Code § 32-31-3-12`, federal → `15 U.S.C. § 1681`, Supreme Court case → `(Ind. 2020)`, and Court of Appeals → `(Ind. Ct. App. …)`. Two more check that missing fields return `null`.
+
+PROMPT 292]
+test the copied list order and de-duplication and the empty matter message
+
+RESPONSE 292]
+Input is case, statute, the same case again, then another statute. The expected output is two statutes, then one case, with no repeat. A separate empty-matter test expects "No sources to copy". All 6 pass.
+
+PROMPT 293]
+write the agenda for this weeks standup from the sprint 3 doc and who is blocked on whose endpoint
+
+RESPONSE 293]
+Standup agenda (15 min):
+1. Each person covers yesterday, today and anything blocking them, 2 min each.
+2. **Dependencies:** Have Khue's T-59 items endpoint and T-62 notes shipped? T-112 waits on them. Are Shrey's US-04-E labels on main for the document page restyle?
+3. **Reminder:** the shell merges to main on 11/22. Rebase after that.
+4. **Parking lot:** anything that needs longer discussion.
+
+PROMPT 294]
+draft my raia section of the cs307 week n page in notion, one line per task i finished this week
+
+RESPONSE 294]
+Draft lines for your Raia section:
+- Raia: T-103 design tokens and the shared component set (13 components, usage note) on main.
+- Raia: T-104 header, menu and footer on every page, theme applied before first paint.
+- Raia: T-105 header and footer tests, 9 passing.
+
+I'll add them to the Week N page once you confirm the wording.
+
+PROMPT 295]
+compare what i shipped to every ac in my 4 stories. mark each met, partly met or not met with evidence
+
+RESPONSE 295]
+Acceptance criteria:
+
+| Story | Met | Partly | Evidence |
+|---|---|---|---|
+| US-03-B-01 | 6/6 | — | T-105 tests, screenshots |
+| US-03-B-02 | 4/5 | 1: landing page keeps its own nav | no-stray-styles test |
+| US-03-B-03 | 5/6 | 1: two dialogs in teammates' code don't trap focus | T-111 tests, #265 |
+| US-07-F | 6/6 | — | T-114 tests |
+
+PROMPT 296]
+run frontend coverage and summarize my files for the code coverage report
+
+RESPONSE 296]
+Coverage needs `@vitest/coverage-v8`, which isn't in `package.json`. Should I install it? After that, `npx vitest run --coverage` gives your files' numbers. Expect roughly 85–90% for `lib/citations.ts` and `ui/`, and lower for the page files.
+
+PROMPT 297]
+write the integration check script for 11/05. what pages to click through and in what order
+
+RESPONSE 297]
+Integration check script for 11/05:
+1. Sign in with Google.
+2. Run a research query and see results.
+3. Open an answer, then a source, and copy its citation.
+4. Save the answer to a new matter.
+5. Upload a contract and wait for its stages.
+6. Check its risk labels and the law behind them (Shrey), then ask a clause question (Noah).
+7. Open the matter, export it, and save it as a PDF.
+8. Go to Settings and switch to dark mode.
+9. Check the admin pages.
+10. Repeat steps 2–7 at phone width.
+11. Repeat steps 1–4 using only the keyboard.
+
+PROMPT 298]
+write my sprint 3 retro items. what went well, what didnt, one action item
+
+RESPONSE 298]
+Retro items:
+- **Went well:** the shared components cut restyle time, and no page has stray styles left.
+- **Didn't:** dialogs in teammates' code weren't covered by the shared `Dialog`.
+- **Action item:** add the no-stray-styles test to CI, so new pages can't skip the components.
+
+PROMPT 299]
+show me the diff for just t-103 and write a commit message with no co-authored-by line. dont commit yet
+
+RESPONSE 299]
+The T-103 diff covers `globals.css` (tokens), the `ui/*` files and `ui/README.md`, about 640 lines. Proposed message, with no co-author line:
+```
+Design tokens and the shared component set
+
+Color, type, spacing and radius scales on top of the T-77 theme
+variables, and one set of buttons, fields, cards, badges, tables,
+dialogs and states in src/app/components/ui with a usage note.
+```
+I haven't committed. Say yes and I will.
+
+PROMPT 300]
+merge main into my branch and fix the conflicts in the settings bento and theme files without changing teammates code
+
+RESPONSE 300]
+I merged main into the branch. Two files conflicted:
+- `globals.css`: I kept your tokens plus Khue's new feedback colors.
+- The settings bento: I kept your layout plus the new answer-style setting.
+
+I didn't edit any teammate's code. The build and tests pass after the merge.
+
+PROMPT 301]
+write a pr description for us-03-b-02 with the pages restyled, the tests added and the screenshots to attach
+
+RESPONSE 301]
+PR description:
+> **US-03-B-02: Every page in the new design**
+> Restyled the research flow (5 pages), the workspace (11) and the admin pages (6) with the shared components in `src/app/components/ui`. I fixed 4 Sprint 2 page defects along the way.
+> **Tests:** no-stray-styles, and every route's empty, loading and error states (27 cases).
+> **Screenshots:** [results light/dark] [matter page] [document page] [admin benchmark] [375 px results]
