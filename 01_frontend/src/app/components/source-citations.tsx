@@ -69,8 +69,15 @@ export function CopyAllSources({ citations }: { citations: SourceCitation[] | nu
 }
 
 // "Copy all sources" that reads the citations only when it is clicked, as on the matter page,
-// which doesn't otherwise load every saved answer and source.
-export function LoadAndCopyAllSources({ load }: { load: () => Promise<SourceCitation[]> }) {
+// which doesn't otherwise load every saved answer and source. empty shows "No sources to copy"
+// from the start, for a matter with nothing saved to cite.
+export function LoadAndCopyAllSources({
+  load,
+  empty = false,
+}: {
+  load: () => Promise<SourceCitation[]>;
+  empty?: boolean;
+}) {
   const [state, setState] = useState<"idle" | "loading" | "copied" | "empty" | "failed">("idle");
   const [text, setText] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -105,19 +112,21 @@ export function LoadAndCopyAllSources({ load }: { load: () => Promise<SourceCita
     }
   }
 
+  const shown = empty && state === "idle" ? "empty" : state;
+
   return (
     <span className="jx-copy">
       <button
         type="button"
         className="jx-btn"
-        disabled={state === "loading" || state === "empty"}
+        disabled={shown === "loading" || shown === "empty"}
         onClick={copy}
       >
-        {state === "loading"
+        {shown === "loading"
           ? "Reading sources…"
-          : state === "copied"
+          : shown === "copied"
             ? "Copied"
-            : state === "empty"
+            : shown === "empty"
               ? NO_SOURCES_TO_COPY
               : "Copy all sources"}
       </button>

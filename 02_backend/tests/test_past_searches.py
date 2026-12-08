@@ -331,6 +331,88 @@ def test_rerun_uses_latest_original_and_current_facts(client, db, monkeypatch):
     assert "The deposit was retained." in observed[0]
 
 
+def test_db_second_rerun_still_compares_with_the_first_search(client, db, monkeypatch):
+    row = query(db)
+    first = snapshot(db, row, [hit("a")])
+    fixed_search(monkeypatch, [hit("b")])
+
+    rerun = client.post(f"/research/queries/{row.id}/rerun").json()
+    second = client.post(f"/research/queries/{row.id}/rerun").json()
+
+    assert rerun["original_retrieval"]["retrieval_id"] == first.id
+    assert second["original_retrieval"]["retrieval_id"] == first.id
+    assert second["original_retrieval"]["retrieval_id"] != rerun["new_retrieval"]["retrieval_id"]
+
+
+def test_db_rerun_after_facts_confirmed_again_compares_with_the_new_facts(client, db, monkeypatch):
+    row = query(db, facts_revision=3)
+    snapshot(db, row, [hit("a")], facts_revision=2)
+    current = snapshot(db, row, [hit("b")], facts_revision=3, created_at=T0 + timedelta(seconds=1))
+    snapshot(db, row, [hit("c")], facts_revision=3, created_at=T0 + timedelta(seconds=2))
+    fixed_search(monkeypatch, [hit("b")])
+
+    body = client.post(f"/research/queries/{row.id}/rerun").json()
+
+    assert body["original_retrieval"]["retrieval_id"] == current.id
+
+
+def answer_for(db, saved, **changes):
+    value = Answer(
+        **(
+            {
+                "user_id": OWNER,
+                "query_id": saved.query_id,
+                "retrieval_id": saved.id,
+                "facts_revision": saved.facts_revision,
+                "status": "answered",
+                "sentences": [],
+                "word_count": 0,
+                "created_at": T0 + timedelta(seconds=1),
+            }
+            | changes
+        )
+    )
+    db.add(value)
+    db.flush()
+    return value
+
+
+def test_db_answered_request_keeps_its_answer_after_a_new_search(client, db):
+    row = query(db)
+    answer = answer_for(db, snapshot(db, row, [hit("a")]))
+    snapshot(db, row, [hit("b")], created_at=T0 + timedelta(seconds=2))
+
+    item = client.get("/research/queries").json()["queries"][0]
+
+    assert item["outcome"] == "answered"
+    assert item["open_target"] == {"kind": "answer", "resource_id": answer.id}
+
+
+def test_db_answer_for_old_facts_is_not_kept_after_facts_confirmed_again(client, db):
+    row = query(db, facts_revision=3)
+    answer_for(db, snapshot(db, row, [hit("a")], facts_revision=2))
+    newest = snapshot(db, row, [hit("b")], facts_revision=3, created_at=T0 + timedelta(seconds=2))
+
+    item = client.get("/research/queries").json()["queries"][0]
+
+    assert item["outcome"] == "not_finished"
+    assert item["open_target"] == {"kind": "results", "resource_id": newest.id}
+
+
+def test_db_latest_search_with_its_own_answer_is_unchanged(client, db):
+    row = query(db)
+    answer_for(db, snapshot(db, row, [hit("a")]))
+    latest = snapshot(db, row, [hit("b")], created_at=T0 + timedelta(seconds=2))
+    own = answer_for(
+        db, latest, status="insufficient_support", created_at=T0 + timedelta(seconds=3)
+    )
+
+    item = client.get("/research/queries").json()["queries"][0]
+
+    assert item["outcome"] == "no_answer"
+    assert item["open_target"] == {"kind": "answer", "resource_id": own.id}
+
+
 def test_rerun_requires_owned_confirmed_facts(client, db):
     unconfirmed = query(db, facts_status="not_extracted", confirmed_facts=None)
     foreign = query(db, user_id="other")

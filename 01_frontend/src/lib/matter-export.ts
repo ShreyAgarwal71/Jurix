@@ -125,6 +125,13 @@ export async function loadMatterExport(token: string | null, matterId: string): 
   };
 }
 
+// Whether "Copy all sources" on the matter page has anything to read: a saved answer, case or
+// statute.
+export async function matterHasSources(token: string | null, matterId: string): Promise<boolean> {
+  const items = await getMatterItems(token, matterId);
+  return items.some((item) => item.item_type !== "document");
+}
+
 // Only what "Copy all sources" on the matter page needs: the items, then each saved answer and
 // saved source. Documents and notes aren't read.
 export async function loadMatterCitations(token: string | null, matterId: string): Promise<SourceCitation[]> {

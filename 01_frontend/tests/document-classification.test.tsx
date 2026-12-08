@@ -137,3 +137,29 @@ it('offers resumption after a law failure with all labels already saved', async 
   await act(async () => {});
   expect(mocks.start).toHaveBeenCalledWith('token','doc-1','US-IN');
 });
+
+it('sets the risk label apart with a left border and shows its category as a badge', () => {
+  const saved: DocumentDetail={...detail,clauses:[{...detail.clauses[0],
+    risk:{category:'auto_renewal',reason:'It renews automatically.',created_at:detail.created_at}},detail.clauses[1]]};
+  render(<ClauseList document={saved} progress={saved.explanation_progress!} onChanged={vi.fn()}/>);
+  const block = screen.getByLabelText('Clause risk label');
+  expect(block.classList.contains('border-l-4')).toBe(true);
+  expect(block.classList.contains('pl-4')).toBe(true);
+  expect(within(block).getByText('Auto-renewal').classList.contains('jx-badge')).toBe(true);
+});
+
+it('lets a newer job started elsewhere lead after the followed job failed', async () => {
+  vi.useFakeTimers();
+  const failed = {...job('failed'), error:{code:'job_interrupted', message:'Labelling stopped. Try again.', retryable:true}};
+  mocks.getJob.mockResolvedValueOnce(failed);
+  const running = (job_id: string) => ({...detail, classification_progress:{...progress,
+    status:'running' as const, job_id, jurisdiction:'US-IN' as const}});
+  const {rerender} = render(<ClassificationControls document={running('job-1')} onChanged={vi.fn()}/>);
+  await act(async () => {await vi.advanceTimersByTimeAsync(2000);});
+  expect(screen.getByText('Labelling stopped. Try again.')).toBeTruthy();
+  // The stage line's "Try again" started job-2; the page passes the re-read document.
+  rerender(<ClassificationControls document={running('job-2')} onChanged={vi.fn()}/>);
+  expect(screen.getByText('Labelled 0 of 2 clauses')).toBeTruthy();
+  expect(screen.queryByText('Labelling stopped. Try again.')).toBeNull();
+  expect((screen.getByRole('button', {name:'Label risky clauses'}) as HTMLButtonElement).disabled).toBe(true);
+});

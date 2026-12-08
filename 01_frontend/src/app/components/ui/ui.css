@@ -303,7 +303,7 @@
 .jx-sidebar-toggle svg { width: 18px; height: 18px; }
 .jx-sidebar-toggle:hover { background: color-mix(in srgb, var(--jx-ink) 4%, transparent); color: var(--jx-ink); }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .jx-app:has(> .jx-header[data-collapsed]) { grid-template-columns: 64px minmax(0, 1fr); }
   .jx-header[data-collapsed] { padding: 20px 10px 16px; }
   .jx-header[data-collapsed] .jx-header-row { flex-direction: column; gap: 4px; }
@@ -317,7 +317,9 @@
   .jx-app { grid-template-columns: 200px minmax(0, 1fr); }
 }
 
-@media (max-width: 767px) {
+/* Below 1024px the links and the account don't fit in one row, so the Menu button shows them
+   (US-03-B-03, T-110). */
+@media (max-width: 1023px) {
   .jx-app { grid-template-columns: minmax(0, 1fr); }
   .jx-header {
     position: relative;
@@ -468,7 +470,7 @@
 .jx-btn-ghost { min-height: 28px; padding: 0 8px; border-color: transparent; background: transparent; color: var(--jx-ink-3) !important; font-size: 12px; }
 .jx-btn-ghost:hover { background: var(--jx-panel); color: var(--jx-ink) !important; }
 .jx-btn-sm { min-height: 28px; padding: 0 10px; font-size: var(--jx-text-xs); }
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .jx-btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .jx-btn { transition: none; } .jx-btn-primary:active:not([disabled]) { transform: none; } }
@@ -1052,16 +1054,6 @@
 .jx-clause-col-plain { border-left: 3px solid var(--jx-primary); }
 .jx-clause-col-label { font-size: 11px; font-weight: 500; letter-spacing: 0.4px; text-transform: uppercase; color: var(--jx-ink-3); }
 .jx-clause-col-meta { font-size: 12px; color: var(--jx-ink-3); }
-.jx-read-more {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--jx-primary);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-.jx-read-more:hover { text-decoration: underline; text-underline-offset: 3px; }
 .jx-risk-tag {
   align-self: flex-start;
   padding: 2px 8px;
@@ -1072,7 +1064,7 @@
   font-size: 11px;
   font-weight: 500;
 }
-.jx-clause-reason { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--jx-line-step); font-size: 12px; color: var(--jx-ink-strong); }
+.jx-clause-reason { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--jx-line-step); border-left-color: var(--jx-danger-border); font-size: 12px; color: var(--jx-ink-strong); }
 .jx-clause-ask { padding-top: 8px; border-top: 1px solid var(--jx-line-step); }
 .jx-clause-ask > details > summary {
   display: inline-flex;
@@ -1414,11 +1406,41 @@
   white-space: nowrap;
 }
 
+/* Phone and tablet width (US-03-B-03, T-110): below 1024px, where a page is tapped, links that
+   stand on their own line, checkboxes and the skip link are at least 44px tall, like the buttons. */
+@media (max-width: 1023px) {
+  .jx-skip,
+  .jx-brand,
+  .jx-tabs a,
+  .jx-breadcrumb a,
+  .jx-footer nav a,
+  .jx-footer nav button,
+  .jx-spread > a.jx-link,
+  .jx-auth div > a.jx-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  :is(li, div, section, nav) > a.jx-link,
+  :is(li, .jx-card) > :is(h2, h3) > a.jx-link,
+  h3 > button.jx-link {
+    display: inline-block;
+    min-height: 44px;
+    padding-block: 0.625rem;
+  }
+  .jx-check { min-height: 44px; padding: var(--jx-space-1) 0; }
+}
+
 /* Print */
 .jx-print-only { display: none; }
 @media print {
   body { background: #fff !important; color: #000; }
   .jx-app { display: block; }
+  /* Print black on white whatever the theme: the dark theme's light text and borders would print
+     white on white. The theme's colours are set outside this layer, so only !important wins here. */
+  *, *::before, *::after { color: #000 !important; background: transparent !important; border-color: #999 !important; box-shadow: none !important; text-shadow: none !important; }
+  /* The muted class sets its colour with !important, so it needs its own print rule. */
+  .jx-muted { color: #000 !important; }
   .jx-header,
   .jx-topbar,
   .jx-footer,

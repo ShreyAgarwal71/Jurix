@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { CITATION_UNAVAILABLE, copyText, type SourceCitation } from "@/lib/citations";
+import { renderMarkdown } from "@/lib/markdown";
 import { JURISDICTIONS } from "@/lib/matters";
 import { loadMatterExport, type ExportAnswer, type ExportSource, type MatterExport } from "@/lib/matter-export";
 import { CopyAllSources } from "../../../components/source-citations";
@@ -194,7 +195,8 @@ function ExportBody({ data }: { data: MatterExport }) {
             <p className="jx-xs jx-muted">
               {new Date(note.updated_at).toLocaleDateString(undefined, { dateStyle: "medium" })}
             </p>
-            <p className="whitespace-pre-wrap wrap-break-word">{note.body}</p>
+            {/* Notes are written in Markdown and shown as on the matter page. */}
+            <div className="jx-stack-sm">{renderMarkdown(note.body)}</div>
           </div>
         ))}
       </ExportSection>

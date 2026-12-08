@@ -5,14 +5,15 @@ import { useEffect, useState } from "react";
 import { getSettings, type Theme } from "@/lib/settings";
 import { applyTheme, THEME_STORAGE_KEY } from "@/lib/theme";
 
-// Keeps every page in the signed-in user's saved theme (US-04-A, T-77); signed out, "system".
+// Keeps every page in the signed-in user's saved theme (US-04-A, T-77). Signed out, the page keeps
+// the theme this browser saved last, so the sign-in page and the first page after signing in use
+// it; a browser with nothing saved follows the device.
 
 export const THEME_CHANGED = "jurix-theme-changed";
 
 export function ThemeSync() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
-  const [saved, setSaved] = useState<Theme>(storedTheme);
-  const theme = isLoaded && !isSignedIn ? "system" : saved;
+  const [theme, setTheme] = useState<Theme>(storedTheme);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -20,7 +21,7 @@ export function ThemeSync() {
     async function load() {
       try {
         const settings = await getSettings(await getToken());
-        if (active) setSaved(settings.theme);
+        if (active) setTheme(settings.theme);
       } catch {}
     }
     load();
@@ -30,7 +31,7 @@ export function ThemeSync() {
   }, [getToken, isLoaded, isSignedIn]);
 
   useEffect(() => {
-    const changed = (e: Event) => setSaved((e as CustomEvent<Theme>).detail);
+    const changed = (e: Event) => setTheme((e as CustomEvent<Theme>).detail);
     window.addEventListener(THEME_CHANGED, changed);
     return () => window.removeEventListener(THEME_CHANGED, changed);
   }, []);

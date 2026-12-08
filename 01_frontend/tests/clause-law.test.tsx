@@ -41,3 +41,10 @@ it("renders nothing without a lookup", () => {
   const {container} = render(<ClauseLaw documentId="doc-1" lookup={null} />);
   expect(container.innerHTML).toBe("");
 });
+it("cuts a long excerpt to one line and keeps its text", () => {
+  const excerpt = "The landlord shall return the security deposit within forty-five days. ".repeat(30);
+  render(<ClauseLaw documentId="doc-1" lookup={{...lookup, sources: [{...lookup.sources[0], excerpt}]}} />);
+  const paragraph = screen.getByText(excerpt.trim());
+  expect(paragraph.classList.contains("line-clamp-1")).toBe(true);
+  expect(paragraph.textContent).toBe(excerpt);
+});

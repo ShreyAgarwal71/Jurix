@@ -14,7 +14,7 @@ import { DocumentActions } from "../document-actions";
 import { DocumentStageView } from "../document-stage";
 import { ClauseList, NOT_STARTED } from "./explanations";
 
-import { ErrorNotice } from "../../components/error-notice";
+import { ErrorNotice, ErrorReference } from "../../components/error-notice";
 
 type LoadResult = {
   id: string;
@@ -124,6 +124,7 @@ export default function DocumentPage() {
           <Link href="/documents" className="jx-btn jx-btn-primary self-start">
             Your documents
           </Link>
+          <ErrorReference error={current.error} />
         </section>
       )}
 
@@ -137,7 +138,10 @@ export default function DocumentPage() {
         </p>
       )}
 
-      <ErrorNotice error={current?.error} onRetry={retryLoading} />
+      {/* The not-found card already says it; its reference line sits in the card. */}
+      {!current?.notFound && (
+        <ErrorNotice error={current?.error} onRetry={retryLoading} />
+      )}
 
       {document && isSignedIn && (
         <>

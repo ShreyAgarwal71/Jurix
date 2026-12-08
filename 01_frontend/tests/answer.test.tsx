@@ -161,6 +161,52 @@ describe("answer page", () => {
     });
   });
 
+  it("gives each listed source a Copy citation that copies it in Bluebook form (US-07-F)", async () => {
+    const hit = (source_id: string, title: string, section: string) => ({
+      rank: 1,
+      source_id,
+      source_type: "statute",
+      title,
+      citation: "stored citation",
+      jurisdiction: "US-IN",
+      source_name: "Indiana Code",
+      source_url: null,
+      excerpt: "",
+      court: null,
+      decision_date: null,
+      code_title: "32",
+      section,
+      effective_date: null,
+      corpus_refreshed_at: "2026-10-11T15:45:31Z",
+    });
+    generateReturns({
+      ...ANSWER,
+      available_sources: [
+        hit("1637", "Return of deposits; deductions; liability", "32-31-3-12"),
+        hit("1640", "Notice of damages; refund of remaining deposits", "32-31-3-14"),
+        hit("1641", "Remittance of full deposit", "32-31-3-15"),
+      ],
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<AnswerPage />);
+    await screen.findByRole("heading", { name: "Sources" });
+
+    const items = within(screen.getByRole("region", { name: "Sources" })).getAllByRole("listitem");
+    const copied = [];
+    for (const item of items) {
+      const button = within(item).getByRole("button", { name: /^Copy citation/ });
+      fireEvent.click(button);
+      expect(await within(item).findByText("Copied")).toBe(button);
+      copied.push(writeText.mock.lastCall?.[0]);
+    }
+    expect(copied).toEqual([
+      "Ind. Code § 32-31-3-12 (2026)",
+      "Ind. Code § 32-31-3-14 (2026)",
+      "Ind. Code § 32-31-3-15 (2026)",
+    ]);
+  });
+
   it("shows no check label for a source with a citation that did not pass the checks", async () => {
     // Sentence 1's citation of § 32-31-3-12 did not pass, sentence 2's did. The list keeps
     // sentence 2's, so the page must look at every citation of the source to leave the label out.

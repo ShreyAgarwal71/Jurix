@@ -2,7 +2,8 @@ import { apiRequest } from "./api";
 
 // Bluebook citations for statutes and opinions, built only from a source's stored fields, and the
 // one list "Copy all sources" copies (US-07-F, T-113). The fields mirror SourceResponse in
-// 02_backend/app/schemas/sources.py.
+// 02_backend/app/schemas/sources.py. A statute's year is the year its code was last read from
+// the official site (the corpus's last refresh), so every page gives the same year.
 
 export type CitableSource = {
   source_type: "statute" | "case_law";
@@ -12,6 +13,7 @@ export type CitableSource = {
   date: string | null;
   case_law: { court: string } | null;
   statute: { code_title: string; section: string } | null;
+  corpus?: { last_refreshed: string | null } | null;
 };
 
 export type CitationKind = "statute" | "case";
@@ -39,14 +41,17 @@ const INDIANA = new Set(["US-IN", "IN"]);
 // "Aegean LLC v. Taggart, No. 24A-PL-2270 (Ind. Ct. App. May 30, 2025)".
 const SLIP_OPINION = ", No. ";
 
-// "Ind. Code § 32-31-3-12", "15 U.S.C. § 1681", or "Doe v. Roe, 113 N.E.3d 611 (Ind. 2020)".
+// "Ind. Code § 32-31-3-12 (2026)", "15 U.S.C. § 1681 (2026)", or "Doe v. Roe, 113 N.E.3d 611
+// (Ind. 2020)". A statute whose code has no refresh date is cited without a year.
 export function bluebookCitation(source: CitableSource): string | null {
   if (source.source_type === "statute") {
     const section = source.statute?.section.trim();
     if (!section) return null;
-    if (INDIANA.has(source.jurisdiction)) return `Ind. Code § ${section}`;
+    const refreshed = source.corpus?.last_refreshed?.match(/^\d{4}/)?.[0];
+    const year = refreshed ? ` (${refreshed})` : "";
+    if (INDIANA.has(source.jurisdiction)) return `Ind. Code § ${section}${year}`;
     const title = source.statute?.code_title.trim();
-    return title ? `${title} U.S.C. § ${section}` : null;
+    return title ? `${title} U.S.C. § ${section}${year}` : null;
   }
   if (source.citation.includes(SLIP_OPINION)) return source.citation;
   const court = source.case_law ? COURTS[source.case_law.court] : undefined;
@@ -70,16 +75,21 @@ export function copyText(citation: SourceCitation): string {
   return citation.bluebook ?? citation.display;
 }
 
-// One citation per line, each exact string once, statutes first and then cases, each group in
-// the order the sources first appear. An empty string means there is nothing to copy.
+// One citation per line, each source once, statutes first and then cases, each group in the
+// order the sources first appear (the first line found is the one kept). A statute's citation
+// ends with the year of the corpus's refresh, so an answer saved before a refresh and the
+// statute's own page can give one section with two years: statutes are compared without that
+// year. A case's year is part of its citation, so cases are compared by their exact text. An
+// empty string means there is nothing to copy.
 export function copyAllList(citations: SourceCitation[]): string {
   const seen = new Set<string>();
   const statutes: string[] = [];
   const cases: string[] = [];
   for (const citation of citations) {
     const text = copyText(citation);
-    if (seen.has(text)) continue;
-    seen.add(text);
+    const key = citation.kind === "statute" ? text.replace(/ \(\d{4}\)$/, "") : text;
+    if (seen.has(key)) continue;
+    seen.add(key);
     (citation.kind === "statute" ? statutes : cases).push(text);
   }
   return [...statutes, ...cases].join("\n");
@@ -96,6 +106,7 @@ export type CitableHit = {
   decision_date: string | null;
   code_title: string | null;
   section: string | null;
+  corpus_refreshed_at?: string | null;
 };
 
 export function hitCitation(hit: CitableHit): SourceCitation {
@@ -107,6 +118,7 @@ export function hitCitation(hit: CitableHit): SourceCitation {
     date: hit.decision_date,
     case_law: hit.court ? { court: hit.court } : null,
     statute: hit.section ? { code_title: hit.code_title ?? "", section: hit.section } : null,
+    corpus: { last_refreshed: hit.corpus_refreshed_at ?? null },
   });
 }
 

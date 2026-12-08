@@ -8,10 +8,16 @@ from app.models.documents import Document
 from app.models.operation import Operation
 from app.schemas.document_stage import DocumentStage
 from app.schemas.operations import JobError
+from app.services.jobs import ACTIVE_STATUSES
 
 
 def document_stages(db: Session, user_id: str, document_ids: list[str]) -> dict[str, DocumentStage]:
-    """Load owned documents' saved counts and selected jobs in two batch queries."""
+    """Load owned documents' saved counts and jobs in two batch queries, then pick each stage.
+
+    The second query returns the newest job of each kind (explanation and labelling) for every
+    document, so up to two jobs per document. `job_for_stage` then chooses the one the stage
+    describes, so a later job of one kind cannot hide a failure of the other kind.
+    """
     if not document_ids:
         return {}
     counts = (
@@ -41,7 +47,7 @@ def document_stages(db: Session, user_id: str, document_ids: list[str]) -> dict[
             Operation.id,
             func.row_number()
             .over(
-                partition_by=Operation.resource_id,
+                partition_by=(Operation.resource_id, Operation.operation),
                 order_by=(
                     Operation.status.in_(["queued", "running"]).desc(),
                     Operation.created_at.desc(),
@@ -60,10 +66,12 @@ def document_stages(db: Session, user_id: str, document_ids: list[str]) -> dict[
     jobs = db.scalars(
         select(Operation).join(ranked, ranked.c.id == Operation.id).where(ranked.c.priority == 1)
     )
-    by_document = {job.resource_id: job for job in jobs}
+    by_document: dict[str, list[Operation]] = {}
+    for job in jobs:
+        by_document.setdefault(job.resource_id, []).append(job)
     return {
         row["id"]: stage_from_job(
-            by_document.get(row["id"]),
+            job_for_stage(by_document.get(row["id"], [])),
             **{
                 name: row[name]
                 for name in ("clause_count", "explained_count", "labelled_count", "flagged_count")
@@ -71,6 +79,22 @@ def document_stages(db: Session, user_id: str, document_ids: list[str]) -> dict[
         )
         for row in counts
     }
+
+
+def job_for_stage(jobs: list[Operation]) -> Operation | None:
+    """Choose which of a document's newest jobs (at most one per kind) the stage describes.
+
+    An active job wins, since its progress is what the user waits for. Otherwise a failed job
+    wins, so the card keeps "Failed: <reason>" and "Try again" until that kind of job is run
+    again, even when a job of the other kind finished later. Otherwise the newest job wins.
+    Among equals the newer job wins, and on equal times the smaller id, as in the query.
+    """
+    # Sorting by id first makes max() keep the smaller id when two jobs have the same time.
+    by_id = sorted(jobs, key=lambda job: job.id)
+    active = [job for job in by_id if job.status in ACTIVE_STATUSES]
+    failed = [job for job in by_id if job.status == "failed"]
+    candidates = active or failed or by_id
+    return max(candidates, key=lambda job: job.created_at, default=None)
 
 
 def stage_from_job(

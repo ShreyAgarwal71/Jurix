@@ -3,6 +3,7 @@
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ErrorNotice } from "../components/error-notice";
+import { focusPageContent } from "../components/ui/dialog";
 import {
   deleteDocument, renameDocument, type DocumentDetail, type DocumentSummary,
 } from "@/lib/documents";
@@ -72,6 +73,10 @@ export function DocumentActions({ document, onRenamed, onDeleted }: Props) {
     setDeleteError(null);
     try {
       await deleteDocument(await getToken(), document.document_id);
+      // The card (or the page) goes away with the Delete button, so the page's content takes the
+      // focus. The dialog closes first: the page under an open modal dialog cannot take it.
+      dialog.current?.close();
+      focusPageContent();
       setConfirming(false);
       onDeleted(document.document_id);
     } catch (failure) {
@@ -101,8 +106,10 @@ export function DocumentActions({ document, onRenamed, onDeleted }: Props) {
         <div className="jx-actions">
           <button type="button" className="jx-btn jx-btn-sm" aria-label={`Rename ${document.title}`}
             disabled={busy || confirming} onClick={() => { setTitle(document.title); setRenameError(null); setEditing(true); }}>Rename</button>
+          {/* Not disabled while its dialog is open (the modal dialog blocks the page under it),
+              so the focus can come back to it after Cancel or Escape. */}
           <button ref={deleteTrigger} type="button" className="jx-btn jx-btn-sm jx-btn-danger"
-            aria-label={`Delete ${document.title}`} disabled={busy || processing || confirming}
+            aria-label={`Delete ${document.title}`} disabled={busy || processing}
             onClick={() => { setDeleteError(null); setConfirming(true); }}>Delete</button>
         </div>
       )}

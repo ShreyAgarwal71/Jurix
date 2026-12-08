@@ -1,6 +1,6 @@
 "use client";
 
-import { ErrorNotice } from "@/app/components/error-notice";
+import { ErrorNotice, ErrorReference } from "@/app/components/error-notice";
 
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
@@ -119,7 +119,8 @@ export default function SourcePage() {
         documentId={documentId}
       />
       <DisclaimerBanner />
-      {error && (
+      {/* The not-found card already says it; its reference line sits in the card. */}
+      {error && !notFound && (
         <ErrorNotice
           error={error}
           onRetry={() => {
@@ -144,6 +145,7 @@ export default function SourcePage() {
           <Link href="/research" className="jx-btn jx-btn-primary self-start">
             Back to research
           </Link>
+          <ErrorReference error={error} />
         </section>
       )}
 

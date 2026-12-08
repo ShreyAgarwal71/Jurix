@@ -39,7 +39,7 @@ The Sprint 2 variables (`--background`, `--foreground`, `--surface`, `--border`,
 | `Callout` | A note or warning above content; same tones except `neutral`. |
 | `Table` | `head` is the column names, `rows` the cells. It scrolls inside its own box on a phone. |
 | `PageHead` | The page's `h1`, an optional line under it, breadcrumbs and the page's buttons. |
-| `Dialog` | A modal with `open`, `onClose`, `title` and `actions`. Focus stays inside it and Escape closes it. |
+| `Dialog` | A modal with `open`, `onClose`, `title` and `actions`. Tab wraps inside it, Escape closes it, and the focus goes back to the control that opened it. `trapFocus` gives the same Tab wrapping to a box that is not a `<dialog>`. |
 | `ConfirmDialog` | A button that opens a dialog to confirm an action; `typeToConfirm` disables the confirm button until the word is typed. |
 | `EmptyState` | The sentence shown when a list is empty, with an optional starting action. |
 | `Loading` | A spinner and a label, announced to screen readers. |

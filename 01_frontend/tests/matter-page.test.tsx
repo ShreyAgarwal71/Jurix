@@ -261,3 +261,42 @@ describe("saved research request", () => {
     expect(mocks.apiRequest).not.toHaveBeenCalled();
   });
 });
+
+describe("Copy all sources on the matter page", () => {
+  const item = (item_type: "statute" | "document") => ({
+    id: `item-${item_type}`,
+    matter_id: "matter-1",
+    item_type,
+    item_id: "6242",
+    added_at: "2026-10-25T14:00:00Z",
+    title: "Remittance of full deposit",
+    citation: "Ind. Code § 32-31-3-15",
+    href: "/sources/6242",
+  });
+
+  it("shows a disabled No sources to copy on an empty matter", async () => {
+    render(<MatterPage />);
+    await screen.findByRole("heading", { name: "Deposit dispute" });
+
+    const button = await details().findByRole("button", { name: "No sources to copy" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(details().queryByRole("button", { name: "Copy all sources" })).toBeNull();
+  });
+
+  it("shows No sources to copy for a matter that holds only documents", async () => {
+    mocks.getMatterItems.mockResolvedValue([item("document")]);
+    render(<MatterPage />);
+    await screen.findByRole("heading", { name: "Deposit dispute" });
+
+    expect(await details().findByRole("button", { name: "No sources to copy" })).toBeTruthy();
+  });
+
+  it("offers Copy all sources for a matter with a saved source", async () => {
+    mocks.getMatterItems.mockResolvedValue([item("statute")]);
+    render(<MatterPage />);
+    await screen.findByRole("link", { name: "Remittance of full deposit" });
+
+    const button = details().getByRole("button", { name: "Copy all sources" });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  });
+});

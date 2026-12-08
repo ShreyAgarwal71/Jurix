@@ -11,13 +11,14 @@ def lock_history(db: Session, user_id: str) -> None:
     db.execute(text("SELECT app.lock_history_owner(:owner)"), {"owner": user_id})
 
 
-def candidates(db: Session, user_id: str) -> list:
+def candidates(db: Session, user_id: str, recorded_only: bool = False) -> list:
     lock_history(db, user_id)
+    recorded = " AND history_recorded" if recorded_only else ""
     return list(
         db.execute(
             text(
                 "SELECT id, app.history_is_saved(:owner, id) AS saved "
-                "FROM app.research_queries WHERE user_id = :owner ORDER BY id"
+                f"FROM app.research_queries WHERE user_id = :owner{recorded} ORDER BY id"
             ),
             {"owner": user_id},
         )
@@ -25,7 +26,8 @@ def candidates(db: Session, user_id: str) -> list:
 
 
 def deletion_preview(db: Session, user_id: str) -> dict:
-    rows = candidates(db, user_id)
+    # Count only what Past searches lists; an unrecorded request goes when the next one starts.
+    rows = candidates(db, user_id, recorded_only=True)
     return {
         "deleted_count": sum(not row.saved for row in rows),
         "kept_saved_count": sum(row.saved for row in rows),
@@ -45,7 +47,7 @@ def erase(db: Session, user_id: str, query_ids: list[str]) -> int:
 
 def clear_history(db: Session, user_id: str) -> dict:
     try:
-        rows = candidates(db, user_id)
+        rows = candidates(db, user_id, recorded_only=True)
         count = erase(db, user_id, [row.id for row in rows if not row.saved])
         db.commit()
     except Exception:

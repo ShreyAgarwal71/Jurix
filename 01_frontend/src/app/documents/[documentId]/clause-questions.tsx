@@ -13,7 +13,7 @@ import {
   TextLink,
 } from "@/app/components/ui";
 import { CheckedLine, RemovedList } from "@/app/components/validation-report";
-import { ApiError } from "@/lib/api";
+import { ErrorNotice } from "@/app/components/error-notice";
 import {
   askClauseQuestion,
   listClauseQuestions,
@@ -49,7 +49,7 @@ export type ClauseQuestionsState = {
   retryLoad: () => void;
   defaultJurisdiction: Jurisdiction | ""; // "" until Settings answers, or when it fails
   pendingClauses: string[]; // the clauses with a request under way
-  askErrors: Record<string, string>; // the last failed request's message, by clause
+  askErrors: Record<string, unknown>; // the last failed request's error, by clause, for ErrorNotice
   ask: (clauseId: string, question: string, jurisdiction: Jurisdiction) => void;
 };
 
@@ -64,7 +64,7 @@ function withMissing(list: ClauseQuestion[], extra: ClauseQuestion[]) {
   return [...missing, ...list];
 }
 
-function withoutKey(record: Record<string, string>, key: string) {
+function withoutKey(record: Record<string, unknown>, key: string) {
   const rest = { ...record };
   delete rest[key];
   return rest;
@@ -82,7 +82,7 @@ export function useClauseQuestions(documentId: string): ClauseQuestionsState {
     Jurisdiction | ""
   >("");
   const [pendingClauses, setPendingClauses] = useState<string[]>([]);
-  const [askErrors, setAskErrors] = useState<Record<string, string>>({});
+  const [askErrors, setAskErrors] = useState<Record<string, unknown>>({});
 
   // The clauses with a request under way, set before the first await: every POST runs the
   // whole model work again, so a second click must send nothing. State alone would only
@@ -157,9 +157,10 @@ export function useClauseQuestions(documentId: string): ClauseQuestionsState {
       );
       setQuestions((current) => withMissing(current, [asked]));
     } catch (error) {
+      // The error itself, so that ErrorNotice shows its code and request id under the message.
       setAskErrors((errors) => ({
         ...errors,
-        [clauseId]: error instanceof ApiError ? error.message : ASK_FAILED,
+        [clauseId]: error instanceof Error ? error : ASK_FAILED,
       }));
       // A proxy can cut a long request that the server still finished and stored.
       setLoadAttempt((attempt) => attempt + 1);
@@ -300,11 +301,8 @@ export function ClauseQuestions({
         </p>
       )}
 
-      {askError && (
-        <p role="alert" className="jx-error-text">
-          {askError}
-        </p>
-      )}
+      {/* No onRetry: the form's "Ask" button is the retry. */}
+      <ErrorNotice error={askError} />
 
       {state.loadFailed && (
         <ErrorMessage

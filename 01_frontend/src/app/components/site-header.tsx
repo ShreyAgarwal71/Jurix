@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { apiRequest } from "@/lib/api";
 import { clearLastFailure } from "@/lib/failure-context";
+import { escapeBelongsToDialog } from "@/lib/modal";
 import { historyHref, loadHistory, type HistoryEntry } from "@/lib/research-history";
 import { getSettings } from "@/lib/settings";
 import { ErrorNotice } from "./error-notice";
@@ -95,7 +96,7 @@ function ResearchNavigation({ pathname, onNavigate, collapsed }: {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !escapeBelongsToDialog(event, root.current)) {
         setOpen(false);
         toggle.current?.focus();
       }
@@ -109,7 +110,9 @@ function ResearchNavigation({ pathname, onNavigate, collapsed }: {
   }, [open]);
 
   return (
-    <div ref={root} className="jx-research-nav">
+    <div ref={root} className="jx-research-nav" onBlur={(event) => {
+      if (event.relatedTarget instanceof Node && !root.current?.contains(event.relatedTarget)) setOpen(false);
+    }}>
       <Link href="/research" aria-current={isCurrent(pathname, "/research") ? "page" : undefined} onClick={onNavigate}
         title={collapsed ? "Research" : undefined}>
         <NavIcon href="/research" />
@@ -245,6 +248,7 @@ export function SiteHeader() {
   const [account, setAccount] = useState<Account | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const collapsed = useSyncExternalStore(watchCollapsed, readCollapsed, () => false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const signedIn = isLoaded && isSignedIn;
   const hidden = pathname.startsWith("/authentication");
 
@@ -272,6 +276,18 @@ export function SiteHeader() {
     return () => { active = false; };
   }, [getToken, isLoaded, isSignedIn, userId, hidden, pathname]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || document.querySelector("#jx-mobile-nav .jx-research-menu")) return;
+      if (escapeBelongsToDialog(event, menuButton.current)) return;
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [menuOpen]);
+
   const currentAccount = account?.userId === userId ? account : null;
   const links = signedIn ? [...PRIMARY_LINKS, ...(currentAccount?.admin ? [ADMIN_LINK] : [])] : [];
   const name = signedIn ? currentAccount?.name || clerk.user?.fullName?.trim() || currentAccount?.email : null;
@@ -298,7 +314,7 @@ export function SiteHeader() {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"
             strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="9" y1="4" x2="9" y2="20" /></svg>
         </button>
-        {isLoaded && <button type="button" className="jx-btn jx-btn-sm jx-menu-button"
+        {isLoaded && <button ref={menuButton} type="button" className="jx-btn jx-btn-sm jx-menu-button"
           aria-expanded={menuOpen} aria-controls="jx-mobile-nav"
           onClick={() => setMenuOpen((open) => !open)}>
           {menuOpen ? "Close" : "Menu"}

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import DocumentPage from "../src/app/documents/[documentId]/page";
 import { ClauseList, NOT_STARTED, POLL_MS } from "../src/app/documents/[documentId]/explanations";
+import { currentJob } from "../src/app/documents/[documentId]/current-job";
 import type { DocumentDetail, JobEnvelope } from "../src/lib/documents";
 
 const mocks = vi.hoisted(() => ({
@@ -164,7 +165,8 @@ it("re-fetches the document when the job completes and shows each explanation un
   await nextPoll();
   expect(await screen.findAllByText(label)).toHaveLength(2);
   expect(mocks.getJob).toHaveBeenCalledWith("token", "job-1");
-  expect(mocks.getDocument).toHaveBeenCalledTimes(2);
+  // Read on load, after the start and after the job ends.
+  expect(mocks.getDocument).toHaveBeenCalledTimes(3);
   for (const [position, { text, word_count }] of [[1, rentExplanation], [2, depositExplanation]] as const) {
     const card = clauseCard(position);
     expect(card.getByText(label)).toBeTruthy();
@@ -196,7 +198,8 @@ it("shows a failed job's message, Not explained yet under the clause left and Co
   expect(clauseCard(1).getByText(label)).toBeTruthy();
   expect(clauseCard(1).queryByText("Not explained yet")).toBeNull();
   expect(clauseCard(2).getByText("Not explained yet")).toBeTruthy();
-  expect(mocks.getDocument).toHaveBeenCalledTimes(2);
+  // Read on load, after the start and after the job ends.
+  expect(mocks.getDocument).toHaveBeenCalledTimes(3);
 });
 
 it("shows stored explanations right away, with no progress line and no button", async () => {
@@ -271,4 +274,54 @@ it("stops following after a failed poll, and a click follows the job again", asy
   await nextPoll();
   expect(mocks.getJob).toHaveBeenCalledTimes(2);
   expect(mocks.getJob).toHaveBeenLastCalledWith("token", "job-9");
+});
+
+it("asks the page to read the document again right after a start that answers with a job", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  mocks.startExplanations.mockResolvedValue(envelope("queued", 0));
+  const onChanged = vi.fn();
+  render(<ClauseList document={detail} progress={detail.explanation_progress!} onChanged={onChanged} />);
+  fireEvent.click(screen.getByRole("button", { name: "Explain clauses" }));
+  await screen.findByText("Explained 0 of 2 clauses");
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  expect(mocks.getJob).not.toHaveBeenCalled();
+});
+
+it("shows Explaining clauses on the stage line once a start is clicked, without a reload", async () => {
+  const stage = {
+    name: "ready" as const, job_id: null, completed: null, total: null, clause_count: 3,
+    explained_count: 0, labelled_count: 0, flagged_count: 0, error: null, retry_action: null,
+  };
+  mocks.getDocument.mockResolvedValue({ ...detail, stage });
+  mocks.startExplanations.mockResolvedValue(envelope("queued", 0));
+  render(<DocumentPage />);
+  const button = await screen.findByRole("button", { name: "Explain clauses" });
+  expect(screen.getByText("Ready")).toBeTruthy();
+  mocks.getDocument.mockResolvedValue({ ...detail, stage: { ...stage, name: "explaining", job_id: "job-1", completed: 0, total: 3 } });
+  fireEvent.click(button);
+  expect(await screen.findByText("Explaining clauses (0 of 3)")).toBeTruthy();
+});
+
+it("lets a newer job started elsewhere lead after the followed job failed", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const message = "The explanations could not be read. Try again.";
+  mocks.getJob.mockResolvedValueOnce(envelope("failed", 1, 0, { code: "explanation_invalid_output", message, retryable: true }));
+  const running = (job_id: string) => ({ ...detail, explanation_progress: { status: "running" as const, explained: 0, total: 2, job_id } });
+  const { rerender } = render(<ClauseList document={running("job-1")} progress={running("job-1").explanation_progress} onChanged={vi.fn()} />);
+  await nextPoll();
+  expect(screen.getByText(message)).toBeTruthy();
+  // The stage line's "Try again" started job-2; the page passes the re-read document.
+  rerender(<ClauseList document={running("job-2")} progress={running("job-2").explanation_progress} onChanged={vi.fn()} />);
+  expect(screen.getByText("Explained 0 of 2 clauses")).toBeTruthy();
+  expect(screen.queryByText(message)).toBeNull();
+  expect((screen.getByRole("button", { name: "Explain clauses" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("keeps a kept envelope only while it is the document's current job", () => {
+  const running = envelope("running", 1);
+  const failed = envelope("failed", 1);
+  expect(currentJob(null, "job-2")).toBeNull();
+  expect(currentJob(running, "job-2")).toBe(running);
+  expect(currentJob(failed, "job-1")).toBe(failed);
+  expect(currentJob(failed, "job-2")).toBeNull();
 });

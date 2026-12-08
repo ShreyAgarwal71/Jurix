@@ -278,10 +278,10 @@ describe("account deletion", () => {
     expect(
       (
         within(dialog).getByRole("button", {
-          name: "Cancel",
+          name: "Close",
         }) as HTMLButtonElement
       ).disabled,
-    ).toBe(true);
+    ).toBe(false);
 
     fireEvent.click(
       within(dialog).getByRole("button", {
@@ -307,6 +307,86 @@ describe("account deletion", () => {
       DELETION_UNCONFIRMED,
     );
     expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+
+  it("lets the user close the dialog when the outcome is unknown", async () => {
+    render(<DeleteAccount />);
+    const dialog = await open();
+
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: "Cancel",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+
+    mocks.apiRequest.mockRejectedValueOnce(
+      new TypeError("Network disconnected"),
+    );
+
+    type();
+    confirm(dialog);
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      DELETION_UNCONFIRMED,
+    );
+
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: "Close",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Delete my account" }),
+    );
+  });
+
+  it("closes on Escape when the outcome is unknown", async () => {
+    render(<DeleteAccount />);
+    const dialog = await open();
+
+    mocks.apiRequest.mockRejectedValueOnce(
+      new TypeError("Network disconnected"),
+    );
+
+    type();
+    confirm(dialog);
+
+    await screen.findByRole("alert");
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+
+  it("disables the left button while the deletion request runs", async () => {
+    render(<DeleteAccount />);
+    const dialog = await open();
+
+    mocks.apiRequest.mockImplementationOnce(() => new Promise(() => {}));
+
+    type();
+    confirm(dialog);
+
+    await within(dialog).findByRole("button", { name: "Deleting…" });
+
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: "Cancel",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
   });
 
   it("does not send a second deletion when sign-out fails", async () => {

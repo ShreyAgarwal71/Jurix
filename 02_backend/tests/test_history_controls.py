@@ -292,3 +292,25 @@ def test_another_users_request_is_404_and_cannot_be_deleted(state):
     assert foreign.id not in listed_ids(client)
     assert exists(db, ResearchQuery, foreign.id)
     assert exists(db, Answer, answer.id)
+
+
+def test_db_clear_counts_and_deletes_only_listed_requests(state):
+    db, client, owner, _ = state
+    recorded = make_query(db, owner)
+    unrecorded = make_query(db, owner)
+    unrecorded.history_recorded = False
+    db.commit()
+    assert listed_ids(client) == [recorded.id]
+
+    preview = client.get("/research/queries/deletion-preview")
+    assert preview.status_code == 200
+    assert preview.json()["deleted_count"] == 1
+
+    response = client.delete("/research/queries")
+    assert response.status_code == 200
+    assert response.json()["deleted_count"] == 1
+    assert not exists(db, ResearchQuery, recorded.id)
+    assert exists(db, ResearchQuery, unrecorded.id)
+
+    assert client.delete(f"/research/queries/{unrecorded.id}").status_code == 204
+    assert not exists(db, ResearchQuery, unrecorded.id)

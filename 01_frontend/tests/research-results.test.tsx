@@ -555,6 +555,29 @@ it("does not offer retry for a refused saved-result read", async () => {
 });
 
 
+it("says the request is gone when a deleted request's results are opened", async () => {
+  mocks.retrievalId = "ret_deleted";
+  mocks.apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/intake/qry_1") {
+      throw new ApiError("Research request not found. Open Past searches or start a new request.",404,"query_not_found",[],{retryable:false,requestId:"req-query"});
+    }
+    throw new ApiError("Search results not found. Open the research request and run the search again.",404,"retrieval_not_found",[],{retryable:false,requestId:"req-results"});
+  });
+  render(<ResultsPage />);
+  expect((await screen.findByRole("alert")).textContent).toBe("Research request not found. Open Past searches or start a new request.");
+});
+
+it("keeps the missing-results message while the request still exists", async () => {
+  mocks.retrievalId = "ret_deleted";
+  mocks.apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/intake/qry_1") return {query_id:"qry_1"};
+    throw new ApiError("Search results not found. Open the research request and run the search again.",404,"retrieval_not_found",[],{retryable:false,requestId:"req-results"});
+  });
+  render(<ResultsPage />);
+  expect((await screen.findByRole("alert")).textContent).toBe("Search results not found. Open the research request and run the search again.");
+  expect(mocks.apiRequest.mock.calls.filter(([path]) => path === "/intake/qry_1")).toHaveLength(1);
+});
+
 it("retries loading the search picker without running retrieval", async () => {
   mocks.queryId = null;
   mocks.apiRequest.mockRejectedValueOnce(BROKEN).mockResolvedValueOnce({queries:[]});

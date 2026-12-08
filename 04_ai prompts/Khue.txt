@@ -8271,3 +8271,1325 @@ Your pasted output also reports one failed test, but doesn’t include its asser
 
 No repository files were changed.
 
+Sprint 3:
+Prompt:
+For T-143, which existing models contain private data that needs to be removed when someone deletes their account?
+
+Answer:
+Start with the local user record, matters and their items and notes, documents and dependent analysis records, research requests, answers, and retrieval records. Also check terms acceptance, operations, feedback, and problem reports as those features are added. I would trace the ownership columns and foreign keys rather than assume this list is exhaustive. An account-deletion audit should distinguish private user content from shared statute and case-law data, which should remain.
+
+What I would inspect first
+
+1. app/models: identify every user-owned root and its children.
+2. app/services/account_deletion.py: compare existing cleanup with that ownership map.
+3. migrations/versions: verify the installed cascade and write-fence behavior.
+4. Worker entry points: check whether a running job can write after deletion begins.
+
+For each new Sprint 3 table, ask two questions: “Who owns it?” and “What happens to it when that owner is deleted?” Feedback and problem reports should not be missed just because they were added after the original deletion feature.
+
+A useful way to organize the audit is to make a small ownership map: table, owner column, parent table, deletion mechanism, and whether background work can still write to it. For example, a document may own extracted clauses even though the clauses do not have their own user_id column. Those clauses still belong in the cleanup through their document relationship.
+
+I would also check whether deletion leaves external resources behind. Deleting a database row does not automatically remove an uploaded object from storage or cancel a running job. Only include external cleanup that the repository actually supports, and test that another user's records and shared legal sources remain intact.
+
+____________________________________________________________
+
+Prompt:
+How do the Clerk user ID and local user ID affect the account-deletion queries?
+
+Answer:
+They are different identifiers. Some tables may store the Clerk subject directly, while others reference the local user row’s primary key. For a Clerk-owned table, filter by the authenticated subject. For a locally owned table, first find the local user ID for that subject. Check each model before writing the filter; mixing the two identifiers can silently leave data behind.
+
+Example of the distinction
+
+Illustrative SQLAlchemy filters:
+
+# Local primary key relationship:
+local_ids = select(User.id).where(User.clerk_user_id == subject)
+db.execute(delete(Matter).where(Matter.user_id.in_(local_ids)))
+
+# Table storing the Clerk subject directly:
+db.execute(delete(ProblemReport).where(ProblemReport.user_id == subject))
+
+These filters are appropriate only for models with those ownership conventions. Check the actual column definitions before reusing them; a field called user_id does not tell you which kind of identifier it contains.
+
+For example, a filter on Matter.user_id might need the local User.id, while a filter on a report's user_id might need User.clerk_user_id. The column names can look identical even when their meanings differ. That is why copying one deletion filter across all tables is risky.
+
+Prefer deriving both values from the authenticated identity on the server. Do not accept a user ID from the deletion body. In tests, give the local ID and Clerk subject noticeably different values so accidentally using the wrong identifier cannot pass by coincidence.
+
+____________________________________________________________
+
+Prompt:
+Does my deletion-preview query count only the current user’s records?
+
+Answer:
+I would need to see the query to confirm. Each count should be scoped through the authenticated user, including counts of child records reached through a parent. Watch for joins that duplicate rows and inflate counts. A useful check is to create records for two users, request the preview as one, and verify that adding records for the other does not change the result.
+
+A practical ownership check
+
+Set up this test data:
+
+User A: 2 matters, 1 document, 3 research requests
+User B: 5 matters, 4 documents, 6 research requests
+
+Request the preview as A. The counts must be A's counts, not the combined totals. Then add another record for B and request A's preview again. If A's count changes, the query is not properly scoped. Include child records such as notes, because their ownership may be inherited through a matter rather than stored on the child itself.
+
+For child counts, consider whether you mean the number of distinct records or the number of joined rows. Joining documents to multiple clauses could count one document several times. A direct owner-scoped count or a count of distinct primary keys can avoid that, depending on the query.
+
+I would check the same ownership rules in the actual delete endpoint. A correct preview does not make an overly broad deletion safe. Include a user with no records in your tests as well: all category counts should be zero, without accidentally falling back to global totals.
+
+____________________________________________________________
+
+Prompt:
+What deletion order would avoid foreign-key errors between matters, documents, research requests, and answers?
+
+Answer:
+Read the actual foreign-key directions first. Remove referencing rows before their targets unless a verified database cascade handles them. Matter items can reference research or document content, so matters and their dependent items may need removal before those targets. Answers, retrievals, and operation records also need their relationships checked. Delete the local user after its dependent records, and verify the sequence in a transaction against PostgreSQL.
+
+How to reason about the order
+
+Use the dependency direction rather than guessing from names:
+
+referencing child → referenced parent
+delete child first, or verify ON DELETE CASCADE
+
+For a matter with item and note children, verify whether deleting the matter cascades those rows. For a request and answer, inspect which row actually holds the foreign key. Keep the whole local cleanup in the intended transaction so an error halfway through does not commit only part of the account removal.
+
+There is no universally correct order based only on the model names. If a research request points to an answer, the order differs from a schema where an answer points to its request. Polymorphic matter-item targets might not have database foreign keys at all, so SQL errors alone will not reveal dangling links.
+
+I would draw the dependency edges from the applied schema, choose an order from those edges, and test a populated account rather than an empty one. Run the cleanup twice if retries are supported; already-removed rows should not turn reconciliation into another failure.
+
+____________________________________________________________
+
+Prompt:
+Which relationships already use database cascades, and which need explicit cleanup?
+
+Answer:
+I would compare the model definitions with the applied migrations. A ForeignKey with ondelete="CASCADE" defines database behavior; an ORM relationship cascade alone does not guarantee that a bulk SQL DELETE removes children. Relationships without database cascades, polymorphic references, and records linked only by a Clerk subject generally need explicit handling. Test the applied schema rather than relying only on the Python model.
+
+The difference to look for
+
+These declarations address different layers:
+
+ForeignKey("app.documents.id", ondelete="CASCADE")
+
+This describes a database foreign key when applied through a migration. An ORM relationship's cascade option controls ORM operations instead. Do not treat them as interchangeable.
+
+For your audit, record each relationship as “database cascade,” “explicit delete,” or “intentionally retained.” Any relationship that cannot be placed in one of those groups needs investigation before you can consider account cleanup complete.
+
+For example, deleting a Document through an ORM session can behave differently from executing delete(Document) as a bulk statement. The latter does not load every relationship and run Python-side cascades. If the database has no matching ON DELETE behavior, children may remain or the delete may fail.
+
+The strongest check is to create a parent with children, run the same deletion operation used in production, and query the children afterward. Also inspect migration history: changing a model declaration does not retroactively change a foreign key already installed in the database.
+
+____________________________________________________________
+
+Prompt:
+Could the deletion-preview counts become outdated while the confirmation dialog is open?
+
+Answer:
+Yes. A user could upload a document or start research in another tab after opening the preview. Treat the counts as a snapshot, and say that confirmation removes the account’s current data. The deletion endpoint should find the records again under the deletion safeguards instead of trusting IDs or counts sent by the browser.
+
+Suggested dialog wording
+
+These counts are a preview. Confirming removes your account
+and its current private data, including anything added since
+you opened this dialog.
+
+That wording matches a dynamic account deletion better than promising to delete exactly the displayed number. The backend must still implement that behavior; wording does not compensate for deleting only a browser-supplied list. Check records created between the preview and confirmation in an integration test.
+
+The confirmation should therefore describe the operation as deleting the account and its current private data, with the counts presented as a preview. You do not need to lock the account for the whole time the user reads the dialog; that would make a normal confirmation step disruptive.
+
+Instead, establish the deletion state when the confirmed operation begins and use it to block later writes. A test can open the preview, add another owned record, then confirm deletion. The new record should be removed too, even though it was absent from the preview counts.
+
+____________________________________________________________
+
+Prompt:
+How should I handle local database cleanup if Clerk’s delete-user request fails?
+
+Answer:
+Clerk and PostgreSQL do not share one transaction, so use the project’s deletion-state and retry strategy. If the Clerk failure is confirmed and local cleanup remains uncommitted, rolling back may preserve the local records. If Clerk’s outcome is uncertain, keep a reconciliation state instead of claiming a rollback. Check the existing account-deletion service before changing the order of operations.
+
+Keep the outcomes separate
+
+Confirmed failure before irreversible deletion:
+    Roll back uncommitted local changes where applicable.
+
+Confirmed Clerk deletion:
+    Finish or reconcile local cleanup; do not promise restoration.
+
+Unknown Clerk outcome:
+    Retain a pending state and reconcile through the supported path.
+
+Avoid placing a long external request inside a database transaction without reviewing locking and timeout effects. The exact service design needs to follow the existing deletion-state mechanism rather than adding an independent retry policy in the frontend.
+
+One subtle case is a timeout from Clerk. It tells you that your server did not receive a definite result, not that Clerk kept the user. Retrying or checking Clerk's state needs to distinguish an already-deleted account from a genuine refusal. Otherwise, a successful first deletion could make every retry look like a new error.
+
+Keep the user-facing message tied to a verified outcome. If you say “nothing was deleted,” the implementation must actually have established that. Where the outcome is unknown, retain enough deletion-state information for the reconciliation path and avoid reopening normal account writes prematurely.
+
+____________________________________________________________
+
+Prompt:
+What should the UI say if the deletion request loses its connection before receiving a response?
+
+Answer:
+Use a message that acknowledges uncertainty: “We could not confirm whether your account was deleted. Check the deletion status or try again.” A lost response does not prove that deletion failed. Keep retry behavior tied to an idempotent server-side reconciliation path, and avoid telling the user that nothing was removed unless the server has confirmed that outcome.
+
+Two different messages
+
+Unknown deletion outcome:
+“We could not confirm whether your account was deleted.”
+
+Confirmed deletion, failed sign-out:
+“Your account was deleted. Sign-out did not finish.
+Select Sign out to try again.”
+
+Those messages lead to different actions. In the first case, reconcile deletion. In the second, retry sign-out only. Do not classify every rejected fetch as a rollback: the operation may already have succeeded before the response was lost.
+
+For the dialog, this usually means preserving an action such as “Check deletion again” instead of simply enabling the original destructive button with no explanation. The server should decide whether work remains, whether it has already finished, or whether the account is still in an uncertain state.
+
+Also separate deletion from sign-out. If deletion is confirmed but sign-out fails, say that the account was deleted and offer to retry sign-out. Sending DELETE again would address the wrong problem. These two cases deserve different tests because they can both appear to the user as a failed final step.
+
+____________________________________________________________
+
+Prompt:
+How can I prevent new private records from being created after account deletion starts?
+
+Answer:
+Mark the account as deleting and enforce that state on every private write. A database-level fence can help cover background jobs and requests that passed authentication before deletion began. The deletion transition and write guard need coordinated locking so they cannot race. Extend the guard to new private tables, including feedback and problem reports, and test a write attempted after the deletion state is set.
+
+Where the protection belongs
+
+Frontend disabled button
+    → avoids ordinary repeat clicks
+API deletion-state check
+    → rejects newly arriving work
+Database write guard with coordinated locking
+    → protects writes from older requests and workers
+
+Each layer covers a different problem. A check made before a long AI job starts does not guarantee that its final database write is still allowed. Review the write boundary and the account-deletion lock ordering together so the guard closes the race rather than merely checking a flag.
+
+An application check at the start of a request is useful, but a request can pass it and then pause while deletion begins. Background work may also hold an older authenticated context. The guard must therefore protect the actual write, with a locking protocol that prevents the deletion transition and insertion from slipping past each other.
+
+For testing, start with a user that has a deletion-state record, attempt a private insert, and verify that no row is committed. Then consider a concurrent test for a write already in progress. A trigger on one table is not enough if another new feature writes private content elsewhere.
+
+____________________________________________________________
+
+Prompt:
+Does this confirmation logic require exactly `DELETE`, including capitalization and whitespace?
+
+Answer:
+It does only if both the frontend and backend compare the original input directly with "DELETE". Trimming or changing case would also accept inputs such as "DELETE " or "delete". Keep the frontend button state consistent with server validation. Test the exact value plus empty, lowercase, mixed-case, and leading or trailing whitespace variants.
+
+The exact comparison
+
+const confirmed = confirmation === "DELETE";
+
+Do not use confirmation.trim().toUpperCase() if exact input is required. Repeat the validation on the backend and in the submit handler, not only in the button's disabled prop.
+
+The useful boundary cases are DELETE, delete, Delete, DELETE followed by a space, a leading space followed by DELETE, and an empty value. Only the first should reach the destructive operation.
+
+On the frontend, the enabling condition can be confirmation === "DELETE". Use the same rule in submit handling, because users or tests can submit the form without clicking an enabled button. The backend must repeat that check rather than trusting the UI.
+
+For example, "DELETE " should remain invalid if the requirement is exact confirmation, even though trimming is appropriate for other fields such as descriptions. Validation rules are field-specific. A parameterized test is a compact way to cover the near-miss strings and verify that none of them reaches the deletion service.
+
+____________________________________________________________
+
+Prompt:
+For T-144, what private browser state should be cleared before signing the user out?
+
+Answer:
+Clear application-owned drafts, cached private content, and the captured last-failure context wherever the application stores them. Check localStorage, sessionStorage, IndexedDB, and relevant caches rather than assuming everything lives in one place. Preserve unrelated browser data and nonprivate preferences unless the requirements say otherwise. A one-time account-deleted notice can remain if it contains no personal information.
+
+A useful cleanup assertion
+
+recordFailure("classification_timeout", "private-reference");
+localStorage.setItem("jurix-private-draft", "private text");
+localStorage.setItem("unrelated", "preserve");
+
+// After confirmed deletion and the cleanup/sign-out flow:
+expect(getLastFailure()).toBeNull();
+expect(localStorage.getItem("jurix-private-draft")).toBeNull();
+expect(localStorage.getItem("unrelated")).toBe("preserve");
+
+Use the application's real cleanup helper in the component and verify the observable storage outcome. Mocking that helper alone would not prove the private keys were removed.
+
+Use a deliberate list or namespace convention for application-owned storage instead of calling localStorage.clear() in production. Clearing everything can remove data unrelated to Jurix on a shared origin. Tests can seed one private key and one unrelated key, then verify that only the intended private data disappears.
+
+The last-failure context may be stored in memory, browser storage, or both depending on the current implementation. Use its dedicated cleanup helper so callers do not have to know those details. Clear it before redirecting; otherwise a later user could inherit diagnostic context from the deleted account.
+
+____________________________________________________________
+
+Prompt:
+For T-145, which failure cases should I test besides successful deletion?
+
+Answer:
+Cover unauthenticated access, invalid confirmation, ownership isolation, preview failure, a confirmed Clerk failure, an ambiguous network failure, and retry reconciliation. Also check duplicate submissions, sign-out failure after successful deletion, and late private writes after deletion starts. The tests should distinguish “deletion failed” from “deletion succeeded but sign-out failed,” because those outcomes need different UI actions.
+
+A focused test matrix
+
+Confirmation: exact DELETE / near misses / cancel
+Ownership: own data removed / other user's data retained
+Clerk: success / confirmed refusal / uncertain response
+Retry: pending reconciliation / no second deletion after success
+Browser: private cleanup / one-time notice / sign-out retry
+Concurrency: late private write rejected
+
+Split service tests from UI tests so a failure points to the right layer. A frontend mock can prove the dialog handles a 503; it cannot prove the backend rolled back its records correctly.
+
+For the frontend, include canceling the dialog, exact confirmation, disabled controls during a request, and focus returning to the trigger. Verify that preview failure does not silently enable deletion. For the service, create meaningful related data so the test exercises the cleanup rather than only removal of an empty user.
+
+Keep external Clerk calls mocked in automated tests. You want to control successful, rejected, and uncertain outcomes without deleting a real account. A successful sign-out assertion should be accompanied by a check that private browser state was actually cleared, not merely that a cleanup function was called.
+
+____________________________________________________________
+
+US-01-G — Past searches, T-146–T-148
+
+Prompt:
+For T-146, which required history fields are missing from the current GET /research/queries response?
+
+Answer:
+I would compare the current response schema and serializer with the Sprint 3 contract before naming missing fields. The history feature needs paging and the specified date, scope, description, outcome, and rerun-comparison information. Check the actual response, not just the database model: a field can exist in storage without being exposed. Existing clients may also rely on the old response shape.
+
+Compare the whole contract
+
+Check these categories rather than only the list of model columns:
+
+1. Paging: page size, cursor input, and continuation response.
+2. Item fields: dates, scope, description, and outcome.
+3. Actions: identifiers needed to open and rerun the request.
+4. Comparison: the required relationship and passage-change data.
+5. Errors: invalid cursor, authentication, and unavailable request.
+
+Once you paste the current response schema, each field can be marked as already supported, missing, or named differently. That is more reliable than adding fields based on the planning title alone.
+
+I would make a field-by-field table with the contract name, source model field, serialized type, and whether it can be absent. That exposes common integration problems such as the frontend expecting a date string while the serializer uses a differently named timestamp.
+
+Pagination is also a response-shape change, not just adding LIMIT to SQL. Check whether callers expect a raw array or an object with items and a next cursor. Review every caller of the endpoint before changing that shape, and include a response-schema test so an accidentally omitted field is caught early.
+
+____________________________________________________________
+
+Prompt:
+How should I represent the outcome of a research request that has not finished?
+
+Answer:
+Use the lifecycle values defined in the contract and existing research flow. Keep an unfinished request distinct from a completed request that cannot answer and from a failed request. If outcome is nullable until completion, the frontend can use the request’s processing state to display progress. Do not label an unfinished request as unsuccessful merely because it has no answer yet.
+
+Keep processing and outcome separate
+
+No completed result yet → Processing
+Completed answer       → Answered
+Completed cannot-answer result → Cannot answer
+Failed operation       → Named failure with the supported retry action
+
+These are display examples, not proposed API enum values. Use the existing contract's actual values underneath. In particular, an absent answer is not sufficient evidence of failure: the request may simply still be running. The history page should not encourage a second run while the first is still processing unless the contract supports it.
+
+For example, “Processing” should not be displayed as “Cannot answer.” The latter describes a completed result, while the former means the result is still being produced. A failed operation may need the shared error message and a retry action instead of either label.
+
+I would avoid inventing new status strings in the frontend if the backend already has a defined state model. Map the existing states to clear display text, and make the type handle every documented state. Tests should include an in-progress request with no answer and a completed request whose outcome is that it cannot answer.
+
+____________________________________________________________
+
+Prompt:
+Would cursor pagination fit this history endpoint better than offset pagination?
+
+Answer:
+Usually, yes. New searches can arrive while someone browses history, and offset pagination can shift rows between pages. A cursor based on a deterministic ordering is more stable and can use an index efficiently. It does make arbitrary page-number navigation harder, so the decision should match the contract and a Load more interaction rather than introduce a different paging style.
+
+What happens with new rows
+
+Load page 1.
+A newer search is inserted.
+Load page 2.
+
+With an offset, the insertion can move the page boundary and repeat an item. A stable cursor continues relative to the previous boundary instead. For a Load more list, that is usually a better fit.
+
+Keep a sensible maximum page size on the backend. Cursor paging still needs input validation and an index that supports the owner and ordering fields; it is not a replacement for query planning.
+
+Suppose page one contains the 20 newest requests. If a new request arrives before you load page two, offset 20 can include an item already shown on page one. A cursor says “continue after this known position,” so that insertion is less likely to disrupt navigation.
+
+It still needs a stable ordering and ownership checks. A cursor is not automatically safe because it is encoded or called opaque. Validate it, decide what happens if its anchor was deleted, and use the contract's defined error behavior rather than silently restarting at the first page.
+
+____________________________________________________________
+
+Prompt:
+What secondary sort field should I use when two searches have the same creation time?
+
+Answer:
+Use a unique, immutable field such as the research request ID. For example, order by creation time descending and then ID ascending. The cursor predicate must use those same directions: an earlier timestamp, or an equal timestamp and a greater ID. The ID does not need to encode time; it provides a deterministic tie-breaker.
+
+Illustrative continuation query
+
+For timestamp descending and ID ascending:
+
+or_(
+    Model.created_at < anchor.created_at,
+    and_(
+        Model.created_at == anchor.created_at,
+        Model.id > anchor.id,
+    ),
+)
+
+The query must also include ownership and the same order_by. Replace Model and the timestamp name with the actual research model fields. Test tied timestamps explicitly, because the usual fixture timestamps may all differ and never exercise the tie-break condition.
+
+For the ordering created_at DESC, id ASC, the continuation condition is created_at < anchor_time OR (created_at = anchor_time AND id > anchor_id). If you choose descending IDs instead, the second comparison must change too. Mixing those directions causes skipped or duplicated results only when timestamps tie, which can make the bug hard to notice manually.
+
+Create several fixture rows with exactly the same timestamp and a small page size. Collect every page and compare the resulting IDs with the expected complete ordering. Assert both that no ID is repeated and that none is missing.
+
+____________________________________________________________
+
+Prompt:
+Does this query apply the ownership filter before looking up the pagination cursor?
+
+Answer:
+I would check that the cursor-anchor query and the page query both include the authenticated owner. Looking up an arbitrary cursor globally before filtering the page can disclose or use another user’s record. A test should pass user B’s cursor while signed in as user A and verify the documented rejection. Apply ownership in SQL, not by filtering returned rows in Python.
+
+The anchor needs the owner too
+
+Illustrative pattern:
+
+anchor = db.scalar(
+    select(Model).where(
+        Model.id == cursor,
+        Model.user_id == owner,
+    )
+)
+
+Here, owner must be the identifier type used by that table. If anchor is absent, use the documented invalid-cursor behavior. Do not run a second global query to tell the browser whether the cursor belongs to somebody else; that would expose information the owner-scoped lookup deliberately withheld.
+
+For example, resolving a cursor with SELECT ... WHERE id = cursor and only later filtering results by owner still allows an unauthorized row to influence the paging boundary. The anchor lookup itself should include the same owner constraint.
+
+The API does not need to disclose whether a rejected cursor exists for another account or never existed. Keep its response consistent with the contract. Also test a valid cursor from the current user's own list so the ownership protection does not accidentally reject all pagination requests.
+
+____________________________________________________________
+
+Prompt:
+When someone opens a past search, where does the application retrieve its original answer?
+
+Answer:
+Trace the history link into the existing research-detail route and follow its API request. It should load the stored request and its persisted answer or associated result, with ownership checks. Opening history should not call the generation service again. I would inspect the route component, request serializer, and answer relationship to identify the exact files.
+
+The two actions should take different paths
+
+Open:
+history entry → owned request detail → stored answer
+
+Run again:
+history entry → validate original inputs → new request → new answer
+
+An Open link can reuse the normal detail route as long as it reads persisted state. There should be no generation side effect merely from reading that route. If you need to locate the exact request, start with the link's href, then follow the destination page's API helper and backend router.
+
+A useful distinction is “open” versus “run again.” Open reads historical state; Run again starts new processing. If the detail page regenerates an answer whenever it mounts, that would make the history feature unreliable and could alter citations without the user asking for new research.
+
+I would follow the route with a mocked generation service and assert that simply opening the old request never invokes it. If the stored answer is unavailable, the page should show the documented state rather than silently substituting a fresh answer under the original request's identity.
+
+____________________________________________________________
+
+Prompt:
+Which data must remain unchanged when the user selects Run again?
+
+Answer:
+The original research request, confirmed facts, answer, citations, and stored law snapshot should remain intact. A rerun should create a new request and its own result, with the relationship needed for comparison. Avoid reusing mutable JSON objects or updating the original result in place. Compare the original records before and after rerunning to verify preservation.
+
+A preservation checklist
+
+Before the rerun, capture:
+
+- Original request and answer IDs.
+- Confirmed input values and revision where applicable.
+- Answer text and citations.
+- Stored source passages or law snapshot.
+
+After the rerun, reload those original records and compare them with the captured values. Then inspect the new request separately. A correct new answer is not enough if creating it changed the old result, because the history comparison depends on being able to trust both versions.
+
+In particular, a law snapshot should represent what the original answer used at the time, not a live pointer that changes whenever source data refreshes. The new run can use newer retrieval results, but that should not rewrite the historical evidence needed for comparison.
+
+Copying JSON also needs care. In a unit test, two objects can share the same Python dictionary even if the database would serialize them separately. Make the intended copying explicit and reload stored values after the operation. Check that the new request links back to the intended original rather than becoming its replacement.
+
+____________________________________________________________
+
+Prompt:
+Should a rerun copy the original confirmed facts or read the current facts again?
+
+Answer:
+Follow the Sprint 3 contract for the rerun source. Reusing the original confirmed facts normally makes the comparison meaningful because the research inputs remain consistent while the new run can use refreshed sources. If editing facts is supported, make that a deliberate, validated step. Do not silently substitute an unconfirmed draft or a different user’s facts.
+
+The baseline should be explicit
+
+Same confirmed facts + newly retrieved law
+    → useful comparison of the new run with the old one
+
+Changed facts + newly retrieved law
+    → differences may have more than one cause
+
+That is why silently loading whichever facts are currently easiest to access is a poor default. If the contract allows corrected facts for reruns, make that relationship visible and validate it. Otherwise, use the original request's owned, confirmed snapshot as the stable input.
+
+Think about what the user expects from the comparison: if both facts and law change, differences in the answers become harder to interpret. Reusing the stored confirmed inputs provides a clearer baseline. Any permitted edits should be visible and should pass the same confirmation rules as a normal request.
+
+The server should load those inputs through an owned source request. Accepting an arbitrary facts ID from the browser without checking its relationship to that request can cross ownership boundaries. Include a test where a valid facts record belongs to someone else and make sure the rerun is rejected before creation.
+
+____________________________________________________________
+
+Prompt:
+Where should rerun validation happen to avoid creating records for an invalid request?
+
+Answer:
+Validate authentication, ownership, the source request, and required confirmed facts before inserting the rerun or scheduling work. Keep related database writes atomic and dispatch background work only through the project’s safe scheduling pattern. A rollback alone is insufficient if a job was already queued externally. Test that rejected reruns leave both record counts and job submissions unchanged.
+
+A safe validation sequence
+
+Authenticate
+→ load the owned source request
+→ validate confirmed facts and rerun eligibility
+→ create the new request and operation atomically
+→ schedule processing through the existing safe mechanism
+
+The persistence and scheduling details depend on the project's job setup. The key invariant is that a rejected rerun creates no new request and starts no processing. Assert both sides of that invariant: unchanged database records and no enqueue or worker-start call.
+
+A good order is to load the owned source, verify that it has the required confirmed data, validate the rerun options, and only then create the new request and operation records. Keep the validation logic reusable so another caller cannot bypass it.
+
+To prove the behavior, capture the counts of requests and operations before an invalid call, then compare them afterward. Also assert that the worker or queue entry point was not invoked. A test that checks only the 4xx response could pass even while rejected submissions leave orphaned work behind.
+
+____________________________________________________________
+
+Prompt:
+My rerun test finds more research requests than expected. Could setup data or repeated submission explain it?
+
+Answer:
+Yes, but inspect the actual IDs and owners before choosing a fix. The fixture may create multiple requests, the service may insert a request twice, or the test may share state with another case. Compare counts before and after one rerun, inspect mocked call counts, and run the test alone. Do not change the expected count until the additional records are explained.
+
+Inspect the delta first
+
+before = count_owned_requests(db, owner)
+response = client.post(rerun_url, json=payload)
+after = count_owned_requests(db, owner)
+
+This is test pseudocode; use the actual endpoint and helper names. A rejected call should normally have an after-minus-before delta of zero. A successful rerun should have the documented creation delta. Print or inspect the unexpected row IDs and source relationships when debugging, rather than changing assert 1 to assert 3 without explaining the extra rows.
+
+An assertion such as “total requests equals one” can be misleading if the fixture intentionally created an original request plus another user's data. Measuring the delta for the affected owner is often more informative. But if the acceptance criterion is no creation on rejection, that delta must be zero.
+
+I would log or inspect only useful metadata such as IDs and ownership in the test, not private facts or tokens. Once the cause is clear, fix the service or fixture that introduced the extra record. Raising the expected count without understanding it can hide an actual persistence bug.
+
+____________________________________________________________
+
+Prompt:
+For T-147, how should the history page show a rerun failure while keeping the original result accessible?
+
+Answer:
+Show the failure beside the rerun action or comparison area and keep the original Open link available. Re-enable the action when retrying is appropriate, and preserve the current history list. A failed new run should not replace the original answer or appear as a successful comparison. Use the shared error component so the user can see any request reference.
+
+Suggested page behavior
+
+1. Keep the original Open action available.
+2. Show a loading state only for the attempted rerun.
+3. On failure, display the named error and any request reference.
+4. Preserve the original answer and the user's current page position.
+5. Offer the retry action the error actually supports.
+
+Do not show a blank comparison as though there were no changes. “Comparison unavailable because the new run failed” is a different state from a successful comparison with identical passages.
+
+If a new request was created successfully but processing later fails, keep that identity and show its failed state truthfully. Do not repeatedly create more reruns just because the page is polling a failed operation. If creation itself failed, keep the user on the original history context with a clear retry action.
+
+The comparison area should show loading, success, and error states separately. That makes it possible to preserve the old result while explaining what happened to the attempted new run. Keyboard focus should remain near the action or move to the relevant result/error when appropriate.
+
+____________________________________________________________
+
+Prompt:
+For T-148, what assertions would prove that a rerun preserves the old answer and law snapshot?
+
+Answer:
+Save the original request ID, answer content, citations, and snapshot before the rerun. Assert that the rerun has a different ID, then reload the original records and compare those stored values. Separately verify the new run’s comparison data. Checking only the number of rows would miss a bug that creates a new request but overwrites the original answer.
+
+Illustrative assertions
+
+assert rerun.id != original_id
+db.expire_all()
+original_after = db.get(ResearchQuery, original_id)
+assert original_after.answer == original_answer
+
+Adapt the answer access to the actual model; it may be a related row rather than a request attribute. Add equivalent checks for citations and the stored law snapshot. Deliberately make the new answer different so overwriting the old one cannot accidentally pass a test whose two mocked outputs are identical.
+
+Use deliberately different output from the mocked new run so the test would fail if the original were overwritten. For example, the original answer can cite passage A and the rerun passage B. Reload the original answer from the session rather than relying on an in-memory object that might be stale.
+
+Also check identity: the new answer and request should have distinct IDs, while any source-request relationship should identify the correct baseline. A frontend test can verify that opening the old history entry still shows the original text after the rerun completes.
+
+____________________________________________________________
+
+US-02-G — History controls, T-149–T-151
+
+Prompt:
+For T-149, how can I identify research requests that are saved in matters?
+
+Answer:
+Inspect the matter-item model and the representation used when research is saved. It may reference a request directly or reach it through an answer. Build the saved-request lookup from that actual relationship and scope it to the owner. Do not infer that a request is saved merely because it has an answer or a title.
+
+Trace the save path
+
+Save research in a matter
+→ frontend request body
+→ matter-item schema
+→ stored item_type and item_id
+→ related request or answer
+
+Following that path tells you what the saved reference actually means. Then use that same relationship for deletion protection and the “Saved in” label. If the item stores an answer ID, a query comparing it directly to a request ID will not work even if both IDs are strings.
+
+For example, a matter item may have an item_type and item_id rather than a conventional relationship to ResearchQuery. You need to know whether the ID stores a request, an answer, or another wrapper. A query built on the wrong interpretation can preserve nothing or preserve unrelated data.
+
+Use the same interpretation in clear-history logic and in the “Saved in <matter>” display. If those use different lookups, the UI may promise preservation while the backend deletes the request. A shared service query can reduce that mismatch, provided it stays properly scoped to the user.
+
+____________________________________________________________
+
+Prompt:
+Does my clear-history query preserve every saved request, including requests saved in multiple matters?
+
+Answer:
+I would check that preservation uses the existence of at least one qualifying matter reference. An EXISTS condition or a set of distinct request IDs avoids duplicate joins changing deletion logic. Test a request saved in one matter, the same request saved in two matters, and an unsaved request. Clearing history should preserve the first two and remove only the last.
+
+The preservation rule
+
+Saved in no matter  → eligible for clear-history deletion
+Saved in one matter → preserve
+Saved in two matters → preserve once, with both references valid
+
+Build the deletion eligibility from the request as the root and ask whether any protected reference exists. Avoid treating the number of matching matter rows as the number of requests. For the response count, use distinct eligible requests so the confirmation cannot be inflated by multiple saved-item relationships.
+
+An existence test expresses the rule directly: delete an owned request only when there is no qualifying saved reference. It does not matter whether the request is saved once or ten times. Joining matter items and then applying a row-level filter can be harder to reason about when some matches qualify and others do not.
+
+Also verify that clearing one user's history does not affect another user's saved or unsaved requests. The retained request's answer should still open afterward, and the matter item should not become a dangling link even when all neighboring unsaved history is removed.
+
+____________________________________________________________
+
+Prompt:
+Which dependent records should disappear when an individual research request is deleted?
+
+Answer:
+The request’s answer must become unavailable, and its private dependent records need cleanup according to the actual schema. Check retrievals, operation or job records, and any saved references. Also review feedback attached to a removed target against its retention rules. Confirm whether each dependency is deleted explicitly, cascaded, or intentionally retained; do not assume a bulk request deletion handles everything.
+
+Check storage and access
+
+After deleting the request, test both of these independently:
+
+Open the deleted request address → documented not-found state
+Open its old answer address     → answer no longer accessible
+
+Then check that unrelated requests and answers are still available. If a worker can complete the deleted request, simulate or inspect that path too. A cleanup test that only checks the request table can miss an exposed answer or a late worker write that restores dependent data.
+
+“Disappear” should be verified through the public read routes as well as database state. A request row can be removed while its answer remains reachable by an independent answer endpoint, which would violate the expected behavior. Conversely, a deliberate audit record might remain without exposing the deleted content.
+
+Check the job lifecycle too. If a worker finishes after deletion and recreates a result, the UI can appear to resurrect data. Deletion and worker writes need compatible guards or cancellation behavior. Tests should use the actual cleanup service rather than a simplified delete that omits these dependencies.
+
+____________________________________________________________
+
+Prompt:
+Why should another user’s research request return 404 rather than reveal that it exists?
+
+Answer:
+Returning the same not-found response for an absent request and an inaccessible request avoids revealing another user’s resource existence. Query by both request ID and owner so unauthorized records never become valid targets. Use the same error envelope in both cases. The test should also verify that the other user’s request and answer remain unchanged.
+
+The owner-scoped lookup
+
+request = db.scalar(
+    select(ResearchQuery).where(
+        ResearchQuery.id == request_id,
+        ResearchQuery.user_id == owner,
+    )
+)
+
+Use the table's real ownership identifier. If no row matches, return the same request-not-found error used for an absent ID. Do not load globally, reveal its details, and only then reject the user. The owner filter should define which resource is available to the service in the first place.
+
+For example, DELETE /research/queries/foreign-id should behave like deletion of a nonexistent request, not return a message naming its owner. This protects resource existence while still allowing authenticated users to operate on their own records.
+
+That does not mean every authorization failure everywhere must be 404. Administrator routes have their own documented 403 behavior. Follow the specific resource contract. For this story, the acceptance criterion explicitly calls for another user's request to be 404, so the service and tests should enforce that consistently across relevant request actions.
+
+____________________________________________________________
+
+Prompt:
+Where should the `history_paused` setting be read when a new research request starts?
+
+Answer:
+Read the persisted setting in the backend request-creation flow. The frontend setting and banner are useful, but they are not an authoritative source for storage behavior. Record the request’s history treatment at creation so later preference changes do not incorrectly reclassify it. Check that alternate entry points, such as reruns, use the same rule.
+
+Separate preference from request state
+
+User setting:
+    Is recording paused now?
+
+Request state:
+    Was this request created while recording was paused?
+
+Both are needed for predictable behavior. The setting controls new creation; the stored request state controls later listing and cleanup. Avoid trusting a browser-supplied flag without consulting the user settings. Otherwise an old tab can keep recording requests after the preference has been changed in Settings.
+
+The request can store a value indicating whether it was created while history recording was paused. That value is a property of the request, while history_paused is the user's current preference. Keeping those concepts separate prevents a later setting toggle from changing the meaning of older requests.
+
+For a race between a setting change and request creation, define a clear server-side boundary: the persisted preference observed during accepted creation determines the new request's behavior. Do not let a stale browser checkbox decide it. Include a test that calls the creation endpoint directly without the normal frontend.
+
+____________________________________________________________
+
+Prompt:
+How can paused searches stay out of history without affecting searches recorded before pausing?
+
+Answer:
+Give each request its own stored recording state when it is created. The history query can then exclude requests created while paused while leaving previously recorded requests visible. Filtering the whole history list based only on the user’s current preference would hide older searches incorrectly. Resuming recording should affect new requests rather than rewrite the status of old ones.
+
+Three-request regression case
+
+A: created before pause → listed
+B: created during pause → unlisted
+C: created after resume → listed
+
+Also verify B's cleanup according to the next-request rule. This scenario tests more than flipping the preference twice: it verifies that each request retains the correct treatment. Test with the real list endpoint, because directly inspecting a boolean column does not establish that the history query actually filters it correctly.
+
+For example, request A created while recording was enabled should remain in history after the user pauses. Request B created while paused should stay out of history after recording resumes, subject to its cleanup and saved-item rules. Request C created after resuming should appear normally.
+
+That three-request scenario is a useful regression test because it catches implementations that filter by the current setting alone. It also checks that resuming is prospective. The frontend can then display the server's history results without trying to reconstruct which preference was active at each timestamp.
+
+____________________________________________________________
+
+Prompt:
+At what point should the previous paused request be deleted when the next search starts?
+
+Answer:
+Use the contract’s definition of a new request starting, and make cleanup part of the accepted creation flow. Validate the incoming request before deleting existing data so an invalid submission does not unexpectedly remove the prior result. Coordinate cleanup and creation transactionally where possible, and check how scheduling failures are handled. Saved-request exceptions must be evaluated before deletion.
+
+Do not clean up on these events
+
+Opening the research form, changing an input, failing client validation, and sending a backend-invalid request should not by themselves count as starting a new accepted search.
+
+Use a server-side acceptance boundary. A useful test creates a paused request, submits an invalid next request, and confirms that the original has not been destroyed. Then submit a valid next request and verify the intended cleanup. This protects users from losing the previous result merely because they made a form mistake.
+
+“The next request starts” should not mean merely opening the form or typing into it. It should correspond to the backend accepting a new request. Otherwise a validation error could destroy the only accessible paused answer without producing a replacement.
+
+Also consider two tabs starting requests close together. Without coordinated ownership-scoped cleanup, one creation could remove the other new request. The implementation should have a defined transaction and locking approach for the user's transient history. Test the ordinary sequential behavior first, then review concurrency if the service supports simultaneous submissions.
+
+____________________________________________________________
+
+Prompt:
+What should happen if a paused request was saved in a matter before the next search?
+
+Answer:
+Check the contract’s saved-request preservation rule and apply it consistently. If saving protects the request from cleanup, the next-search deletion must exclude it so the matter link remains valid. Its visibility in Past searches is a separate requirement and should be explicit. Add a test that saves a paused request, starts another request, and reopens the saved item.
+
+Two separate checks
+
+Retention:
+    Does the saved request still exist and open from the matter?
+
+Visibility:
+    Should that paused request appear in Past searches?
+
+Test the two routes separately. Preserving a matter reference should not accidentally turn a paused search into recorded history unless that is the defined product behavior. Conversely, excluding a request from history must not be implemented by deleting content that a saved matter is supposed to retain.
+
+The important distinction is between retention and history visibility. Preserving a request because it is saved in a matter does not necessarily mean listing it in Past searches if it was created while paused. Those are separate decisions in the contract and should not be conflated by changing one flag to solve both.
+
+If the planning document leaves that interaction unclear, identify the ambiguity rather than inventing behavior invisibly. At minimum, a saved matter link should not unexpectedly break during normal cleanup. Document the chosen interpretation and use it in the backend, UI labels, and tests.
+
+____________________________________________________________
+
+Prompt:
+For T-150, should the clear-history confirmation show all searches or only the searches that will be deleted?
+
+Answer:
+Show the number that will actually be deleted. Explain that searches saved in matters will remain, and show a separate preserved count if the contract provides one. Counting every visible search would make the confirmation misleading. Since another tab can change the data, the backend should calculate the actual deletion set again when confirmation arrives.
+
+Example confirmation
+
+Clear 7 research requests?
+Requests saved in matters will be kept.
+
+Use numbers returned or derived from the backend's deletion-eligibility rules. If the user saves another request while this dialog is open, the final backend delete still needs to preserve it. The count is a preview, not permission to delete records that have since become protected. Refresh the history list after confirmation rather than guessing all remaining rows on the client.
+
+For example, if the user has ten requests and three are saved, the dialog should say it will remove seven eligible requests and preserve the saved ones. If the endpoint supplies only a deletion count, do not reinterpret that number as the total history size.
+
+When the user confirms, the server should apply the preservation rule to current data. A request saved in another tab after the preview should still be protected. The success message can describe what was actually removed, while the refreshed list should show the surviving saved requests accurately.
+
+____________________________________________________________
+
+Prompt:
+How should the history list update after deleting its last visible item?
+
+Answer:
+Remove the row after the server confirms deletion. If no rows remain and no additional page is available, show the empty-history state. If more results exist, allow or perform a fresh load using valid pagination state. Restore focus to a remaining control or the list heading so keyboard users do not lose their position when the deleted row disappears.
+
+Focus after a row disappears
+
+For a successful delete, choose a control that still exists:
+
+- The next remaining request action, if appropriate.
+- The history heading or list container with managed focus.
+- A stable page control when the list becomes empty.
+
+Returning focus to the original Delete button cannot work after its row has been removed. Test the final focused element, not just that dialog.close() ran. This also makes the interaction easier to understand when someone operates the page without a mouse.
+
+Keep the empty state distinct from an error. If the delete succeeded but refreshing the next page failed, the user should know the deletion worked and that loading more history had a separate problem. Do not restore the deleted item just to display the old list.
+
+For a keyboard test, focus the row's Delete button, complete the dialog, and check where focus lands after the row is removed. Returning focus to a DOM node that no longer exists is ineffective. Choose a stable list heading, another row action, or a relevant page control.
+
+____________________________________________________________
+
+Prompt:
+Could an older pagination response restore a search that the user just deleted?
+
+Answer:
+Yes. A request started before deletion can finish afterward and append stale rows. Invalidate in-flight results after mutations using a generation counter, cancellation, or the project’s query-cache mechanism. Also deduplicate by request ID. A useful test delays the pagination response, deletes a search, then releases the old response and checks that the deleted search stays absent.
+
+A response-version guard
+
+const version = generation.current;
+const result = await loadNextPage();
+
+if (version !== generation.current) return;
+
+Increment generation.current when a mutation invalidates the list. This is a sketch of the guard, not a full component. It must be integrated with unmount handling and loading-state cleanup. A request can be stale even if it finishes successfully, so an HTTP success status alone is not a reason to append its rows.
+
+A generation counter works by recording the current list version when a fetch starts. After deletion or clearing, increment the version. When the old response returns, ignore it if its recorded version no longer matches. Cancellation can save work, but still handle the possibility that a response arrives around the same time as cancellation.
+
+Do not rely only on removing duplicates: a deleted ID is no longer in the current list, so deduplication would happily add it again. The test needs to control response timing to exercise the actual stale-response problem.
+
+____________________________________________________________
+
+Prompt:
+For T-151, how can I test that resuming history records new searches again?
+
+Answer:
+Start with recording enabled, pause it, and create a paused request. Verify that request is absent from history. Then resume recording, create another request, and verify the new request appears. Check persisted settings and list results, not only the checkbox state. If the next request also triggers paused-request cleanup, assert that behavior separately.
+
+What to assert
+
+1. PATCH the saved preference to paused.
+2. Create a request through the real creation flow.
+3. Confirm it is absent from GET /research/queries.
+4. PATCH the preference back to recording.
+5. Create a different request.
+6. Confirm the new request appears.
+
+Keep the original visible-history records in the fixture too. They should remain visible throughout; otherwise an implementation that hides the entire list while paused might accidentally satisfy the narrower “new paused request is absent” assertion.
+
+Use different request IDs and content for the paused and resumed searches so you can tell which one appeared. Assert that the settings update reached the backend, then start the resumed request through the normal creation service. A test that directly inserts a visible row would skip the behavior being verified.
+
+Frontend coverage can separately check that the checkbox reflects the saved preference and the paused banner disappears after resuming. Those UI assertions complement the backend test; they do not replace verifying that new requests are actually recorded and returned by the history endpoint.
+
+____________________________________________________________
+
+US-04-H — Feedback, T-152–T-155
+
+Prompt:
+For T-152, what constraint would enforce one rating per user and target?
+
+Answer:
+Use a composite unique constraint on the owner identifier, target type, and target ID. Including target type matters because an answer and an explanation could have overlapping identifiers. Application checks alone can race under concurrent requests. Confirm which owner identifier the feedback table uses, and ensure the replacement operation relies on the same unique key.
+
+Illustrative constraint
+
+UniqueConstraint(
+    "user_id", "target_type", "target_id",
+    name="feedback_owner_target",
+)
+
+Use the repository's naming conventions and actual columns. The same key must drive replacement behavior, whether that uses a controlled update or an upsert. A uniqueness error should not be exposed as an unexplained server failure during normal concurrent replacement; the service should handle that operation according to its intended semantics.
+
+For example, the key could conceptually be (user_id, target_type, target_id). User A and user B can then rate the same answer independently, while user A cannot accumulate multiple rows for that answer. An explanation with a coincidentally identical target ID remains a separate target type.
+
+Put the constraint in the migration as well as the model. If existing feedback data can contain duplicates, the migration needs a deliberate cleanup policy before adding uniqueness. Do not assume an application-level “find existing” check is sufficient under two simultaneous submissions.
+
+____________________________________________________________
+
+Prompt:
+Would updating an existing feedback row preserve the intended behavior better than inserting another row?
+
+Answer:
+Yes, the requirement describes replacing the user’s rating for that target. An update or a database upsert can implement that behavior without adding another rating to the totals. Decide which timestamp represents the latest submission and update it consistently with the contract. Concurrent submissions still need the unique constraint; a read-then-insert check is not enough.
+
+Replacement example
+
+First submission:  user A / answer X / up
+Second submission: user A / answer X / down / Other
+
+Expected storage: one row for A and X, now down
+Expected totals:  no remaining up vote from A for X
+
+Also check switching back to up. Any negative-only fields should be cleared or rejected according to the schema, rather than leaving a stale reason attached to a positive rating. This case catches replacement code that updates rating but forgets the associated fields.
+
+Suppose a user first rates an answer up and later submits down with “Missing something important.” The row should now contain the down rating and its appropriate reason/comment values. Be careful to clear fields that no longer apply when changing back to up, according to the contract, rather than retaining an old negative reason invisibly.
+
+In the replacement test, verify the final row count, final values, and admin totals. Checking only the latest API response could miss a second stored row that still inflates the dashboard. Also decide how repeat identical submissions affect the displayed feedback time.
+
+____________________________________________________________
+
+Prompt:
+How should I validate feedback targets when answers and clause explanations use different models?
+
+Answer:
+Dispatch validation by the allowed target type, then query the corresponding model with its ownership relationship. Reject unsupported types before doing target-specific work. For a clause explanation, ownership may need to be established through the containing document. Keep validation on the server and use the documented not-found response when the target is missing or unavailable to the user.
+
+Validate by target type
+
+answer target
+    → owned answer or its owned research request
+
+explanation target
+    → explanation → clause/document → owner
+
+The exact join depends on the models, but ownership must be established before saving feedback. Keep this dispatch explicit with allowed values. It should not become dynamic SQL using a table name provided by the client. Test the two supported types separately; success for answers does not establish correct explanation ownership.
+
+A valid UUID or existing row is not enough: the user must be allowed to rate that particular target. For an explanation, first establish access through its document and clause relationships. Never accept the browser's target type as a table name to interpolate into SQL.
+
+I would test an owned answer, an owned explanation, a missing target, an unsupported type, and another user's target. If the service permits feedback only after an explanation or answer is complete, include that state check too. Failed validation should leave any previous rating unchanged.
+
+____________________________________________________________
+
+Prompt:
+Does my reasons list exactly match the five reasons in the Sprint 3 planning document?
+
+Answer:
+The specified labels are “Wrong or outdated law,” “Hard to understand,” “Missing something important,” “Not about my situation,” and “Other.” Compare both the displayed labels and the submitted values with the API contract. If the API uses identifiers rather than labels, keep an explicit mapping. I would need your current list to confirm that it matches.
+
+The specified labels
+
+Wrong or outdated law
+Hard to understand
+Missing something important
+Not about my situation
+Other
+
+Compare punctuation and capitalization with the contract if labels themselves are API values. If the API uses stable identifiers, verify the mapping instead. Avoid adding a near-duplicate reason such as “Incorrect law,” because administrators would then see totals split across values that users understand as the same category.
+
+Use a defined set of values on the backend so a browser cannot submit an arbitrary reason by bypassing the selector. On the frontend, keep the visible wording identical to the requirements. If translation or wording changes are expected, stable API identifiers with explicit labels are easier to maintain than using display text as logic.
+
+For testing, exercise each allowed value rather than only “Other.” Also verify what happens when the reason is omitted for thumbs down and when a negative reason is attached to thumbs up. Those rules should come from the schema and contract, not accidental form behavior.
+
+____________________________________________________________
+
+Prompt:
+How should the API handle an unsupported reason or a comment longer than 500 characters?
+
+Answer:
+Reject the request with the project’s validation response and a message identifying the invalid field or limit. Do not silently substitute a reason or truncate the comment. Preserve the existing saved rating when the replacement is invalid. Follow the contract for whether a reason is required on thumbs down and whether it is allowed on thumbs up.
+
+Boundary behavior
+
+Supported reason + 500-code-point comment → accepted
+Unsupported reason                      → validation error
+501-code-point comment                  → validation error
+Invalid replacement                     → old rating remains
+
+Keep the status code and error envelope consistent with the shared validation helpers. The UI should explain which field needs correction. Silently cutting the comment down to 500 characters would lose user input and make the stored feedback different from what the user intended to send.
+
+For a replacement request, validate before mutating the stored record. Otherwise the code can clear the original rating or update its timestamp before discovering that the new comment is too long. A transaction should leave the previous valid feedback untouched when validation fails.
+
+The frontend should name the same limit as the backend, preserve the comment, and let the user edit it. Test the exact boundary and one character beyond it. If trimming is part of the comment policy, use that same policy in both places instead of assuming all text fields are treated identically.
+
+____________________________________________________________
+
+Prompt:
+Does the frontend count comment characters the same way as the backend when someone enters emoji?
+
+Answer:
+Not if it uses JavaScript string.length while Python uses len. JavaScript counts UTF-16 code units, so many emoji count as two there but one code point in Python. Array.from(text).length is closer to the backend’s code-point count. Neither necessarily counts visible grapheme clusters, such as joined family emoji, as one. Use the contract’s definition consistently.
+
+The emoji difference
+
+"🏠".length;             // 2 UTF-16 code units
+Array.from("🏠").length; // 1 Unicode code point
+
+len("🏠")  # 1 Unicode code point
+
+For this contract, use code-point counting consistently. A visible symbol can still contain multiple code points, so avoid claiming the counter measures grapheme clusters. If the textarea uses maxLength, remember it uses the browser's string-unit behavior and may reject input before the advertised code-point limit.
+
+For example, "🏠".length is 2 in JavaScript, but Array.from("🏠").length and Python len("🏠") are 1. A joined emoji can contain several code points while appearing as one visible symbol, so describe the limit consistently with what you actually enforce.
+
+For a 500-code-point contract, test 500 and 501 repeated non-BMP emoji on both sides. Also check pasted text; an HTML maxLength based on UTF-16 units can block input earlier than the advertised limit. Use client validation for helpful feedback while keeping backend validation authoritative.
+
+____________________________________________________________
+
+Prompt:
+For T-153, should clicking thumbs up submit immediately while thumbs down opens the reason form?
+
+Answer:
+Yes, that matches the stated interaction. Thumbs up records the positive rating directly. Thumbs down opens the specified reason list and optional comment before submission. Keep canceling that form distinct from changing a saved rating. Disable or guard overlapping submissions so a slow response cannot overwrite a newer user choice.
+
+Expected interaction
+
+Thumbs up:
+click → submit → confirmed highlight + thanks
+
+Thumbs down:
+click → reason/comment form → submit → confirmed highlight + thanks
+
+Canceling the negative form should not submit anything. Opening it should not itself replace a saved up rating. If a rating request is already running, guard against another overlapping submission so an older response cannot overwrite the final selection with a stale result.
+
+The down-rating form should also initialize sensibly when the user already has a negative rating. Preserve its saved reason and comment if the product expects editing, and keep unsaved draft state distinct from the server-confirmed selection. A canceled form should not accidentally erase the existing rating.
+
+For the immediate up action, the same loading and error states still matter. Use a shared request path for both targets so answers and explanations do not diverge. Tests should verify not only that the controls appear, but that the correct target type and ID are sent.
+
+____________________________________________________________
+
+Prompt:
+What should happen to the selected thumb when the feedback request fails?
+
+Answer:
+Keep the last server-confirmed selection, or revert an optimistic change to it. Show the error and preserve the reason and comment so the user can retry. Do not display “Thanks for the feedback” until the request succeeds. If no rating existed before the failed request, neither thumb should appear as a confirmed saved choice.
+
+Keep draft and saved state distinct
+
+Saved choice: up
+Draft: down, reason selected, comment entered
+Save fails:
+    saved choice remains up
+    down-rating draft stays available to edit or retry
+
+That model lets the UI show both the existing truth and the unsaved attempt. If you use optimistic highlighting instead, restore the prior confirmed value on failure. Whichever approach you choose, test it with an existing rating; testing only the first-ever submission misses this replacement problem.
+
+For example, if a saved up rating exists and the attempted down replacement fails, the UI should not present down as successfully saved. You can keep the down form open with its draft while retaining the confirmed up state. That makes the distinction between an attempted edit and persisted feedback understandable.
+
+If you use optimistic updates, store the previous confirmed state and handle out-of-order responses. A simpler approach is to wait for confirmation before changing the saved highlight. Either approach should be tested with a failed request and a delayed response.
+
+____________________________________________________________
+
+Prompt:
+How can I restore the user’s saved rating after reload without briefly highlighting the wrong choice?
+
+Answer:
+Load the persisted rating through the existing response or a contract-supported read path, and represent loading separately from “no rating.” Avoid defaulting to a positive or negative selection. Disable submission briefly if necessary to prevent an initialization response from overwriting a new action. Also reset the component’s private state when the user or target changes.
+
+Useful component states
+
+loading existing rating
+loaded, no rating
+loaded, saved up
+loaded, saved down
+failed to load
+submitting a change
+
+Do not collapse failed-to-load into no-rating without explanation. A previous vote may exist. When the target changes, invalidate the old request and reset target-specific draft state. Otherwise a slow answer-A response can select a thumb under answer B after navigation. Keying by target helps reset state, while response guards handle outstanding work.
+
+A useful state model is loading, loaded-without-rating, loaded-with-rating, and failed-to-load. If loading fails, do not silently treat it as a confirmed absence. The user may already have a rating, and showing an unselected state as authoritative can be misleading.
+
+When the target changes, cancel or ignore the previous load so its response cannot highlight a thumb on the next answer. Keying the component by target and identity can help with state reset, but still guard asynchronous responses. Test reload persistence separately from immediate success after a click.
+
+____________________________________________________________
+
+Prompt:
+For T-154, could joins in the admin feedback query accidentally count the same rating more than once?
+
+Answer:
+Yes. Joining one feedback row to multiple related records can multiply it before aggregation. Aggregate directly from feedback where possible, or use a carefully defined distinct feedback ID. The latest-50 list and the totals may need separate queries. Test a target with several related records and verify that one rating still contributes exactly once.
+
+A multiplication example
+
+1 feedback row
+joined to 5 retrieved passages
+= 5 joined rows
+
+COUNT(*) over that join is five even though there is one rating. Aggregate from the feedback table or use a query whose grouping preserves rating identity. Check totals independently from the latest-50 display: limiting rows before aggregation would show totals for only those displayed ratings instead of the intended full dataset.
+
+Imagine one answer joins to five retrieved passages. Aggregating after that join could turn a single thumbs-up rating into five. COUNT(DISTINCT feedback.id) may solve that particular count, but it is not a substitute for reviewing every aggregate and grouping dimension.
+
+Build a fixture with known totals across answer and explanation targets, several reasons, and more than 50 ratings for the latest list. Verify that totals cover the intended dataset rather than only the displayed latest 50. Sort that list deterministically when timestamps tie so tests and the admin display remain stable.
+
+____________________________________________________________
+
+Prompt:
+How should the administrator’s feedback list label a clause explanation and link to its document?
+
+Answer:
+Show the document title and the clause number specified by the contract, with a link to the supported document or clause route. An administrator’s access to the destination still needs backend authorization. If the target was deleted or cannot be opened, display an accurate unavailable-target label instead of a misleading active link. Do not expose the reporter’s email.
+
+A helpful target label
+
+Lease agreement — Clause 4
+Rating: Down
+Reason: Hard to understand
+Open document
+
+Use the stored title and the project's user-facing clause numbering. A raw UUID alone is difficult for an administrator to interpret. When the target is unavailable, use an honest message and avoid a link that implies access. The feedback entry can still communicate the rating and reason without displaying the submitting user's email address.
+
+For example, “Lease agreement — Clause 4” is more useful than a raw explanation UUID. Use the document title as stored and the intended clause numbering convention; do not accidentally expose a zero-based internal index as the user-facing number. If the route supports an anchor, verify that it actually reaches the relevant clause.
+
+The link itself does not bypass authorization. If administrators cannot open a target through the normal route, the UI should not promise access it does not have. Test the label, destination, missing-target behavior, and absence of reporter email in the response and page.
+
+____________________________________________________________
+
+Prompt:
+For T-155, what tests would verify replacement, reason validation, comment limits, totals, and administrator access?
+
+Answer:
+Submit two ratings for the same user and target and assert one stored row with the latest values. Test all supported reasons, an unsupported reason, and comments at 500 and 501 code points. Seed known ratings to verify totals and latest-list ordering. Check unauthenticated and non-admin requests, plus target ownership and preservation of the original rating after invalid replacement.
+
+Suggested test groups
+
+Storage: one row, replacement, distinct users and target types
+Validation: supported reasons, invalid reason, 500/501 boundary
+Readback: saved choice available after reload
+Admin: exact totals, reason counts, latest ordering and limit
+Access: signed out, normal user, administrator, foreign target
+UI: cancel, success, failed draft retention
+
+Use known fixture counts so the admin assertions are exact. Merely checking that totals are nonzero can miss duplication from joins or a replacement that left the original row behind.
+
+Use separate users and both target types in the fixture. One user's replacement must not change another user's rating, and the uniqueness key must not merge an answer and an explanation with similar identifiers. For admin totals, assert exact counts for each type and reason rather than only checking that some data is returned.
+
+Frontend tests should cover opening the negative form, canceling, retaining a failed draft, success confirmation, and restoring a persisted selection. Keep them focused on observable behavior. Backend tests establish the storage rules; frontend mocks should not be treated as proof that those rules exist.
+
+____________________________________________________________
+
+US-05-H — Problem reports, T-156–T-158
+
+Prompt:
+For T-156, which problem-report fields should come from the browser, and which should the server generate?
+
+Answer:
+The browser supplies the app path, client occurrence time, browser information, optional last-failure context, and description. Treat all of them as untrusted input. The server derives ownership from authentication and generates the internal ID, reference number, receipt time, initial status, and resolution time. Reject extra fields that attempt to set ownership or administrator-controlled state.
+
+An example field split
+
+Browser supplies:
+page_address, occurred_at, browser, last_failure, description
+
+Server controls:
+report_id, reference, owner, received_at, status, resolved_at
+
+The resolve endpoint should accept only its documented transition input. A client must not be able to change the description or owner by adding fields to the PATCH body. Keep client time and server receipt time separate in storage and responses; a user with a wrong device clock should not reorder the administrator's newest-first list.
+
+For instance, occurred_at is the client's reported time, while received_at is when the server received the report. They answer different questions and should not be interchangeable. A client clock may be wrong, so server ordering should use the server-controlled field.
+
+The browser can send a description and diagnostic snapshot, but it must not decide user_id, status, reference, or resolved_at. An extra="forbid" request schema can reject attempts to supply those fields. Tests should explicitly send spoofed values and verify that the server neither accepts nor stores them.
+
+____________________________________________________________
+
+Prompt:
+Why should the captured page address exclude the query string and fragment?
+
+Answer:
+They can contain tokens, search text, identifiers, or other private values that are unnecessary for identifying the page. Capturing pathname avoids sending those URL components automatically. A path can still contain sensitive information, so show the captured value to the user and follow the project’s path rules. The backend should reject unsupported full URLs, query strings, and fragments.
+
+Capture the app path directly
+
+const pageAddress = window.location.pathname;
+
+Prefer that over capturing href and trying to remove secrets afterward. For /documents/lease?token=secret#draft, the intended captured path is /documents/lease.
+
+Also enforce a maximum length and the backend's path rules. A normal browser-generated pathname can still include record identifiers, which is why the form should show the captured value. This is controlled diagnostic context, not permission to automatically collect every URL component or request payload.
+
+For example, /research/request-123?token=secret#draft should contribute the app path, not the token or fragment. Capture pathname directly rather than stripping strings from href manually. Client-side capture should be paired with server-side validation because a caller can submit arbitrary JSON without using your form.
+
+Avoid collecting request bodies or authorization headers as diagnostic context. The useful correlation information is the error code, request ID, and occurrence time. Show absent values as unavailable or not recorded instead of inventing a code that makes a successful request look like a failure.
+
+____________________________________________________________
+
+Prompt:
+Should I capture the problem context when the dialog opens or when the user presses Send?
+
+Answer:
+Capture a snapshot when the dialog opens so the visible context is the context that will be submitted. Capturing again on Send can silently change the timestamp, page, or last failure after the user reviewed it. Keep the snapshot stable through retries. If a refresh-context action is added, make it explicit and update the displayed fields.
+
+Snapshot on open
+
+function openReport() {
+  setContext(captureReportContext());
+  setDescription("");
+}
+
+Submission should use that stored context rather than calling captureReportContext again. That keeps “what is visible” and “what is sent” aligned. If the user retries after an error, preserve the snapshot. If the user deliberately closes and opens a fresh report, capturing a new context is reasonable and should be reflected in the displayed fields.
+
+Suppose a user opens the form after a classification timeout, then navigates or causes another failed request before submitting. If Send rereads the global context, the report could describe the first failure while attaching diagnostics from the second. The visible snapshot prevents that mismatch.
+
+Store a copy of the last-failure fields rather than a shared mutable object. On a deliberate new opening, capture a new snapshot and reset the draft according to the form's behavior. On a failed submission, retain the current snapshot so retrying sends the context the user originally reviewed.
+
+____________________________________________________________
+
+Prompt:
+How can I keep a failed report submission from replacing the original failure context?
+
+Answer:
+Copy the captured failure into the form’s snapshot instead of rereading the global failure record on every render or retry. The shared request helper may legitimately record the failed reporting request as the latest global failure, but that should not change the report already being composed. Test by making submission fail and checking that the original code and request ID remain visible and are reused.
+
+Test the original failure
+
+Record failure A.
+Open the report dialog.
+Make report submission record failure B, then fail.
+Verify the form still shows A.
+Retry and verify the submitted last_failure is still A.
+
+This checks the full behavior rather than only whether the description survives. Avoid keeping a reference to an object that the global failure helper mutates in place. Copy its code, request ID, and timestamp into the report's own snapshot.
+
+The distinction is between the global “last failure” and this form's “reported failure.” They can diverge legitimately once the form is open. You do not need to stop the API helper from recording failures everywhere just to protect this one draft.
+
+In a frontend test, seed failure A, open the dialog, then make the report POST record failure B and reject. Assert that the description and visible diagnostics still show A. Retry and inspect the payload as well; preserving the display alone would not catch code that silently sends B.
+
+____________________________________________________________
+
+Prompt:
+What validation should I use for a description of 10 to 2,000 characters after trimming?
+
+Answer:
+Trim leading and trailing whitespace, then enforce the inclusive 10-to-2,000 code-point range on the backend. Mirror that rule in the frontend with Array.from(description.trim()).length. A textarea maxLength alone is not equivalent for emoji. Check lengths 9, 10, 2,000, and 2,001, and preserve the user’s draft when either client or server validation rejects it.
+
+Matching client and server checks
+
+const text = description.trim();
+const length = Array.from(text).length;
+const valid = length >= 10 && length <= 2000;
+
+On the backend, use a trimmed constrained string with the same inclusive limits. Do not rely only on the client check. Cover spaces around the text and emoji at the boundaries, then verify that an accepted report stores the trimmed value and a rejected report leaves the user's input available for correction.
+
+For example, a description containing nine non-whitespace characters should fail even if surrounded by spaces. A trimmed description with exactly ten should pass, and 2,001 should fail without truncation. The accepted stored value should be the trimmed one if that is the defined contract.
+
+Keep server error handling connected to the form. Client validation helps users quickly, but a manually crafted request can bypass it. If the backend rejects the text, retain the draft and show an actionable field message. Do not clear the whole dialog or replace the description with the server error.
+
+____________________________________________________________
+
+Prompt:
+How should I generate report reference numbers without using them as authorization credentials?
+
+Answer:
+A database-generated sequence can provide stable references such as R-123 without a race-prone “maximum plus one” query. Sequence gaps are normal after rolled-back inserts. Keep the internal report ID separate and authorize every read or update using the authenticated owner or administrator role. Knowing or guessing a reference number must never grant access to a report.
+
+Reference versus access
+
+R-123:
+    human-readable support reference
+
+report_id:
+    internal resource identifier used by the API
+
+authenticated user / administrator:
+    establishes permission to read or resolve
+
+Neither identifier should be treated as authorization. Use a database-generated sequence or identity for the reference number so concurrent inserts cannot select the same next value. Test uniqueness without expecting consecutive numbers: transaction rollbacks can legitimately leave gaps in the sequence.
+
+The reference can be sequential and human-readable because it is for support communication, not secrecy. Someone seeing R-123 must still need the proper authenticated permissions to access the corresponding record. Avoid adding a public lookup endpoint merely because the reference looks easy to type.
+
+A database identity or sequence handles concurrent inserts reliably. Test that two submissions produce distinct references, but do not assert that they are consecutive; rollbacks and other inserts can consume numbers. The confirmation should display the returned reference from the server, never predict it in the browser.
+
+____________________________________________________________
+
+Prompt:
+Does my My reports query enforce ownership for both the results and the pagination cursor?
+
+Answer:
+Both lookups should include the signed-in owner. Resolve the cursor within that owner’s reports, then apply the pagination ordering to the same scoped dataset. I would need to inspect your query to confirm. Test with two users and pass the other user’s report ID as the cursor; it should not expose their report or alter paging through unauthorized data.
+
+The foreign-cursor check
+
+User A creates report A.
+User B creates report B.
+Signed in as A, request My reports with B as the cursor.
+Expected: documented invalid-cursor response, no report B data.
+
+Then use report A as a valid cursor and verify normal continuation. The anchor lookup and page query should share the same owner restriction. If you encode the cursor later, keep these tests: encoding changes its representation, not the underlying authorization requirement.
+
+A cursor can be just a report ID if the service resolves it to a timestamp and ID internally, but that lookup must stay within the owner's scope. A more complex encoded cursor still needs validation and must not be treated as proof of authorization.
+
+Check page ordering with several reports and a small limit, then verify there are no duplicates or omissions. Include a foreign cursor, a nonexistent cursor, and out-of-range page sizes. The admin list has a different scope, but only after the administrator dependency has established access.
+
+____________________________________________________________
+
+Prompt:
+How can resolving a report twice preserve its original resolution timestamp?
+
+Answer:
+Make resolution idempotent: change status and assign the server timestamp only when the stored status is open. If it is already resolved, return the existing result unchanged. A transaction and row lock or a suitable conditional update can handle concurrent clicks. Test two successful resolve calls and assert that the second response keeps exactly the first resolved_at value.
+
+Only assign the timestamp on transition
+
+if row.status == "open":
+    row.status = "resolved"
+    row.resolved_at = func.clock_timestamp()
+
+This conditional needs the surrounding transaction and concurrency protection; the snippet alone does not prevent two simultaneous readers from seeing open. Lock the row or use an appropriate conditional update. Return the stored timestamp on repeated resolution, and ensure the ordinary reporter has no route that can perform the same state change.
+
+Without a lock or conditional update, two requests might both read open and assign different timestamps. The final database value could then disagree with one of the responses. Row locking lets the second resolver observe the committed resolved state; a conditional update can provide similar guarantees when implemented carefully.
+
+Only the documented transition to resolved should be accepted. Reject extra fields that try to edit the description or occurrence time through the resolve endpoint. In tests, resolve once, resolve again, compare timestamps, then verify the reporter sees the updated status through My reports.
+
+____________________________________________________________
+
+Prompt:
+For T-157, what should happen to the description and captured context after submission fails?
+
+Answer:
+Keep both intact and show the shared error message near the form. Re-enable submission when retry is appropriate, and do not show a success reference. The user should not have to reconstruct the problem or lose the original diagnostic snapshot. Guard duplicate requests while sending, and discard private form state if the signed-in identity changes.
+
+What finally should do
+
+try {
+  // Send the current description and captured snapshot.
+} catch (error) {
+  // Show the error; keep the draft and context.
+} finally {
+  // Clear busy state, not the user's text.
+}
+
+Resetting description in finally would erase it on both success and failure. Keep success confirmation separate from error display, and do not manufacture a reference on the client. The reference should appear only after the server confirms the report was accepted.
+
+Do not reset the form in a finally block. Finally is appropriate for clearing a loading flag, but it runs on failures too. Clear or replace the draft only after a confirmed success or an intentional user dismissal under the dialog's rules.
+
+If the dialog can close with Escape while a request is in flight, define where the eventual success reference or error appears. Otherwise a report could be accepted while the user sees no acknowledgment. Also guard against late responses updating a newly signed-in user's form after the original identity has changed.
+
+____________________________________________________________
+
+Prompt:
+Why do the existing Settings tests need a mock for My reports, and where should that mock go?
+
+Answer:
+Adding My reports makes Settings trigger another data load. Existing tests for themes or answer styles may use API fixtures that do not cover that request. Put a top-level vi.mock for the my-reports module beside the other mocks, returning MyProblemReports as a component that renders null. Keep separate tests for the real report list and an integration test showing it appears in Settings.
+
+The test-only mock
+
+vi.mock("../src/app/settings/my-reports", () => ({
+  MyProblemReports: () => null,
+}));
+
+Place it alongside the existing top-level mocks in the unrelated Settings unit tests. It replaces that child only in those tests; the production Settings page still renders the real component. Do not add this mock to the report-list tests, where it would remove the behavior you need to verify. Keep an actual Settings integration case with realistic settings and reports responses.
+
+For example, the mock can export MyProblemReports as () => null in settings.test.tsx, answer-style.test.tsx, and walkthrough.test.tsx. That keeps those tests focused on their existing behavior without requiring every old API fixture to understand report pagination.
+
+Do not put the mock inside the component under test or in production code. It belongs in the relevant test modules. In problem-reports.test.tsx, render the real component instead, and include at least one test using the actual Settings page with realistic responses for both settings and reports. That closes the integration gap.
+
+____________________________________________________________
+
+Prompt:
+Why does the admin authentication test return 405 for the report-resolution endpoint instead of 401 or 403?
+
+Answer:
+The test is likely sending GET to a PATCH-only route. Method matching can reject that request before the route’s authentication dependencies run. Send PATCH to a concrete report path with a valid body such as {"status":"resolved"}. Keep the 401 and 403 assertions. More generally, parameterize administrator routes with their methods and required request bodies rather than assuming every route supports GET.
+
+Use the supported method
+
+response = client.patch(
+    "/admin/problem-reports/test-report",
+    json={"status": "resolved"},
+)
+
+The signed-out case should assert 401 and authentication_required. The signed-in normal-user case should assert 403 with the documented error shape. Keep the valid body so schema validation does not distract from the authorization check. A GET to the same PATCH-only resource is a method-support test, not an authentication test.
+
+For these tests, PATCH /admin/problem-reports/test-report with a valid status body should reach the authorization dependency. The target does not need to exist for an unauthenticated or non-admin rejection, provided authorization happens before database access as intended. Keep the forbid_db fixture so the test detects accidental route work before authorization.
+
+A route table such as method, path, body makes future additions less fragile than special-casing paths indefinitely. Include GET for list endpoints and PATCH for resolution. A 405 is useful evidence about method support, but it is not evidence that the authorization behavior passed.
+
+____________________________________________________________
+
+Prompt:
+For T-158, which tests would demonstrate captured context, description limits, reference confirmation, owner-only reports, and administrator resolution?
+
+Answer:
+Verify the exact submitted context, including exclusion of URL query strings and fragments, and null last-failure data when none exists. Test description boundaries and draft retention after failure. Check the success reference, two-user isolation, paging, non-admin rejection, and idempotent resolution reflected in My reports. Add frontend coverage for admin filtering and failed resolution, and backend coverage for account-deletion cleanup and late-write protection.
+
+Acceptance flow to cover
+
+Reporter opens form → reviews captured context
+Invalid description → named limit, draft kept
+Valid submission → returned R-number confirmation
+My reports → reference, received date, Open
+Admin resolves → stored timestamp, Resolved
+Reporter reloads → updated status
+Normal user tries admin route → administrator message
+
+Add ownership and pagination cases around that flow. Use both null and populated last-failure context. For date assertions, prefer checking the stored instant or a controlled display expectation rather than relying on the machine's timezone or current wall-clock time.
+
+Use both backend and frontend tests because they prove different things. Backend tests should establish persistence, validation, owner isolation, admin-only access, cursor rules, and resolution timestamps. Frontend tests should establish what the user sees, what JSON is sent, and whether drafts survive failures.
+
+For a compact acceptance flow, create a report as user A, confirm its reference, verify it is absent for user B, resolve it as an admin, and reload A's list to see Resolved. Separately test invalid input and failed requests. Avoid asserting sequential reference numbers or exact local-time strings that depend on the test machine's timezone.
+
+____________________________________________________________
+
+

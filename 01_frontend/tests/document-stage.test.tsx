@@ -68,7 +68,7 @@ it("does not offer automatic retry for a nonretryable failure", () => {
   expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
 });
 
-it("pauses after a failed progress check and retries checking without restarting the job", async () => {
+it("retries checking after a failed progress check without restarting the job", async () => {
   const {ApiError} = await import("../src/lib/api");
   vi.useFakeTimers();
   mocks.getDocument.mockRejectedValueOnce(new ApiError("Connection lost. Try again.",0,"network_error",[],{retryable:true}))
@@ -76,11 +76,51 @@ it("pauses after a failed progress check and retries checking without restarting
   render(<Harness initial={{...doc,stage:{...stage,name:"explaining",job_id:"job",completed:1,total:3}}}/>);
   await act(async () => {await vi.advanceTimersByTimeAsync(2000);});
   expect(screen.getByRole("alert").textContent).toBe("Connection lost. Try again.");
-  await act(async () => {await vi.advanceTimersByTimeAsync(6000);});
-  expect(mocks.getDocument).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button",{name:"Try again"}));
   await act(async () => {await vi.advanceTimersByTimeAsync(2000);});
   expect(screen.getByRole("status").textContent).toBe("Ready");
+  expect(mocks.getDocument).toHaveBeenCalledTimes(2);
   expect(mocks.explain).not.toHaveBeenCalled();
   expect(mocks.classify).not.toHaveBeenCalled();
+});
+
+it("keeps polling after a non-retryable failed poll and clears the notice once a poll succeeds", async () => {
+  const {ApiError} = await import("../src/lib/api");
+  vi.useFakeTimers();
+  mocks.getDocument.mockRejectedValueOnce(new ApiError("Progress could not be read.",500,"internal_error",[],{retryable:false}))
+    .mockResolvedValueOnce(doc);
+  render(<Harness initial={{...doc,stage:{...stage,name:"explaining",job_id:"job",completed:3,total:3}}}/>);
+  await act(async () => {await vi.advanceTimersByTimeAsync(2000);});
+  expect(screen.getByRole("alert").textContent).toBe("Progress could not be read.");
+  await act(async () => {await vi.advanceTimersByTimeAsync(2000);});
+  expect(screen.getByRole("status").textContent).toBe("Ready");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(mocks.getDocument).toHaveBeenCalledTimes(2);
+});
+
+it("says clause in the singular for a document of one clause", () => {
+  render(<Harness initial={{...doc,stage:{...stage,clause_count:1}}}/>);
+  expect(screen.getByText("1 clause · none explained · 0 labelled · 0 flagged")).toBeTruthy();
+});
+
+it("offers Continue explaining when an explanation was not kept as advice", async () => {
+  const resumed = {...doc,stage:{...stage,name:"explaining" as const,job_id:"new",completed:0,total:3}};
+  mocks.getDocument.mockResolvedValue(resumed);
+  mocks.explain.mockResolvedValue({});
+  render(<Harness initial={{...doc,stage:{...stage,name:"failed",retry_action:"explain",
+    error:{code:"explanation_check_failed",message:"An explanation read as advice and was not kept. Continue explaining to try the remaining clauses.",
+      retryable:false}}}}/>);
+  expect(screen.queryByRole("button",{name:"Try again"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Continue explaining"}));
+  await act(async () => {});
+  expect(mocks.explain).toHaveBeenCalledTimes(1);
+  expect(mocks.explain).toHaveBeenCalledWith("token","doc");
+  expect(mocks.classify).not.toHaveBeenCalled();
+  expect(screen.getByText("Explaining clauses (0 of 3)")).toBeTruthy();
+});
+
+it("offers no button for another nonretryable failure", () => {
+  render(<Harness initial={{...doc,stage:{...stage,name:"failed",retry_action:"explain",
+    error:{code:"internal_error",message:"Report this failure.",retryable:false}}}}/>);
+  expect(screen.queryByRole("button")).toBeNull();
 });

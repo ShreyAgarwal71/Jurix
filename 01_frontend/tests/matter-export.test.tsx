@@ -54,6 +54,7 @@ const HIT = {
   decision_date: null,
   code_title: "32",
   section: "32-31-3-12",
+  corpus_refreshed_at: "2026-10-11T15:45:31Z",
 };
 
 const ANSWER = {
@@ -81,7 +82,7 @@ const STATUTE = {
   date_kind: "effective_date",
   case_law: null,
   statute: { code_title: "15", title_name: "Commerce", section: "1681", history: "" },
-  corpus: { current_through: "release point 119-138" },
+  corpus: { current_through: "release point 119-138", last_refreshed: "2026-10-11T15:45:31Z" },
 };
 
 const CASE = {
@@ -158,8 +159,8 @@ describe("matter export view", () => {
 
     section("Saved answers").getByText("My landlord kept my deposit");
     section("Saved answers").getByText(/A landlord has 45 days to return a deposit\. \[1\]/);
-    section("Saved answers").getByText("Ind. Code § 32-31-3-12");
-    section("Statutes").getByText("15 U.S.C. § 1681");
+    section("Saved answers").getByText("Ind. Code § 32-31-3-12 (2026)");
+    section("Statutes").getByText("15 U.S.C. § 1681 (2026)");
     section("Statutes").getByText(/Current through release point 119-138/);
     section("Cases").getByText("Doe v. Roe, 113 N.E.3d 611 (Ind. 2020)");
     section("Documents").getByText("Residential lease");
@@ -216,7 +217,7 @@ describe("matter export view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy all sources" }));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
-        ["Ind. Code § 32-31-3-12", "15 U.S.C. § 1681", "Doe v. Roe, 113 N.E.3d 611 (Ind. 2020)"].join("\n"),
+        ["Ind. Code § 32-31-3-12 (2026)", "15 U.S.C. § 1681 (2026)", "Doe v. Roe, 113 N.E.3d 611 (Ind. 2020)"].join("\n"),
       ),
     );
   });
@@ -251,5 +252,26 @@ describe("matter export view", () => {
       expect(print).toContain(hidden);
     }
     expect(print).toMatch(/display: none !important/);
+  });
+
+  it("prints black text on a white page whatever the theme", () => {
+    const css = readFileSync("src/app/components/ui/ui.css", "utf8");
+    const print = css.slice(css.indexOf("@media print"));
+    expect(print).toMatch(/body \{ background: #fff !important;/);
+    expect(print).toMatch(/\*, \*::before, \*::after \{[^}]*color: #000 !important;/);
+    expect(print).toMatch(/\*, \*::before, \*::after \{[^}]*border-color: #999 !important;/);
+    expect(print).toMatch(/\.jx-muted \{ color: #000 !important; \}/);
+  });
+
+  it("shows a note's Markdown as it is shown on the matter page", async () => {
+    fullMatter();
+    mocks.routes["/matters/m1/notes"] = [{ ...NOTE, body: "**Called the landlord**\n\n- Asked for the list" }];
+    render(<MatterExportPage />);
+    await screen.findByRole("heading", { level: 1, name: "Deposit dispute" });
+    const notes = within(screen.getByRole("region", { name: "Notes" }));
+
+    expect(notes.getByText("Called the landlord").tagName).toBe("STRONG");
+    expect(notes.getByRole("listitem").textContent).toBe("Asked for the list");
+    expect(screen.getByRole("article").textContent).not.toContain("**");
   });
 });

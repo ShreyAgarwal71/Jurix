@@ -10,10 +10,11 @@ import { SiteHeader } from "./site-header";
 
 // The frame around every page (US-03-B-01, T-104): the skip link, the header as the left sidebar,
 // a top bar that pages fill through TopBarSlot, one page container with a single content width,
-// and the footer. The authentication pages have their own full-screen design, and the /drafts and
-// /landing pages carry their own header and footer, so they are shown without it.
+// and the footer. The /drafts and /landing pages carry their own header and footer, so they are
+// shown without it. The authentication pages have their own full-screen design but no footer of
+// their own, so they get the footer only: its disclaimer and links belong on every page.
 
-const OWN_FRAME = ["/authentication", "/drafts", "/landing"];
+const OWN_FRAME = ["/drafts", "/landing"];
 
 const noChange = () => () => {};
 
@@ -40,7 +41,17 @@ function TopBar({ pathname }: { pathname: string }) {
 export function SiteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
-  if (OWN_FRAME.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+  const under = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+
+  if (under("/authentication")) {
+    return (
+      <>
+        {children}
+        <SiteFooter />
+      </>
+    );
+  }
+  if (OWN_FRAME.some(under)) {
     return <>{children}</>;
   }
 

@@ -100,6 +100,13 @@ export function HistoryControls({
     setOpen(true);
   }
 
+  function close() {
+    // A running deletion cannot be cancelled, so the dialog stays until it ends.
+    if (working.current) return;
+
+    setOpen(false);
+  }
+
   async function remove() {
     if (
       working.current ||
@@ -169,7 +176,7 @@ export function HistoryControls({
       {open && (
         <Dialog
           open={open}
-          onClose={() => setOpen(false)}
+          onClose={close}
           title={query ? "Delete this research request?" : "Clear all history?"}
           actions={
             <>
@@ -177,7 +184,7 @@ export function HistoryControls({
                 type="button"
                 className="jx-btn"
                 disabled={saving}
-                onClick={() => setOpen(false)}
+                onClick={close}
               >
                 Cancel
               </button>
