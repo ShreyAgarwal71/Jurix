@@ -3,11 +3,13 @@
 import { useAuth, useClerk } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { apiRequest } from "@/lib/api";
 import { clearLastFailure } from "@/lib/failure-context";
 import { historyHref, loadHistory, type HistoryEntry } from "@/lib/research-history";
 import { getSettings } from "@/lib/settings";
+import { ErrorNotice } from "./error-notice";
+import { Dialog } from "./ui";
 
 type NavLink = { href: string; label: string; tour?: string };
 type Account = { userId: string | null | undefined; name: string | null; email: string | null; scope: string | null; admin: boolean };
@@ -25,6 +27,22 @@ const RESEARCH_LINKS: NavLink[] = [
 ];
 const ADMIN_LINK: NavLink = { href: "/admin/statute-status", label: "Admin" };
 const JURISDICTIONS: Partial<Record<string, string>> = { "US-IN": "Indiana", "US-FED": "Federal" };
+const COLLAPSED_KEY = "jurix-sidebar-collapsed";
+const collapseListeners = new Set<() => void>();
+
+function watchCollapsed(listener: () => void) {
+  collapseListeners.add(listener);
+  return () => { collapseListeners.delete(listener); };
+}
+
+function readCollapsed() {
+  return localStorage.getItem(COLLAPSED_KEY) === "true";
+}
+
+function setCollapsed(collapsed: boolean) {
+  localStorage.setItem(COLLAPSED_KEY, String(collapsed));
+  collapseListeners.forEach((listener) => listener());
+}
 
 const ICONS: Record<string, React.ReactNode> = {
   "/research": <><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></>,
@@ -45,9 +63,13 @@ function NavIcon({ href }: { href: string }) {
 
 function BrandMark() {
   return (
-    <svg className="jx-brand-mark" viewBox="0 0 29 32" aria-hidden="true">
-      <rect className="jx-brand-ink" x="2" y="2" width="13" height="19" rx="3" />
-      <rect className="jx-brand-blue" x="11" y="13" width="16" height="17" rx="3" />
+    <svg className="jx-brand-mark" viewBox="3.57 -0.62 21 21" aria-hidden="true">
+      <g transform="rotate(45 12 12)">
+        <rect className="jx-brand-blue" x="11" y="8" width="2" height="14" rx="1" />
+        <rect className="jx-brand-blue" x="8" y="3" width="8" height="5" rx="1" />
+        <rect className="jx-brand-blue" x="6.6" y="1.8" width="2.2" height="7.4" rx="1" />
+        <rect className="jx-brand-blue" x="15.2" y="1.8" width="2.2" height="7.4" rx="1" />
+      </g>
     </svg>
   );
 }
@@ -57,9 +79,10 @@ function isCurrent(pathname: string, href: string) {
   return pathname === section || pathname.startsWith(`${section}/`);
 }
 
-function ResearchNavigation({ pathname, onNavigate }: {
+function ResearchNavigation({ pathname, onNavigate, collapsed }: {
   pathname: string;
   onNavigate?: () => void;
+  collapsed?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -87,7 +110,8 @@ function ResearchNavigation({ pathname, onNavigate }: {
 
   return (
     <div ref={root} className="jx-research-nav">
-      <Link href="/research" aria-current={isCurrent(pathname, "/research") ? "page" : undefined} onClick={onNavigate}>
+      <Link href="/research" aria-current={isCurrent(pathname, "/research") ? "page" : undefined} onClick={onNavigate}
+        title={collapsed ? "Research" : undefined}>
         <NavIcon href="/research" />
         Research
       </Link>
@@ -113,6 +137,11 @@ function ResearchNavigation({ pathname, onNavigate }: {
 function RecentSearches({ pathname }: { pathname: string }) {
   const { getToken } = useAuth();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [more, setMore] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [deleting, setDeleting] = useState<HistoryEntry | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
   const id = useId();
 
   useEffect(() => {
@@ -120,15 +149,39 @@ function RecentSearches({ pathname }: { pathname: string }) {
     async function load() {
       try {
         const page = await loadHistory(await getToken());
-        const next = page.queries.slice(0, 5);
+        const next = page.queries;
+        if (active) setMore(page.next_cursor !== null);
         if (active) setEntries((previous) => previous.map((entry) => entry.query_id).join() === next.map((entry) => entry.query_id).join() ? previous : next);
       } catch {
         if (active) setEntries((previous) => previous.length ? [] : previous);
+        if (active) setMore(false);
       }
     }
     void load();
     return () => { active = false; };
-  }, [getToken, pathname]);
+  }, [getToken, pathname, version]);
+
+  function ask(entry: HistoryEntry) {
+    setError(null);
+    setDeleting(entry);
+  }
+
+  async function remove() {
+    if (!deleting || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiRequest(`/research/queries/${encodeURIComponent(deleting.query_id)}`, await getToken(), { method: "DELETE" });
+      const viewing = window.location.href.includes(deleting.query_id);
+      setDeleting(null);
+      setVersion((value) => value + 1);
+      if (viewing) window.location.reload();
+    } catch (value) {
+      setError(value instanceof Error ? value : new Error("Your history could not be deleted. Try again."));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (!entries.length) return null;
 
@@ -137,11 +190,50 @@ function RecentSearches({ pathname }: { pathname: string }) {
       <p id={id} className="jx-sidebar-section-label">Recent</p>
       <nav aria-labelledby={id} className="jx-history-list">
         {entries.map((entry) => (
-          <Link key={entry.query_id} href={historyHref(entry)} className="jx-history-item" title={entry.description_first_line}>
-            {entry.description_first_line}
-          </Link>
+          <div key={entry.query_id} className="jx-history-row">
+            <Link href={historyHref(entry)} className="jx-history-item" title={entry.description_first_line}>
+              {entry.description_first_line}
+            </Link>
+            <button type="button" className="jx-history-delete" aria-label={`Delete: ${entry.description_first_line}`}
+              title="Delete" onClick={() => ask(entry)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"
+                strokeLinejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+              </svg>
+            </button>
+          </div>
         ))}
       </nav>
+      {more && <Link href="/research/history" className="jx-history-all">All past searches</Link>}
+      {deleting && (
+        <Dialog
+          open
+          onClose={() => setDeleting(null)}
+          title="Delete this research request?"
+          actions={
+            <>
+              <button type="button" className="jx-btn" disabled={saving} onClick={() => setDeleting(null)}>
+                Cancel
+              </button>
+              <button type="button" className="jx-btn jx-btn-danger jx-btn-solid" disabled={saving} onClick={() => void remove()}>
+                {saving ? "Deleting…" : "Delete research request"}
+              </button>
+            </>
+          }
+        >
+          <p>{deleting.description_first_line}</p>
+          <p>This permanently deletes the request, its facts, search results and answers.</p>
+          {deleting.saved_in_matters.length > 0 && (
+            <p>
+              This request is saved in a matter. Its saved answers and origin links will also be removed; the matters
+              themselves are kept.
+            </p>
+          )}
+          <ErrorNotice error={error} />
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -152,6 +244,7 @@ export function SiteHeader() {
   const pathname = usePathname();
   const [account, setAccount] = useState<Account | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const collapsed = useSyncExternalStore(watchCollapsed, readCollapsed, () => false);
   const signedIn = isLoaded && isSignedIn;
   const hidden = pathname.startsWith("/authentication");
 
@@ -177,7 +270,7 @@ export function SiteHeader() {
     }
     void load();
     return () => { active = false; };
-  }, [getToken, isLoaded, isSignedIn, userId, hidden]);
+  }, [getToken, isLoaded, isSignedIn, userId, hidden, pathname]);
 
   const currentAccount = account?.userId === userId ? account : null;
   const links = signedIn ? [...PRIMARY_LINKS, ...(currentAccount?.admin ? [ADMIN_LINK] : [])] : [];
@@ -192,12 +285,19 @@ export function SiteHeader() {
   if (hidden) return null;
 
   return (
-    <header className="jx-header">
+    <header className="jx-header" data-collapsed={collapsed || undefined}>
       <div className="jx-header-row">
         <Link href="/" className="jx-brand" aria-label="Jurix home">
           <BrandMark />
           Jurix
         </Link>
+        <button type="button" className="jx-sidebar-toggle"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={() => setCollapsed(!collapsed)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"
+            strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="9" y1="4" x2="9" y2="20" /></svg>
+        </button>
         {isLoaded && <button type="button" className="jx-btn jx-btn-sm jx-menu-button"
           aria-expanded={menuOpen} aria-controls="jx-mobile-nav"
           onClick={() => setMenuOpen((open) => !open)}>
@@ -206,9 +306,10 @@ export function SiteHeader() {
       </div>
       {signedIn && <nav aria-label="Primary" className="jx-nav">
         {links.map((link) => link.href === "/research" ? (
-          <ResearchNavigation key={`${pathname}:${link.href}`} pathname={pathname} />
+          <ResearchNavigation key={`${pathname}:${link.href}`} pathname={pathname} collapsed={collapsed} />
         ) : (
           <Link key={link.href} href={link.href} data-tour={link.tour}
+            title={collapsed ? link.label : undefined}
             aria-current={isCurrent(pathname, link.href) ? "page" : undefined}>
             <NavIcon href={link.href} />
             {link.label}
@@ -221,14 +322,13 @@ export function SiteHeader() {
           {signedIn ? <>
             <span className="jx-user-meta">
               {name && <span className="jx-user-name">{name}</span>}
-              {scope && <span className="jx-user-role">{scope} · Default</span>}
+              {scope && <span className="jx-user-role">Default: {scope}</span>}
             </span>
-            <button type="button" className="jx-btn jx-btn-ghost" onClick={leave}>Sign out</button>
+            <button type="button" className="jx-btn jx-btn-sm" onClick={leave}>Sign out</button>
           </> : (
             <Link href="/authentication/sign-in" className="jx-btn jx-btn-sm jx-btn-primary">Sign in</Link>
           )}
         </div>
-        <p className="jx-disclaimer-line">Research, not legal advice.</p>
       </div>}
       {isLoaded && menuOpen && <nav id="jx-mobile-nav" aria-label="Primary" className="jx-mobile-nav" data-open="true">
         {links.map((link) => link.href === "/research" ? (
