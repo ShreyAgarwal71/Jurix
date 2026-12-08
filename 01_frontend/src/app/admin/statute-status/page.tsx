@@ -6,7 +6,6 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
-import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { type RefreshDates, RefreshSchedule } from "../../components/refresh-schedule";
 import { Loading, PageHead } from "../../components/ui";
 
@@ -146,7 +145,6 @@ export default function StatuteStatusPage() {
         description="Which Indiana Code and U.S. Code titles are loaded, and when each was last refreshed."
       />
       <div className="jx-stack">
-        <DisclaimerBanner />
         {!isLoaded && <Loading label="Loading…" />}
         {isLoaded && !isSignedIn && (
           <p>

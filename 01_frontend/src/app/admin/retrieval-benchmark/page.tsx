@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { RUN_STATUS, type RunList, type RunSummary } from "@/lib/evaluation";
-import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { Loading, PageHead } from "../../components/ui";
 
 // The retrieval benchmark (US-04-D, T-27, acceptance criterion 5): the 10 questions and their
@@ -117,7 +116,6 @@ export default function RetrievalBenchmarkPage() {
         description="Run the benchmark questions against the search and see which ones find their expected sources."
       />
       <div className="jx-stack">
-        <DisclaimerBanner />
         {!isLoaded && <Loading label="Loading…" />}
         {isLoaded && !isSignedIn && (
           <p>

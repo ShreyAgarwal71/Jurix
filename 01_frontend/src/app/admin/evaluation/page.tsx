@@ -16,7 +16,6 @@ import {
   type RunList,
   type RunSummary,
 } from "@/lib/evaluation";
-import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { RunDetailView } from "./run-detail";
 import { Loading, PageHead } from "../../components/ui";
 
@@ -133,7 +132,6 @@ export default function EvaluationPage() {
         description="Each run of the answer evaluation suite and how its answers scored. Open a run to see every question."
       />
       <div className="jx-stack">
-        <DisclaimerBanner />
         {!isLoaded && <Loading label="Loading…" />}
         {isLoaded && !isSignedIn && (
           <p>

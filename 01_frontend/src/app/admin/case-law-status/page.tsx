@@ -6,7 +6,6 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "@/lib/api";
-import { DisclaimerBanner } from "../../components/disclaimer-banner";
 import { type RefreshDates, RefreshSchedule } from "../../components/refresh-schedule";
 import { Loading, PageHead } from "../../components/ui";
 
@@ -177,7 +176,6 @@ export default function CaseLawStatusPage() {
         description="Which Indiana opinions are loaded, when the corpus last refreshed, and whether its ingestion checks pass."
       />
       <div className="jx-stack">
-        <DisclaimerBanner />
         {!isLoaded && <Loading label="Loading…" />}
         {isLoaded && !isSignedIn && (
           <p>
