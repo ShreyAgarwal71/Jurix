@@ -12,6 +12,7 @@ import { CannotAnswerPanel } from "../../components/cannot-answer-panel";
 import { AddToMatterButton } from "../../components/add-to-matter-button";
 import { CorpusStamp } from "../../components/corpus-stamp";
 import { DisclaimerBanner } from "../../components/disclaimer-banner";
+import { BackToHistory } from "../../components/back-to-history";
 import { SaveAsMatterButton } from "../../components/save-as-matter-button";
 import { historyHref, type HistoryEntry } from "@/lib/research-history";
 import {
@@ -115,7 +116,7 @@ export default function ResultsPage() {
 
 function ResultsLoading() {
   return (
-    <div className="jx-read mx-auto">
+    <div>
       <PageHead title="Research results" />
       <div className="jx-stack">
         <DisclaimerBanner />
@@ -150,7 +151,8 @@ function ResultsView({
   const { isLoaded, isSignedIn } = useAuth();
 
   return (
-    <div className="jx-read mx-auto">
+    <div>
+      <BackToHistory />
       {isSignedIn && queryId && <ResearchSteps current={2} />}
       <PageHead
         title="Research results"

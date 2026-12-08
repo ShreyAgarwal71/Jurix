@@ -119,9 +119,11 @@ function Column({
 export function HistoryComparison({
   result,
   description,
+  action,
 }: {
   result: HistoryRerun;
   description: string;
+  action?: React.ReactNode;
 }) {
   return (
     <section
@@ -129,13 +131,19 @@ export function HistoryComparison({
       className="jx-section jx-stack"
       tabIndex={-1}
     >
-      <h2 id="comparison-title">
-        Compare search results
-      </h2>
+      <div className="jx-spread flex-nowrap items-start">
+        <div className="jx-stack-sm min-w-0">
+          <h2 id="comparison-title">
+            Compare search results
+          </h2>
 
-      <p className="jx-small whitespace-pre-wrap wrap-break-word">
-        {description}
-      </p>
+          <p className="jx-small whitespace-pre-wrap wrap-break-word">
+            {description}
+          </p>
+        </div>
+
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
 
       <p role="status" className="jx-callout">
         {result.comparison.unchanged

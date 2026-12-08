@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
+import { BackToHistory } from "../../../components/back-to-history";
 import { DisclaimerBanner } from "../../../components/disclaimer-banner";
 import { Card, EmptyState, Loading, PageHead, ResearchSteps } from "@/app/components/ui";
 
@@ -29,6 +30,7 @@ export default function ReviewPage() {
 
   return (
     <div className="jx-read mx-auto">
+      <BackToHistory />
       {isSignedIn && <ResearchSteps current={1} />}
       <PageHead
         title="Review your research details"

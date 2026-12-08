@@ -11,6 +11,7 @@
 
 .jx-link { color: var(--jx-primary); text-underline-offset: 3px; }
 .jx-link:hover { text-decoration: underline; }
+.jx-back-link { display: inline-block; margin-bottom: 16px; font-size: 14px; }
 
 .jx-page-head h1,
 .jx-dialog h2,
@@ -192,6 +193,41 @@
   color: var(--jx-ink-secondary);
 }
 .jx-recent-block { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.jx-filter { position: relative; }
+.jx-filter > .jx-btn svg { width: 14px; height: 14px; }
+.jx-filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--jx-primary);
+  color: var(--jx-on-primary);
+  font-size: 11px;
+  font-weight: 500;
+}
+.jx-filter-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 220px;
+  padding: 14px;
+  border: 1px solid var(--jx-rule);
+  border-radius: var(--jx-radius-md);
+  background: var(--jx-surface);
+  box-shadow: var(--jx-shadow);
+}
+.jx-filter-group { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; }
+.jx-filter-group legend { margin-bottom: 4px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.4px; color: var(--jx-ink-secondary); }
+.jx-filter-option { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--jx-ink); cursor: pointer; }
+.jx-filter-option input { accent-color: var(--jx-primary); }
+.jx-filter-clear { align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; cursor: pointer; }
+.jx-history-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
 .jx-history-all { margin-top: 6px; padding: 6px 10px; font-size: 12px; font-weight: 500; color: var(--jx-primary) !important; text-decoration: none; }
 .jx-history-all:hover { text-decoration: underline; text-underline-offset: 3px; }
 .jx-history-list { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow-y: auto; }
