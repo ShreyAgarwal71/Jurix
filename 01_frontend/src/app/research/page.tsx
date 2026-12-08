@@ -3,7 +3,6 @@
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { apiRequest } from "@/lib/api";
 import { getSettings } from "@/lib/settings";
 import { DisclaimerBanner } from "../components/disclaimer-banner";
@@ -385,42 +384,6 @@ export default function ResearchPage() {
 
         {ready && !saved && (
           <>
-            <TopBarSlot side="left">
-              <select
-                id="jurisdiction"
-                form="research-request"
-                className="jx-scope-select"
-                aria-label="Jurisdiction"
-                required
-                value={jurisdiction}
-                onChange={(e) => setJurisdiction(e.target.value)}
-              >
-                <option value="">Jurisdiction</option>
-                {Object.entries(JURISDICTIONS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                id="category"
-                form="research-request"
-                className="jx-scope-select"
-                aria-label="Issue category"
-                required
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                <option value="">Issue category</option>
-                {Object.entries(CATEGORIES).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </TopBarSlot>
-
             <form
               id="research-request"
               ref={formRef}
@@ -441,53 +404,70 @@ export default function ResearchPage() {
 
               <div className="jx-intake-footer">
                 <div className="jx-intake-tools">
-                  <Link href="/documents" className="jx-upload-mini">
+                  <select
+                    id="jurisdiction"
+                    className="jx-scope-select"
+                    aria-label="Jurisdiction"
+                    required
+                    value={jurisdiction}
+                    onChange={(e) => setJurisdiction(e.target.value)}
+                  >
+                    <option value="">Jurisdiction</option>
+                    {Object.entries(JURISDICTIONS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    id="category"
+                    className="jx-scope-select"
+                    aria-label="Issue category"
+                    required
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    <option value="">Issue category</option>
+                    {Object.entries(CATEGORIES).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="jx-intake-tools">
+                  <span id="description-count" className="jx-char-hint">
+                    {length} / 2,000
+                  </span>
+
+                  <button
+                    type="submit"
+                    className="jx-submit-circle"
+                    aria-label={saving ? "Saving…" : "Save research request"}
+                    disabled={!valid || saving}
+                  >
                     <svg
-                      width="13"
-                      height="13"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth="1.75"
+                      strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       aria-hidden="true"
                     >
-                      <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                      <polyline points="12 5 19 12 12 19" />
                     </svg>
-                    Upload contract
-                  </Link>
-
-                  <span id="description-count" className="jx-char-hint">
-                    {length} / 2,000
-                  </span>
+                  </button>
                 </div>
-
-                <button
-                  type="submit"
-                  className="jx-submit-circle"
-                  aria-label={saving ? "Saving…" : "Save research request"}
-                  disabled={!valid || saving}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                    <polyline points="12 5 19 12 12 19" />
-                  </svg>
-                </button>
               </div>
             </form>
 
             <p id="description-help" className="jx-intake-help">
               {!jurisdiction || !category
-                ? "Choose a jurisdiction and an issue category above. "
+                ? "Choose a jurisdiction and an issue category at the bottom of the box. "
                 : ""}
               Use at least 20 characters, and leave out names and account
               numbers.

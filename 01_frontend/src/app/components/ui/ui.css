@@ -677,7 +677,7 @@
 .jx-intake-textarea {
   display: block;
   width: 100%;
-  min-height: 48px;
+  min-height: 154px;
   border: none;
   background: transparent;
   resize: none;
@@ -698,21 +698,7 @@
   border-top: 1px solid var(--jx-line-step);
 }
 .jx-intake-tools { display: flex; align-items: center; gap: 10px; }
-.jx-upload-mini {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: var(--jx-radius-sm);
-  background: var(--jx-paper);
-  border: 1px solid var(--jx-rule);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--jx-ink-strong) !important;
-  text-decoration: none !important;
-}
-.jx-upload-mini:hover { border-color: var(--jx-ink-3); }
+.jx-intake-footer > .jx-intake-tools:last-child { margin-left: auto; }
 .jx-char-hint { font-size: 11px; color: var(--jx-ink-3); }
 .jx-submit-circle {
   display: inline-flex;
