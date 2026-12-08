@@ -62,7 +62,7 @@ export function DocumentStageView({
   if (!stage) return null;
   return (
     <div className="jx-stack-sm" aria-label="Document processing">
-      <p role="status" className="jx-small">
+      <p role="status" className={stage.name === "ready" ? "jx-result-tag jx-stage-ready" : "jx-small"}>
         {stage.name === "ready" ? "Ready" : stage.name === "failed"
           ? `Failed: ${stage.error?.message ?? "Processing did not finish. Reopen the document."}`
           : `${stage.name === "explaining" ? "Explaining" : "Labelling"} clauses (${stage.completed} of ${stage.total})`}

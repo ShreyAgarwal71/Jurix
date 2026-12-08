@@ -527,6 +527,31 @@
   transition: transform 160ms ease;
 }
 .jx-tile:hover { border-color: var(--jx-rule-strong); box-shadow: var(--jx-shadow-sm); transform: translateY(-1px); }
+.jx-tile-action { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 12px; }
+.jx-tile-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--jx-radius-md);
+  background: var(--jx-paper);
+  border: 1px solid var(--jx-line-feature);
+  color: var(--jx-primary);
+}
+.jx-tile-icon svg { width: 18px; height: 18px; }
+.jx-tile-body { display: flex; flex-direction: column; gap: 4px; }
+.jx-tile-desc { font-size: 13px; line-height: 18px; color: var(--jx-ink-2); }
+.jx-tile-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--jx-line-step);
+  font-size: 12px;
+  color: var(--jx-ink-3);
+}
 .jx-tile:hover .jx-tile-go { transform: translateX(2px); }
 .jx-tile-static { flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: var(--jx-space-1); }
 .jx-tile-static:hover { transform: none; box-shadow: none; border-color: var(--jx-rule); }
@@ -803,6 +828,15 @@
   color: var(--jx-ink-3);
   white-space: nowrap;
 }
+.jx-stage-ready {
+  align-self: flex-start;
+  background: var(--jx-success-soft);
+  border-color: color-mix(in srgb, var(--jx-success) 25%, transparent);
+  color: var(--jx-success);
+  font-weight: 500;
+}
+.jx-doc-card .jx-stage-ready { position: absolute; top: 20px; right: 20px; }
+.jx-doc-card:has(.jx-stage-ready) .jx-doc-card-head { padding-right: 58px; }
 
 /* Example cards under the question box */
 .jx-examples { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
