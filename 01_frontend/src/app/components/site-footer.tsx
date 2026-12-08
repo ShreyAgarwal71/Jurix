@@ -10,11 +10,6 @@ export function SiteFooter() {
       <div className="jx-container jx-footer-row">
         <p>
           <strong>Research, not legal advice.</strong>
-          {" "}
-          <span>
-            Jurix explains statutes and court opinions with their sources. It is
-            not a lawyer and does not create an attorney–client relationship.
-          </span>
         </p>
         <nav aria-label="Footer">
           <Link href="/terms">Research terms</Link>

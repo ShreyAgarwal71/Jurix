@@ -391,9 +391,10 @@
   padding-top: var(--jx-space-4);
   padding-bottom: var(--jx-space-4);
 }
+.jx-footer .jx-footer-row { max-width: none; }
 .jx-footer p { color: var(--jx-ink-2); max-width: 34rem; }
 .jx-footer strong { color: var(--jx-ink); font-weight: 500; }
-.jx-footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jx-space-4); }
+.jx-footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jx-space-4); margin-left: auto; }
 .jx-footer a { color: var(--jx-ink-2); }
 .jx-footer a:hover { color: var(--jx-ink); }
 
