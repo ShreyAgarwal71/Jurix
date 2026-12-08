@@ -61,7 +61,7 @@ export default function MatterExportPage() {
   const matterHref = `/matters/${encodeURIComponent(matterId)}`;
 
   return (
-    <article className="jx-read mx-auto jx-stack">
+    <article className="jx-stack">
       <div className="jx-spread jx-no-print">
         <Link className="jx-link" href={matterHref}>
           ← Back to the matter
@@ -79,48 +79,50 @@ export default function MatterExportPage() {
         </div>
       </div>
 
-      <ExportDisclaimer />
+      <div className="jx-read mx-auto jx-stack">
+        <ExportDisclaimer />
 
-      {isLoaded && !isSignedIn && (
-        <p className="jx-callout jx-no-print">
-          <Link className="jx-link" href="/authentication/sign-in">
-            Sign in
-          </Link>{" "}
-          to export this matter.
-        </p>
-      )}
-      {isSignedIn && !current && <Loading label="Preparing the export…" />}
-      {current?.notFound && (
-        <section className="jx-card jx-stack-sm">
-          <h1>Matter not found</h1>
-          <p className="jx-small jx-muted">
-            This matter is unavailable or isn&apos;t accessible to your account.
+        {isLoaded && !isSignedIn && (
+          <p className="jx-callout jx-no-print">
+            <Link className="jx-link" href="/authentication/sign-in">
+              Sign in
+            </Link>{" "}
+            to export this matter.
           </p>
-        </section>
-      )}
-      {current?.needsTerms && (
-        <p className="jx-callout">
-          Accept the <Link className="jx-link" href="/terms">current research terms</Link> to
-          export this matter.
-        </p>
-      )}
-      {current?.error !== undefined && (
-        <ErrorMessage
-          message={`The export couldn't be prepared, so nothing can be printed yet. ${
-            current.error instanceof Error ? current.error.message : ""
-          }`.trim()}
-          reference={
-            current.error instanceof ApiError && current.error.code
-              ? `${current.error.code}, request ${current.error.requestId ?? "unavailable"}`
-              : undefined
-          }
-          onRetry={retry}
-        />
-      )}
+        )}
+        {isSignedIn && !current && <Loading label="Preparing the export…" />}
+        {current?.notFound && (
+          <section className="jx-card jx-stack-sm">
+            <h1>Matter not found</h1>
+            <p className="jx-small jx-muted">
+              This matter is unavailable or isn&apos;t accessible to your account.
+            </p>
+          </section>
+        )}
+        {current?.needsTerms && (
+          <p className="jx-callout">
+            Accept the <Link className="jx-link" href="/terms">current research terms</Link> to
+            export this matter.
+          </p>
+        )}
+        {current?.error !== undefined && (
+          <ErrorMessage
+            message={`The export couldn't be prepared, so nothing can be printed yet. ${
+              current.error instanceof Error ? current.error.message : ""
+            }`.trim()}
+            reference={
+              current.error instanceof ApiError && current.error.code
+                ? `${current.error.code}, request ${current.error.requestId ?? "unavailable"}`
+                : undefined
+            }
+            onRetry={retry}
+          />
+        )}
 
-      {data && <ExportBody data={data} />}
+        {data && <ExportBody data={data} />}
 
-      <ExportDisclaimer />
+        <ExportDisclaimer />
+      </div>
     </article>
   );
 }

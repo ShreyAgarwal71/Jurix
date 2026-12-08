@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 
 import type { ClauseLawLookup } from "@/lib/documents";
 
@@ -46,11 +49,36 @@ export function ClauseLaw({
               >
                 {source.citation || source.title}
               </Link>
-              <p className="jx-small">{source.excerpt}</p>
+              <LawExcerpt text={source.excerpt} />
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function LawExcerpt({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (text.length <= 300) {
+    return <p className="jx-small">{text}</p>;
+  }
+
+  const cut = text.slice(0, 300);
+  const preview = `${cut.slice(0, cut.lastIndexOf(" ")).trimEnd()}…`;
+
+  return (
+    <p className="jx-small">
+      {expanded ? text : `${preview} `}
+      <button
+        type="button"
+        className="jx-read-more"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded ? " Read less" : "Read more"}
+      </button>
+    </p>
   );
 }

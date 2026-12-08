@@ -73,8 +73,10 @@ export function ClauseList({ document, progress, onChanged }: Props) {
 
   return (
     <section aria-labelledby="clauses" className="jx-stack">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="clauses">Clauses ({document.clause_count})</h2>
+      <div className="jx-section-head">
+        <h2 id="clauses" className="jx-section-title">
+          Clauses ({document.clause_count})
+        </h2>
 
         <button
           type="button"
@@ -125,7 +127,7 @@ export function ClauseList({ document, progress, onChanged }: Props) {
             selectedClause={selectedClause}
           />
         ) : (
-          <div className="jx-stack">
+          <div className="jx-clause-list">
             {document.clauses.length === 0 && (
               <p>No saved clauses are available for this document.</p>
             )}
@@ -144,31 +146,43 @@ export function ClauseList({ document, progress, onChanged }: Props) {
               <article
                 id={`clause-${clause.clause_id}`}
                 key={clause.clause_id}
-                className="jx-card jx-stack"
+                className="jx-clause-card"
               >
-                <h3>
-                  <button
-                    type="button"
-                    className="jx-link text-left"
-                    onClick={() => openClause(clause)}
-                    title="Show this clause in full text"
-                  >
-                    Clause {clause.position}
-                  </button>
-                </h3>
+                <div className="jx-clause-top">
+                  <h3 className="jx-clause-title">
+                    <button
+                      type="button"
+                      onClick={() => openClause(clause)}
+                      title="Show this clause in full text"
+                    >
+                      Clause {clause.position}
+                    </button>
+                  </h3>
+                  <span className="jx-clause-num">
+                    § {clause.position}
+                  </span>
+                </div>
 
-                <ClauseText clause={clause} />
-                <RiskLabel risk={clause.risk} />
-                {clause.risk && (
-                  <ClauseLaw
-                    lookup={clause.law_lookup}
-                    documentId={document.document_id}
-                  />
-                )}
+                <div className="jx-clause-columns">
+                  <div className="jx-clause-col">
+                    <p className="jx-clause-col-label">Original clause</p>
+                    <ClauseText clause={clause} />
+                  </div>
 
-                <ClauseExplanation clause={clause} progress={progress} />
-
-                <ClauseQuestions clause={clause} state={clauseQuestions} />
+                  <div className="jx-clause-col jx-clause-col-plain">
+                    <ClauseExplanation clause={clause} progress={progress} />
+                    <RiskLabel risk={clause.risk} />
+                    {clause.risk && (
+                      <ClauseLaw
+                        lookup={clause.law_lookup}
+                        documentId={document.document_id}
+                      />
+                    )}
+                    <div className="jx-clause-ask">
+                      <ClauseQuestions clause={clause} state={clauseQuestions} />
+                    </div>
+                  </div>
+                </div>
               </article>
             ))}
           </div>
@@ -204,7 +218,7 @@ function FullDocumentText({
   }, [selectedClause, validSelection]);
 
   return (
-    <div className="jx-card whitespace-pre-wrap break-words">
+    <div className="jx-card jx-full-document">
       {validSelection && selectedClause ? (
         <>
           {characters.slice(0, selectedClause.start_char).join("")}
@@ -212,7 +226,7 @@ function FullDocumentText({
             ref={highlightedText}
             tabIndex={-1}
             aria-label={`Clause ${selectedClause.position}`}
-            className="scroll-mt-24 rounded bg-(--jx-brass-soft) outline-offset-4"
+            className="scroll-mt-24 outline-offset-4"
           >
             {characters
               .slice(selectedClause.start_char, selectedClause.end_char)
@@ -369,7 +383,7 @@ export function ExplainClauses({ document, progress, onChanged }: Props) {
           type="button"
           onClick={start}
           disabled={followedJobId !== null}
-          className="jx-btn"
+          className="jx-btn jx-btn-primary self-start"
         >
           {progress.status === "failed"
             ? "Continue explaining"
@@ -407,13 +421,13 @@ export function ClauseExplanation({
 }) {
   if (clause.explanation) {
     return (
-      <div className="space-y-1 border-l-4 pl-4">
-        <p className="font-semibold">Plain-language explanation (AI-written)</p>
+      <div className="jx-stack-sm">
+        <p className="jx-clause-col-label">Plain-language explanation (AI-written)</p>
         <p className="relative">
           <GlossaryText text={clause.explanation.text} />
         </p>
-        <p className="text-sm">{clause.explanation.word_count} words</p>
-        <p className="text-sm">✓ Advice check: not flagged</p>
+        <p className="jx-clause-col-meta">{clause.explanation.word_count} words</p>
+        <p className="jx-clause-col-meta">✓ Advice check: not flagged</p>
         {clause.explanation.explanation_id && (
           <FeedbackRating
             targetType="explanation"
@@ -426,8 +440,13 @@ export function ClauseExplanation({
   }
 
   if (progress.status !== "not_started") {
-    return <p className="jx-small">Not explained yet</p>;
+    return (
+      <>
+        <p className="jx-clause-col-label">Plain language</p>
+        <p className="jx-small">Not explained yet</p>
+      </>
+    );
   }
 
-  return null;
+  return <p className="jx-clause-col-label">Plain language</p>;
 }

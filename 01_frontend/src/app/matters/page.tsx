@@ -141,14 +141,14 @@ function MatterGroup({ id, heading, matters }: { id: string; heading: string; ma
 // One matter: its name, status, jurisdiction, tags and last-updated date.
 function MatterCard({ matter }: { matter: Matter }) {
   return (
-    <li className="jx-card jx-stack-sm">
+    <li className="jx-card jx-card-click jx-stack-sm">
       <h3 className="jx-card-title wrap-break-word">
-        <Link className="jx-link" href={`/matters/${encodeURIComponent(matter.id)}`}>
+        <Link className="jx-card-open" href={`/matters/${encodeURIComponent(matter.id)}`}>
           {matter.name}
         </Link>
       </h3>
       <div className="jx-row">
-        <Badge>{matter.status === "open" ? "Open" : "Archived"}</Badge>
+        <span className="jx-visually-hidden">{matter.status === "open" ? "Open" : "Archived"}</span>
         {matter.jurisdiction && <Badge>{JURISDICTIONS[matter.jurisdiction]}</Badge>}
         {matter.tags.map((tag) => (
           <Badge key={tag}>{tag}</Badge>

@@ -29,11 +29,11 @@ export function RiskLabel({ risk }: { risk: ClauseRisk | null | undefined }) {
   if (!risk) return null;
 
   return (
-    <aside aria-label="Clause risk label" className="jx-stack-sm">
-      <span className="jx-small">
+    <aside aria-label="Clause risk label" className="jx-clause-reason">
+      <span className="jx-risk-tag">
         {CATEGORIES[risk.category].label}
       </span>
-      <p className="jx-small">Risk label (AI-written)</p>
+      <p className="jx-clause-col-label">Risk label (AI-written)</p>
       <p className="whitespace-pre-wrap break-words">{risk.reason}</p>
     </aside>
   );

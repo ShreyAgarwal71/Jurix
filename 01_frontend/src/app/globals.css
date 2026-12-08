@@ -4,69 +4,99 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /* Design tokens (US-03-B-01, T-103) on top of the Sprint 2 theme variables (T-77), which now
-   take their colors from the tokens. */
+   take their colors from the tokens. The values follow the Juice design (US-03-B). */
 
 :root {
   color-scheme: light;
-  --jx-paper: #eef1f5;
+  --jx-paper: #ffffff;
   --jx-surface: #ffffff;
-  --jx-glass: rgb(255 255 255 / 0.58);
-  --jx-glass-strong: rgb(255 255 255 / 0.86);
-  --jx-glass-border: rgb(255 255 255 / 0.95);
-  --jx-sunken: #f1f4f8;
-  --jx-ink: #1d2530;
-  --jx-ink-2: #4b5563;
-  --jx-ink-3: #6b7480;
-  --jx-rule: #e2e7ee;
-  --jx-rule-strong: #cdd6e1;
-  --jx-primary: #2c6aa3;
-  --jx-primary-hover: #245a8c;
+  --jx-panel: #f3f4f7;
+  --jx-input: #f3f4f8;
+  --jx-card: #f4f5f8;
+  --jx-glass: #ffffff;
+  --jx-glass-strong: #ffffff;
+  --jx-glass-border: #dddddd;
+  --jx-sunken: #f3f4f7;
+  --jx-ink: #050505;
+  --jx-ink-strong: #111111;
+  --jx-ink-2: #777777;
+  --jx-ink-3: #888888;
+  --jx-ink-secondary: #999999;
+  --jx-ink-placeholder: #aaaaaa;
+  --jx-ink-legal: #666666;
+  --jx-rule: #dddddd;
+  --jx-rule-soft: #eeeeee;
+  --jx-rule-strong: #c4c9d1;
+  --jx-line-step: #e5e8eb;
+  --jx-line-feature: #e1e5eb;
+  --jx-line-clause: #e5e8ed;
+  --jx-line-avatar: #e5e8f0;
+  --jx-primary: #0059ff;
+  --jx-primary-hover: #004cec;
   --jx-on-primary: #ffffff;
-  --jx-brass: #94730f;
-  --jx-brass-soft: #fff3c7;
-  --jx-danger: #ad3838;
-  --jx-danger-soft: #fde8e8;
-  --jx-success: #2c7a55;
-  --jx-success-soft: #dcf5e7;
-  --jx-warning: #855d00;
-  --jx-warning-soft: #fff2c9;
-  --jx-info-soft: #e0eeff;
-  --jx-focus: #3b82c4;
+  --jx-blue-submit: #0061ff;
+  --jx-blue-tab: #0056ed;
+  --jx-blue-chip: #004de6;
+  --jx-blue-check: #0057ff;
+  --jx-pill-idle: #f0f0f2;
+  --jx-pill-active: #e9ebf0;
+  --jx-thinking: #efeff4;
+  --jx-on-thinking: #808088;
+  --jx-state-label: #a0a0a0;
+  --jx-doc: #101010;
+  --jx-brass: #7a5d00;
+  --jx-brass-soft: #fff6d6;
+  --jx-danger: #c62828;
+  --jx-danger-soft: #fff1f0;
+  --jx-danger-border: #ffd6d2;
+  --jx-success: #1f7a4d;
+  --jx-success-soft: #eaf7ef;
+  --jx-warning: #7a5600;
+  --jx-warning-soft: #fff6dc;
+  --jx-info-soft: #eef3ff;
+  --jx-focus: #0059ff;
   --jx-band: #ffffff;
-  --jx-on-band: #4b5563;
-  --jx-blue: #a9d0ff;
-  --jx-mint: #b4ebcf;
-  --jx-butter: #ffeaa0;
+  --jx-on-band: #777777;
+  --jx-blue: #dbe7ff;
+  --jx-mint: #dcf2e6;
+  --jx-butter: #fff1c2;
+  --jx-tooltip: #03080c;
+  --jx-on-tooltip: #ffffff;
 
-  --jx-serif: var(--font-jx-serif), "Iowan Old Style", Georgia, serif;
-  --jx-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --jx-sans: var(--font-roboto), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --jx-serif: var(--jx-sans);
   --jx-mono: var(--font-geist-mono), ui-monospace, monospace;
 
   --jx-text-xs: 0.75rem;
-  --jx-text-sm: 0.875rem;
-  --jx-text-md: 1rem;
-  --jx-text-lg: 1.125rem;
-  --jx-text-xl: 1.375rem;
-  --jx-text-2xl: 1.75rem;
-  --jx-text-3xl: 2.25rem;
+  --jx-text-sm: 0.8125rem;
+  --jx-text-md: 0.875rem;
+  --jx-text-lg: 0.9375rem;
+  --jx-text-xl: 1.125rem;
+  --jx-text-2xl: 1.375rem;
+  --jx-text-3xl: 1.625rem;
 
   --jx-space-1: 0.25rem;
   --jx-space-2: 0.5rem;
   --jx-space-3: 0.75rem;
   --jx-space-4: 1rem;
   --jx-space-5: 1.5rem;
-  --jx-space-6: 2rem;
+  --jx-space-6: 1.75rem;
   --jx-space-7: 3rem;
 
-  --jx-radius-sm: 8px;
-  --jx-radius-md: 14px;
-  --jx-radius-lg: 24px;
-  --jx-radius-xl: 30px;
+  --jx-radius-sm: 4px;
+  --jx-radius-md: 6px;
+  --jx-radius-lg: 6px;
+  --jx-radius-xl: 6px;
+  --jx-radius-pill: 20px;
 
+  --jx-sidebar: 232px;
   --jx-width: 72rem;
-  --jx-width-read: 46rem;
-  --jx-shadow: 0 1px 2px rgb(30 45 70 / 0.04), 0 12px 32px rgb(30 45 70 / 0.07);
-  --jx-blur: blur(18px) saturate(140%);
+  --jx-width-read: 48.75rem;
+  --jx-shadow: 0 8px 24px rgb(0 0 0 / 0.07);
+  --jx-shadow-sm: 0 2px 4px rgb(0 0 0 / 0.03);
+  --jx-shadow-submit: 0 0 10px rgb(0 97 255 / 0.33);
+  --jx-shadow-doc: 0 4px 10px rgb(0 0 0 / 0.07);
+  --jx-blur: none;
 
   --background: var(--jx-paper);
   --foreground: var(--jx-ink);
@@ -78,36 +108,63 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --jx-paper: #0f141c;
-  --jx-surface: #182130;
-  --jx-glass: rgb(28 37 52 / 0.62);
-  --jx-glass-strong: rgb(30 40 56 / 0.9);
-  --jx-glass-border: rgb(255 255 255 / 0.08);
-  --jx-sunken: #1b2533;
-  --jx-ink: #e9edf2;
-  --jx-ink-2: #b2bccb;
-  --jx-ink-3: #8f9aab;
-  --jx-rule: #2a3546;
-  --jx-rule-strong: #3b4a60;
-  --jx-primary: #9ccaf7;
-  --jx-primary-hover: #b8daf9;
-  --jx-on-primary: #0f141c;
-  --jx-brass: #ecd27e;
-  --jx-brass-soft: #2e2918;
-  --jx-danger: #f09a92;
-  --jx-danger-soft: #3a2124;
-  --jx-success: #8fd8b1;
-  --jx-success-soft: #17301f;
+  --jx-paper: #0c1015;
+  --jx-surface: #12171e;
+  --jx-panel: #151b23;
+  --jx-input: #1a212b;
+  --jx-card: #161c24;
+  --jx-glass: #12171e;
+  --jx-glass-strong: #12171e;
+  --jx-glass-border: #2c343f;
+  --jx-sunken: #151b23;
+  --jx-ink: #f1f3f6;
+  --jx-ink-strong: #e6e9ee;
+  --jx-ink-2: #b9c0ca;
+  --jx-ink-3: #9aa2ae;
+  --jx-ink-secondary: #8a929e;
+  --jx-ink-placeholder: #6f7782;
+  --jx-ink-legal: #a7afba;
+  --jx-rule: #2c343f;
+  --jx-rule-soft: #212831;
+  --jx-rule-strong: #3d4653;
+  --jx-line-step: #262d37;
+  --jx-line-feature: #29303a;
+  --jx-line-clause: #29303a;
+  --jx-line-avatar: #26303d;
+  --jx-primary: #6ea2ff;
+  --jx-primary-hover: #8ab4ff;
+  --jx-on-primary: #05101f;
+  --jx-blue-submit: #6ea2ff;
+  --jx-blue-tab: #8ab4ff;
+  --jx-blue-chip: #8ab4ff;
+  --jx-blue-check: #6ea2ff;
+  --jx-pill-idle: #1a212b;
+  --jx-pill-active: #222a35;
+  --jx-thinking: #1a212b;
+  --jx-on-thinking: #9aa2ae;
+  --jx-state-label: #8a929e;
+  --jx-doc: #f1f3f6;
+  --jx-brass: #e9cf7a;
+  --jx-brass-soft: #2b2617;
+  --jx-danger: #ff8f86;
+  --jx-danger-soft: #2a1616;
+  --jx-danger-border: #5a2622;
+  --jx-success: #86d6ab;
+  --jx-success-soft: #14291e;
   --jx-warning: #ecc66c;
-  --jx-warning-soft: #322a14;
-  --jx-info-soft: #1a2b42;
-  --jx-focus: #9ccaf7;
-  --jx-band: #182130;
-  --jx-on-band: #b2bccb;
-  --jx-blue: #1f3a5c;
-  --jx-mint: #183f33;
-  --jx-butter: #3b3520;
-  --jx-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+  --jx-warning-soft: #2c2614;
+  --jx-info-soft: #16233a;
+  --jx-focus: #6ea2ff;
+  --jx-band: #12171e;
+  --jx-on-band: #b9c0ca;
+  --jx-blue: #1b2c48;
+  --jx-mint: #16332a;
+  --jx-butter: #332d19;
+  --jx-tooltip: #f1f3f6;
+  --jx-on-tooltip: #0c1015;
+  --jx-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  --jx-shadow-sm: 0 2px 4px rgb(0 0 0 / 0.2);
+  --jx-shadow-submit: 0 0 10px rgb(110 162 255 / 0.35);
 }
 
 @theme inline {
@@ -117,7 +174,7 @@
   --color-border: var(--border);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-roboto);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -125,16 +182,7 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--jx-sans);
-  line-height: 1.6;
-}
-
-body:has(.jx-main),
-.jx-auth {
-  background:
-    radial-gradient(56rem 40rem at 0% 110%, var(--jx-mint), transparent 68%),
-    radial-gradient(60rem 42rem at 100% 110%, var(--jx-blue), transparent 68%),
-    radial-gradient(46rem 30rem at 50% 118%, var(--jx-butter), transparent 72%),
-    radial-gradient(44rem 28rem at 95% -10%, color-mix(in srgb, var(--jx-blue) 55%, transparent), transparent 70%),
-    var(--jx-paper);
-  background-attachment: fixed;
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
 }

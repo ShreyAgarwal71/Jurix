@@ -257,7 +257,10 @@ function History({ onDeleted }: { onDeleted: (message: string) => void }) {
         <>
           <ol className="jx-stack" aria-label="Past research requests">
             {entries.map((row) => (
-              <li key={row.query_id} className="jx-card jx-stack-sm">
+              <li
+                key={row.query_id}
+                className="jx-card jx-card-click jx-stack-sm"
+              >
                 <div className="jx-spread flex-nowrap items-start">
                   <h2 className="wrap-break-word whitespace-pre-wrap jx-card-title min-w-0">
                     {row.description_first_line}
@@ -305,11 +308,9 @@ function History({ onDeleted }: { onDeleted: (message: string) => void }) {
                 <div className="jx-actions">
                   <Link
                     href={historyHref(row)}
-                    className="jx-btn jx-btn-sm jx-btn-primary"
+                    className="jx-card-open"
                     aria-label={`Open: ${row.description_first_line}`}
-                  >
-                    Open
-                  </Link>
+                  />
 
                   <button
                     type="button"
