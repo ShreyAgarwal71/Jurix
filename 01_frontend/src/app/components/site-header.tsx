@@ -9,6 +9,7 @@ import { clearLastFailure } from "@/lib/failure-context";
 import { escapeBelongsToDialog } from "@/lib/modal";
 import { historyHref, loadHistory, type HistoryEntry } from "@/lib/research-history";
 import { getSettings } from "@/lib/settings";
+import { applyTheme } from "@/lib/theme";
 import { ErrorNotice } from "./error-notice";
 import { Dialog } from "./ui";
 
@@ -250,6 +251,7 @@ export function SiteHeader() {
   const collapsed = useSyncExternalStore(watchCollapsed, readCollapsed, () => false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const signedIn = isLoaded && isSignedIn;
+  const signedOut = isLoaded && !isSignedIn;
   const hidden = pathname.startsWith("/authentication");
 
   useEffect(() => {
@@ -295,13 +297,15 @@ export function SiteHeader() {
 
   function leave() {
     clearLastFailure();
+    applyTheme("light");
     void clerk.signOut({ redirectUrl: "/" });
   }
 
   if (hidden) return null;
 
   return (
-    <header className="jx-header" data-collapsed={collapsed || undefined}>
+    <header className="jx-header" data-collapsed={(collapsed && !signedOut) || undefined}
+      data-signed-out={signedOut || undefined}>
       <div className="jx-header-row">
         <Link href="/" className="jx-brand" aria-label="Jurix home">
           <BrandMark />

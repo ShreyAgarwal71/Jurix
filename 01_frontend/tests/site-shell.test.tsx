@@ -116,9 +116,9 @@ describe("theme before the first paint", () => {
     expect(document.documentElement.dataset.theme).toBe(expected);
   });
 
-  it("follows the device when nothing is saved yet", () => {
+  it("starts in light when nothing is saved yet, even on a dark device", () => {
     deviceIsDark(true);
     runScript();
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 });

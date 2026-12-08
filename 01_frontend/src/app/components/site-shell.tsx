@@ -26,6 +26,8 @@ export function TopBarSlot({ side, children }: { side: "left" | "right"; childre
 function TopBar({ pathname }: { pathname: string }) {
   const { isLoaded, isSignedIn } = useAuth();
 
+  if (isLoaded && !isSignedIn) return null;
+
   return (
     <div className="jx-topbar jx-no-print">
       <div id="jx-topbar-left" className="jx-topbar-left" />

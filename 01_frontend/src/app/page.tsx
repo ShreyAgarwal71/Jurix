@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getSettings, updateSettings } from "@/lib/settings";
 import { getMatters, type Matter } from "@/lib/matters";
+import { getDocuments, type DocumentSummary } from "@/lib/documents";
 import {
   OUTCOMES,
   historyHref,
@@ -22,7 +23,7 @@ export default function Home() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [touring, setTouring] = useState(false);
-  const [recent, setRecent] = useState<HistoryEntry[] | null>(null);
+  const [recent, setRecent] = useState<Activity[] | null>(null);
   const [matters, setMatters] = useState<Matter[] | null>(null);
 
   useEffect(() => {
@@ -49,9 +50,25 @@ export default function Home() {
     let active = true;
     async function load() {
       const token = await getToken();
-      const [history, saved] = await Promise.allSettled([loadHistory(token), getMatters(token)]);
+      const [history, saved, documents] = await Promise.allSettled([
+        loadHistory(token),
+        getMatters(token),
+        getDocuments(token),
+      ]);
       if (!active) return;
-      setRecent(history.status === "fulfilled" ? history.value.queries.slice(0, 3) : []);
+      const searches =
+        history.status === "fulfilled" && Array.isArray(history.value?.queries)
+          ? history.value.queries.slice(0, RECENT_COUNT).map(searchActivity)
+          : [];
+      const uploads =
+        documents.status === "fulfilled" && Array.isArray(documents.value?.documents)
+          ? documents.value.documents.slice(0, RECENT_COUNT).map(documentActivity)
+          : [];
+      setRecent(
+        [...searches, ...uploads]
+          .sort((a, b) => (b.at ? Date.parse(b.at) : 0) - (a.at ? Date.parse(a.at) : 0))
+          .slice(0, RECENT_COUNT),
+      );
       setMatters(
         saved.status === "fulfilled" && Array.isArray(saved.value)
           ? saved.value.filter((matter) => matter.status === "open").slice(0, 3)
@@ -93,10 +110,20 @@ export default function Home() {
           </nav>
         </div>
         <section className="jx-grid jx-grid-3 jx-section" aria-label="How research works">
-          {HOW_IT_WORKS.map((step) => (
-            <div key={step.title} className={`jx-tile jx-tile-static jx-tile-${step.tone}`}>
-              <h2 className="jx-tile-title">{step.title}</h2>
-              <p className="jx-small jx-muted">{step.text}</p>
+          {HOW_IT_WORKS.map((step, index) => (
+            <div key={step.title} className={`jx-tile jx-tile-action jx-tile-step jx-tile-${step.tone}`}>
+              <span className="jx-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  {step.icon}
+                </svg>
+              </span>
+              <span className="jx-tile-body">
+                <h2 className="jx-tile-title">{step.title}</h2>
+                <p className="jx-tile-desc">{step.text}</p>
+              </span>
+              <span className="jx-tile-meta">
+                <span>Step {index + 1}</span>
+              </span>
             </div>
           ))}
         </section>
@@ -141,44 +168,48 @@ export default function Home() {
       </div>
 
       <div className="jx-grid jx-split jx-section">
-        <section aria-labelledby="recent-heading" className="jx-stack-sm">
+        <section aria-labelledby="recent-heading" className="jx-stack-sm jx-activity">
           <div className="jx-spread">
-            <h2 id="recent-heading">Recent research</h2>
-            <Link href="/research/history" className="jx-link jx-small">
-              All past searches
-            </Link>
+            <h2 id="recent-heading">Recent activity</h2>
+            <span className="jx-small flex items-center gap-2">
+              <span className="jx-muted">See all</span>
+              <Link href="/research/history" className="jx-link">
+                Searches
+              </Link>
+              <span className="jx-muted" aria-hidden="true">·</span>
+              <Link href="/documents" className="jx-link">
+                Documents
+              </Link>
+            </span>
           </div>
           {recent === null ? null : recent.length === 0 ? (
             <div className="jx-empty">
-              <p>You have no research yet.</p>
-              <ButtonLink href="/research" small>
-                Describe your situation
-              </ButtonLink>
+              <p>You have no searches or documents yet.</p>
+              <span className="jx-actions">
+                <ButtonLink href="/research" small>
+                  Describe your situation
+                </ButtonLink>
+                <ButtonLink href="/documents" small>
+                  Upload a document
+                </ButtonLink>
+              </span>
             </div>
           ) : (
-            <ul className="jx-list">
-              {recent.map((entry) => (
-                <li key={entry.query_id} className="jx-spread flex-nowrap items-start">
-                  <div className="min-w-0 flex-1">
-                    <Link href={historyHref(entry)} className="jx-link wrap-break-word">
-                      {entry.description_first_line || entry.description}
-                    </Link>
-                    <p className="jx-xs jx-muted">{scopeLabel(entry.jurisdiction, entry.issue_category)}</p>
-                  </div>
-                  <Badge
-                    tone={
-                      entry.outcome === "answered"
-                        ? "success"
-                        : entry.outcome === "no_answer"
-                          ? "warning"
-                          : "neutral"
-                    }
-                  >
-                    {OUTCOMES[entry.outcome] ?? entry.outcome}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <div className="jx-activity-scroll">
+              <ul className="jx-list" tabIndex={0} aria-labelledby="recent-heading">
+                {recent.map((item) => (
+                  <li key={item.key} className="jx-spread flex-nowrap items-start">
+                    <div className="min-w-0 flex-1">
+                      <Link href={item.href} className="jx-link wrap-break-word">
+                        {item.title}
+                      </Link>
+                      <p className="jx-xs jx-muted">{item.detail}</p>
+                    </div>
+                    <Badge tone={item.tone}>{item.status}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </section>
         <section aria-labelledby="active-heading" className="jx-stack-sm">
@@ -252,8 +283,72 @@ const ACTIONS = [
   },
 ];
 
+const RECENT_COUNT = 20;
+
+type Activity = {
+  key: string;
+  href: string;
+  title: string;
+  detail: string;
+  status: string;
+  tone: "success" | "warning" | "neutral";
+  at: string | null;
+};
+
+function searchActivity(entry: HistoryEntry): Activity {
+  return {
+    key: `search:${entry.query_id}`,
+    href: historyHref(entry),
+    title: entry.description_first_line || entry.description,
+    detail: ["Search", scopeLabel(entry.jurisdiction, entry.issue_category), shortDate(entry.created_at)]
+      .filter(Boolean)
+      .join(" · "),
+    status: OUTCOMES[entry.outcome] ?? entry.outcome,
+    tone: entry.outcome === "answered" ? "success" : entry.outcome === "no_answer" ? "warning" : "neutral",
+    at: entry.created_at,
+  };
+}
+
+function documentActivity(document: DocumentSummary): Activity {
+  const stage = document.stage?.name ?? "ready";
+  return {
+    key: `document:${document.document_id}`,
+    href: `/documents/${encodeURIComponent(document.document_id)}`,
+    title: document.title,
+    detail: [
+      document.kind === "paste" ? "Pasted document" : `${document.format.toUpperCase()} document`,
+      `${document.clause_count} ${document.clause_count === 1 ? "clause" : "clauses"}`,
+      shortDate(document.created_at),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    status: stage === "ready" ? "Ready" : stage === "failed" ? "Failed" : "Processing",
+    tone: stage === "ready" ? "success" : stage === "failed" ? "warning" : "neutral",
+    at: document.created_at,
+  };
+}
+
+function shortDate(value: string | null) {
+  return value ? new Date(value).toLocaleDateString() : null;
+}
+
 const HOW_IT_WORKS = [
-  { title: "Set your scope", text: "Pick a jurisdiction and topic.", tone: "blue" },
-  { title: "Describe the situation", text: "Review the facts Jurix pulls out.", tone: "mint" },
-  { title: "Check the evidence", text: "Every sentence links to its source.", tone: "butter" },
+  {
+    title: "Set your scope",
+    text: "Pick a jurisdiction and topic.",
+    icon: <><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>,
+    tone: "blue",
+  },
+  {
+    title: "Describe the situation",
+    text: "Review the facts Jurix pulls out.",
+    icon: <><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></>,
+    tone: "mint",
+  },
+  {
+    title: "Check the evidence",
+    text: "Every sentence links to its source.",
+    icon: <><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></>,
+    tone: "butter",
+  },
 ];
