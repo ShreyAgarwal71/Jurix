@@ -930,7 +930,52 @@
 }
 .jx-card-click { position: relative; transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease; }
 .jx-card-click:hover { border-color: var(--jx-rule-strong); box-shadow: var(--jx-shadow-sm); transform: translateY(-1px); }
-:is(.jx-doc-card, .jx-card-click) :is(button, input, select, textarea, summary, form, dialog, a:not(.jx-card-open)) { position: relative; z-index: 1; }
+:is(.jx-doc-card, .jx-card-click) :is(button, input, select, textarea, summary, form, a:not(.jx-card-open)) { position: relative; z-index: 1; }
+.jx-card-menu { position: absolute; top: 14px; right: 14px; z-index: 2; }
+.jx-card-menu-toggle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--jx-radius-sm);
+  background: none;
+  color: var(--jx-ink-3);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+.jx-card-menu-toggle svg { width: 18px; height: 18px; }
+.jx-card-menu-toggle:hover,
+.jx-card-menu-toggle[aria-expanded="true"] { background: color-mix(in srgb, var(--jx-ink) 6%, transparent); color: var(--jx-ink); }
+.jx-card-menu-list {
+  position: absolute;
+  top: 32px;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--jx-rule);
+  border-radius: var(--jx-radius-md);
+  background: var(--jx-surface);
+  box-shadow: var(--jx-shadow);
+}
+.jx-card-menu-list button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--jx-radius-sm);
+  background: none;
+  color: var(--jx-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.jx-card-menu-list button:hover { background: color-mix(in srgb, var(--jx-ink) 5%, transparent); }
+.jx-matter-card .jx-card-title { padding-right: 28px; }
+.jx-card-menu-error { position: absolute; top: 32px; right: 0; width: 260px; }
+.jx-stack-sm > .jx-card-menu + * { margin-top: 0; }
 .jx-card-open { position: static; color: inherit; text-decoration: none; }
 .jx-card-open:hover { text-decoration: none; }
 .jx-card-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--jx-radius-md); }
