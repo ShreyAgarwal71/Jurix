@@ -120,10 +120,21 @@ export default function Home() {
               href={action.href}
               data-tour={action.tour}
               aria-label={action.title}
-              className={`jx-tile jx-tile-${action.tone}`}
+              className={`jx-tile jx-tile-action jx-tile-${action.tone}`}
             >
-              <h2 className="jx-tile-title">{action.title}</h2>
-              <span className="jx-tile-go" aria-hidden="true">↗</span>
+              <span className="jx-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  {action.icon}
+                </svg>
+              </span>
+              <span className="jx-tile-body">
+                <h2 className="jx-tile-title">{action.title}</h2>
+                <p className="jx-tile-desc">{action.text}</p>
+              </span>
+              <span className="jx-tile-meta">
+                <span>{action.meta}</span>
+                <span className="jx-tile-go" aria-hidden="true">↗</span>
+              </span>
             </Link>
           ))}
         </nav>
@@ -216,18 +227,27 @@ const ACTIONS = [
     href: "/research",
     tour: "start-research",
     title: "Start research",
+    text: "Describe your situation and find the statutes and cases that apply, with a source on every sentence.",
+    meta: "Indiana + federal law",
+    icon: <><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></>,
     tone: "blue",
   },
   {
     href: "/research/results",
     tour: "research-results",
     title: "Your research results",
+    text: "Go back to the sources and answers from your latest search.",
+    meta: "Latest search",
+    icon: <><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>,
     tone: "mint",
   },
   {
     href: "/documents",
     tour: undefined,
     title: "Upload a document",
+    text: "Add a lease, terms of service or offer letter and get each clause explained in plain language.",
+    meta: "PDF, DOCX or TXT",
+    icon: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="12" y1="18" x2="12" y2="12" /><polyline points="9 15 12 12 15 15" /></>,
     tone: "butter",
   },
 ];

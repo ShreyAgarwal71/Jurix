@@ -206,7 +206,7 @@ export function ClassificationControls({ document, onChanged }: Props) {
               explaining ||
               (processing && !pollPaused)
             }
-            className="jx-btn"
+            className="jx-btn jx-btn-danger jx-btn-solid"
           >
             {submitting
               ? "Starting…"

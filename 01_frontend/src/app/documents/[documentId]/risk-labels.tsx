@@ -30,11 +30,11 @@ export function RiskLabel({ risk }: { risk: ClauseRisk | null | undefined }) {
 
   return (
     // The border and the badge set the AI-written label apart from the clause's own text (criterion 22).
-    <aside aria-label="Clause risk label" className="jx-stack-sm border-l-4 pl-4">
-      <span className="jx-badge jx-badge-warning self-start">
+    <aside aria-label="Clause risk label" className="jx-clause-reason border-l-4 pl-4">
+      <span className="jx-risk-tag jx-badge">
         {CATEGORIES[risk.category].label}
       </span>
-      <p className="jx-small">Risk label (AI-written)</p>
+      <p className="jx-clause-col-label">Risk label (AI-written)</p>
       <p className="whitespace-pre-wrap break-words">{risk.reason}</p>
     </aside>
   );

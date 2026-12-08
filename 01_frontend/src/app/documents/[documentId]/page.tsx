@@ -145,10 +145,16 @@ export default function DocumentPage() {
 
       {document && isSignedIn && (
         <>
-          <header className="jx-page-head mb-0">
-            <div className="jx-stack-sm min-w-0">
-              <h1 className="wrap-break-word">{document.title}</h1>
-              <p className="jx-small jx-muted">
+          <header className="jx-doc-bar">
+            <div className="jx-doc-bar-main">
+              <div className="jx-doc-chip">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+                <h1>{document.title}</h1>
+              </div>
+              <p className="jx-doc-stats">
                 {document.format.toUpperCase()}
                 {" · "}
                 {document.character_count.toLocaleString()} characters
@@ -158,16 +164,16 @@ export default function DocumentPage() {
                 {new Date(document.created_at).toLocaleDateString()}
               </p>
             </div>
-            <div className="jx-actions items-start">
-              <AddToMatterButton
-                itemType="document"
-                itemId={document.document_id}
-              />
-            </div>
+            <AddToMatterButton
+              itemType="document"
+              itemId={document.document_id}
+            />
           </header>
 
-          <DocumentStageView document={document} onChanged={updateStage} />
-          <DocumentActions document={document} onRenamed={updateStage} onDeleted={() => router.push("/documents")} />
+          <div className="jx-doc-tools">
+            <DocumentStageView document={document} onChanged={updateStage} />
+            <DocumentActions document={document} onRenamed={updateStage} onDeleted={() => router.push("/documents")} />
+          </div>
 
           <ClauseList
             key={document.document_id}

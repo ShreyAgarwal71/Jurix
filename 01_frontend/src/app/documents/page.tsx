@@ -188,9 +188,11 @@ export default function DocumentsPage() {
 
         {page && (
           <section aria-labelledby="saved-documents" className="jx-stack">
-            <h2 id="saved-documents">
-              Your documents
-            </h2>
+            <div className="jx-section-head">
+              <h2 id="saved-documents" className="jx-section-title">
+                Your documents
+              </h2>
+            </div>
 
             {page.documents.length === 0 ? (
               <div className="jx-empty">
@@ -207,17 +209,14 @@ export default function DocumentsPage() {
                 </button>
               </div>
             ) : (
-              <ul className="jx-grid jx-grid-2">
+              <ul className="jx-doc-grid">
                 {page.documents.map((document) => (
-                  <li
-                    key={document.document_id}
-                    className="jx-card jx-stack-sm"
-                  >
-                    <h3 className="jx-card-title wrap-break-word">{document.title}</h3>
-
-                    <p className="jx-small">
-                      {document.format.toUpperCase()}
-                      {" · "}
+                  <li key={document.document_id} className="jx-doc-card">
+                    <div className="jx-doc-card-head">
+                      <h3 className="jx-doc-card-title">{document.title}</h3>
+                      <span className="jx-result-tag">{document.format.toUpperCase()}</span>
+                    </div>
+                    <p className="jx-doc-card-desc">
                       {document.size_bytes !== null
                         ? `${(document.size_bytes / 1_000_000).toFixed(2)} MB`
                         : `${document.character_count.toLocaleString()} characters`}
@@ -226,17 +225,15 @@ export default function DocumentsPage() {
                       {" · "}
                       {new Date(document.created_at).toLocaleDateString()}
                     </p>
-
                     <DocumentStageView document={document} onChanged={updateStage} />
-                    <DocumentActions document={document} onRenamed={documentRenamed} onDeleted={documentDeleted} />
-
-                    <Link
-                      href={`/documents/${encodeURIComponent(document.document_id)}`}
-                      className="jx-btn jx-btn-sm self-start"
-                      aria-label={`Open ${document.title}`}
-                    >
-                      Open
-                    </Link>
+                    <div className="jx-doc-card-meta">
+                      <DocumentActions document={document} onRenamed={documentRenamed} onDeleted={documentDeleted} />
+                      <Link
+                        href={`/documents/${encodeURIComponent(document.document_id)}`}
+                        className="jx-card-open"
+                        aria-label={`Open ${document.title}`}
+                      />
+                    </div>
                   </li>
                 ))}
               </ul>

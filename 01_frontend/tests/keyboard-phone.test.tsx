@@ -178,14 +178,17 @@ describe("focus order", () => {
     render(<ResearchPage />);
     await screen.findByLabelText("Jurisdiction");
 
-    expect(tabOrder()).toEqual([
+    const order = tabOrder();
+    expect(order.slice(0, 4)).toEqual([
+      "New search",
+      "Describe your situation",
       "Jurisdiction",
       "Issue category",
-      "Describe your situation",
+    ]);
+    expect(order.slice(4).map((example) => example.split("I ")[0])).toEqual([
       "My landlord kept my security deposit",
       "My employer didn't pay my overtime",
       "A gym won't let me cancel my contract",
-      "Cancel",
     ]);
     for (const field of document.querySelectorAll<HTMLElement>("input, select, textarea")) {
       expect(name(field)).not.toBe("");
@@ -193,7 +196,7 @@ describe("focus order", () => {
     expect(document.querySelector("[tabindex]:not([tabindex='0']):not([tabindex='-1'])")).toBeNull();
   });
 
-  it("saves the research request with Enter on Save research request, after Cancel", async () => {
+  it("saves the research request with Enter on Save research request, after the issue category", async () => {
     render(<ResearchPage />);
     fireEvent.change(await screen.findByLabelText("Jurisdiction"), { target: { value: "US-IN" } });
     fireEvent.change(screen.getByLabelText("Issue category"), { target: { value: "housing" } });
@@ -202,7 +205,8 @@ describe("focus order", () => {
     });
 
     const save = screen.getByRole("button", { name: "Save research request" }) as HTMLButtonElement;
-    expect(tabOrder().slice(-2)).toEqual(["Cancel", "Save research request"]);
+    const order = tabOrder();
+    expect(order[order.indexOf("Issue category") + 1]).toBe("Save research request");
     expect(save.type).toBe("submit");
     expect(save.form).toBe(screen.getByLabelText("Jurisdiction").closest("form"));
 
@@ -224,7 +228,7 @@ describe("focus order", () => {
         }),
       }),
     );
-    expect(save.textContent).toBe("Saving…");
+    expect(save.getAttribute("aria-label")).toBe("Saving…");
   });
 
   it("puts the focus in a dialog, wraps Tab inside it and gives it back on Escape", () => {

@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { getMatters, JURISDICTIONS, type Matter } from "@/lib/matters";
 import { Badge } from "../components/badge";
-import { DisclaimerBanner } from "../components/disclaimer-banner";
+import { MatterMenu } from "./matter-menu";
 import { NewMatterForm } from "./new-matter-form";
 import { Loading, PageHead } from "../components/ui";
 
@@ -71,7 +71,6 @@ export default function MattersPage() {
         }
       />
       <div className="jx-stack">
-        <DisclaimerBanner />
         {needsTerms && (
           <p className="jx-callout">
             Accept the <Link className="jx-link" href="/terms">current research terms</Link> to
@@ -86,7 +85,7 @@ export default function MattersPage() {
         {!matters && !error && !needsTerms && <Loading label="Loading your matters…" />}
         {creating && <NewMatterForm onSaved={saved} onCancel={() => setCreating(false)} />}
         {matters && !(creating && matters.length === 0) && (
-          <Board matters={matters} onNew={() => setCreating(true)} />
+          <Board matters={matters} onNew={() => setCreating(true)} onChanged={retry} />
         )}
       </div>
     </>
@@ -95,7 +94,7 @@ export default function MattersPage() {
 
 // Open matters above archived ones. The API sorts each group by last update, newest first. With
 // no matters yet, one sentence on what a matter is and a button that starts one (US-02-B, T-80).
-function Board({ matters, onNew }: { matters: Matter[]; onNew: () => void }) {
+function Board({ matters, onNew, onChanged }: { matters: Matter[]; onNew: () => void; onChanged: () => void }) {
   if (matters.length === 0) {
     return (
       <div className="jx-empty">
@@ -117,21 +116,21 @@ function Board({ matters, onNew }: { matters: Matter[]; onNew: () => void }) {
   const archived = matters.filter((matter) => matter.status === "archived");
   return (
     <>
-      {open.length > 0 && <MatterGroup id="open-matters" heading="Open" matters={open} />}
+      {open.length > 0 && <MatterGroup id="open-matters" heading="Open" matters={open} onChanged={onChanged} />}
       {archived.length > 0 && (
-        <MatterGroup id="archived-matters" heading="Archived" matters={archived} />
+        <MatterGroup id="archived-matters" heading="Archived" matters={archived} onChanged={onChanged} />
       )}
     </>
   );
 }
 
-function MatterGroup({ id, heading, matters }: { id: string; heading: string; matters: Matter[] }) {
+function MatterGroup({ id, heading, matters, onChanged }: { id: string; heading: string; matters: Matter[]; onChanged: () => void }) {
   return (
     <section aria-labelledby={id} className="jx-stack">
       <h2 id={id}>{heading}</h2>
       <ul className="jx-grid jx-grid-2">
         {matters.map((matter) => (
-          <MatterCard key={matter.id} matter={matter} />
+          <MatterCard key={matter.id} matter={matter} onChanged={onChanged} />
         ))}
       </ul>
     </section>
@@ -139,16 +138,17 @@ function MatterGroup({ id, heading, matters }: { id: string; heading: string; ma
 }
 
 // One matter: its name, status, jurisdiction, tags and last-updated date.
-function MatterCard({ matter }: { matter: Matter }) {
+function MatterCard({ matter, onChanged }: { matter: Matter; onChanged: () => void }) {
   return (
-    <li className="jx-card jx-stack-sm">
+    <li className="jx-card jx-card-click jx-matter-card jx-stack-sm">
+      <MatterMenu matter={matter} onChanged={onChanged} />
       <h3 className="jx-card-title wrap-break-word">
-        <Link className="jx-link" href={`/matters/${encodeURIComponent(matter.id)}`}>
+        <Link className="jx-card-open" href={`/matters/${encodeURIComponent(matter.id)}`}>
           {matter.name}
         </Link>
       </h3>
       <div className="jx-row">
-        <Badge>{matter.status === "open" ? "Open" : "Archived"}</Badge>
+        <span className="jx-visually-hidden">{matter.status === "open" ? "Open" : "Archived"}</span>
         {matter.jurisdiction && <Badge>{JURISDICTIONS[matter.jurisdiction]}</Badge>}
         {matter.tags.map((tag) => (
           <Badge key={tag}>{tag}</Badge>

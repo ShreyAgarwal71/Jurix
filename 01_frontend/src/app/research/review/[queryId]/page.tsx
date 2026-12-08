@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
+import { BackToHistory } from "../../../components/back-to-history";
 import { DisclaimerBanner } from "../../../components/disclaimer-banner";
 import { Card, EmptyState, Loading, PageHead, ResearchSteps } from "@/app/components/ui";
 
@@ -19,6 +20,12 @@ type Intake = {
   query_id: string;
   description: string;
   jurisdiction: string;
+  facts_status?: string;
+  facts: Fact[];
+  clarifying_questions: string[];
+};
+
+type Extraction = {
   facts: Fact[];
   clarifying_questions: string[];
 };
@@ -29,6 +36,7 @@ export default function ReviewPage() {
 
   return (
     <div className="jx-read mx-auto">
+      <BackToHistory />
       {isSignedIn && <ResearchSteps current={1} />}
       <PageHead
         title="Review your research details"
@@ -56,6 +64,7 @@ function Review({ queryId }: { queryId: string }) {
   const [facts, setFacts] = useState<Fact[]>([]);
   const [error, setError] = useState<Error | string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -64,10 +73,25 @@ function Review({ queryId }: { queryId: string }) {
 
     void (async () => {
       try {
-        const result: Intake = await apiRequest(
+        let result: Intake = await apiRequest(
           `/intake/${encodeURIComponent(queryId)}`,
           await getToken(),
         );
+
+        if (result.facts_status === "not_extracted") {
+          if (!active) return;
+          setExtracting(true);
+          const extraction: Extraction = await apiRequest(
+            `/intake/${encodeURIComponent(queryId)}/extract`,
+            await getToken(),
+            { method: "POST" },
+          );
+          result = {
+            ...result,
+            facts: extraction.facts,
+            clarifying_questions: extraction.clarifying_questions,
+          };
+        }
 
         if (active) {
           setIntake(result);
@@ -81,6 +105,8 @@ function Review({ queryId }: { queryId: string }) {
               : "Unable to load this request. Reload the page or check your input.",
           );
         }
+      } finally {
+        if (active) setExtracting(false);
       }
     })();
 
@@ -125,7 +151,9 @@ function Review({ queryId }: { queryId: string }) {
         else { setError(null); setAttempt(value => value + 1); }
       }} />}
 
-      {!intake && !error && <Loading label="Loading your saved request…" />}
+      {!intake && !error && (
+        <Loading label={extracting ? "Finding the facts in your description…" : "Loading your saved request…"} />
+      )}
 
       {intake && (
         <>

@@ -201,20 +201,20 @@ describe("each state in the shared design", () => {
 
 describe("the research flow in one layout", () => {
   it.each([
-    ["/research", "Start your research", () => <ResearchPage />, "src/app/research/page.tsx"],
-    ["/research/results", "Research results", () => <ResultsPage />, "src/app/research/results/page.tsx"],
-    ["/research/answer", "What the law says", () => <AnswerPage />, "src/app/research/answer/page.tsx"],
-  ] as const)("%s has the reading width, the shared heading and the steps", async (pathname, title, page, file) => {
+    ["/research", "Start your research", () => <ResearchPage />, "src/app/research/page.tsx", true, '<div className="jx-intake-tools">'],
+    ["/research/results", "Research results", () => <ResultsPage />, "src/app/research/results/page.tsx", false, '<div className="jx-form-actions">'],
+    ["/research/answer", "What the law says", () => <AnswerPage />, "src/app/research/answer/page.tsx", true, '<div className="jx-form-actions">'],
+  ] as const)("%s has its width, the shared heading and the steps", async (pathname, title, page, file, reading, actions) => {
     renderPage(pathname, page);
     const heading = await screen.findByRole("heading", { level: 1, name: title });
 
-    const column = heading.closest(".jx-read")!;
+    const column = heading.closest(".jx-page-head")!.parentElement!;
     expect(column.parentElement!.classList.contains("jx-container")).toBe(true);
-    expect(column.classList.contains("mx-auto")).toBe(true);
-    expect(heading.closest(".jx-page-head")).toBeTruthy();
+    expect(column.classList.contains("jx-read")).toBe(reading);
+    expect(column.classList.contains("mx-auto")).toBe(reading);
     const source = readFileSync(file, "utf8");
     expect(source).toContain("<ResearchSteps current=");
-    expect(source).toContain('<div className="jx-form-actions">');
+    expect(source).toContain(actions);
   });
 });
 

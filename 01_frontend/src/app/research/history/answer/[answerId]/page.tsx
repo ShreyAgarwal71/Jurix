@@ -13,6 +13,7 @@ import {
 } from "@/lib/cannot-answer";
 
 import { AiWritten, Loading, PageHead } from "@/app/components/ui";
+import { BackToHistoryLink } from "../../../../components/back-to-history";
 import { DisclaimerBanner } from "../../../../components/disclaimer-banner";
 import { ErrorNotice } from "../../../../components/error-notice";
 import { CannotAnswerPanel } from "../../../../components/cannot-answer-panel";
@@ -59,15 +60,10 @@ export default function SavedAnswerPage() {
 
   return (
     <div className="jx-read mx-auto">
+      <BackToHistoryLink />
       <PageHead
-        crumbs={[{ href: "/research/history", label: "Past searches" }]}
         title="Saved research answer"
         description="The answer as it was saved. Open a marker's source to read the passage it came from."
-        actions={
-          <Link className="jx-btn jx-btn-ghost" href="/research/history">
-            Back to Past searches
-          </Link>
-        }
       />
       <div className="jx-stack">
         <DisclaimerBanner />
