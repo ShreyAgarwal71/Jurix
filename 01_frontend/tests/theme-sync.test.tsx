@@ -131,13 +131,13 @@ describe("ThemeSync", () => {
     expect(shown()).toBe("light");
   });
 
-  it("follows the device for a signed-out visitor with nothing saved, without asking for settings", () => {
+  it("shows light to a signed-out visitor with nothing saved, even on a dark device, without asking for settings", () => {
     mocks.signedIn = false;
     mocks.deviceDark = true;
 
     render(<ThemeSync />);
 
-    expect(shown()).toBe("dark");
+    expect(shown()).toBe("light");
     expect(mocks.getSettings).not.toHaveBeenCalled();
   });
 
@@ -151,6 +151,18 @@ describe("ThemeSync", () => {
     expect(shown()).toBe("dark");
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
     expect(mocks.getSettings).not.toHaveBeenCalled();
+  });
+
+  it("switches to light when the user signs out", async () => {
+    mocks.getSettings.mockResolvedValue({ theme: "dark" });
+    const { rerender } = render(<ThemeSync />);
+    await waitFor(() => expect(shown()).toBe("dark"));
+
+    mocks.signedIn = false;
+    rerender(<ThemeSync />);
+
+    expect(shown()).toBe("light");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
   });
 
   it("keeps the current theme when the settings can't be loaded", async () => {

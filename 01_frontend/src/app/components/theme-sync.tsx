@@ -7,13 +7,20 @@ import { applyTheme, THEME_STORAGE_KEY } from "@/lib/theme";
 
 // Keeps every page in the signed-in user's saved theme (US-04-A, T-77). Signed out, the page keeps
 // the theme this browser saved last, so the sign-in page and the first page after signing in use
-// it; a browser with nothing saved follows the device.
+// it; a browser with nothing saved starts in light, and signing out switches back to light.
 
 export const THEME_CHANGED = "jurix-theme-changed";
 
 export function ThemeSync() {
   const { getToken, isLoaded, isSignedIn } = useAuth();
   const [theme, setTheme] = useState<Theme>(storedTheme);
+  const [wasSignedIn, setWasSignedIn] = useState(false);
+
+  if (isLoaded && isSignedIn && !wasSignedIn) setWasSignedIn(true);
+  if (isLoaded && !isSignedIn && wasSignedIn) {
+    setWasSignedIn(false);
+    setTheme("light");
+  }
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
@@ -54,5 +61,5 @@ function storedTheme(): Theme {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === "light" || saved === "dark" || saved === "system") return saved;
   } catch {}
-  return "system";
+  return "light";
 }
