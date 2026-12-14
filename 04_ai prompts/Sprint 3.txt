@@ -1,0 +1,1636 @@
+SPRINT 3 PROMPTS
+
+***********************************************************************
+
+Total Count: 433 (Rachel 85, Noah 156, Shrey 132, Khue 60)
+
+***********************************************************************
+
+RACHEL:
+(1-85 as recorded in Rachel.txt under "SPRINT 3", PROMPT 217 to PROMPT 301, each prompt in full)
+1) read the sprint 3 planning doc and put my tasks t-103 to t-114 in the order they depend on each other. flag anything waiting on khues or noahs endpoints
+2) make feature/US-03-B-01-shell off main. dont write code yet, just tell me which files under 01_frontend/src have the header, footer and theme logic right now
+3) before i start t-103 list every hardcoded color, font size, spacing and radius in the frontend with the file and line
+4) turn my 35 hours into a day by day plan up to 11/22 when the header and footer have to be on main. flag the riskiest day
+5) read the sprint 2 retro and tell me which action items apply to my sprint 3 stories
+6) for each ac in us-03-b-01 give me a one line check i can do by hand in the browser
+7) on top of the t-77 theme variables propose color, type, spacing and radius scales as css variables. show me a table before writing code
+8) check every text and background pair in the palette for wcag aa in light and dark and list what fails
+9) build just the button in the shared components folder. primary, secondary, ghost and danger with disabled and loading. stop after button
+10) build input, select and textarea so they share one label, hint and error text pattern. show me the props first
+11) build a dialog that traps focus, closes on esc and puts focus back on the button that opened it
+12) build emptystate, loadingstate and errortext so every page shows empty, loading and error the same way
+13) write a short readme in the components folder so khue, noah and shrey know which component to use for what. under a page
+14) make a throwaway /drafts/components page with every component in every state so i can check them side by side
+15) build the header. research, matters, documents, settings, and admin only for admins. signed in name and sign out, sign in when signed out
+16) add a menu button at phone width that opens the nav as a panel. keyboard works and esc closes it
+17) make one page container with one content width and put every route in it through the root layout
+18) add the footer with the research not legal advice disclaimer and a link to the terms
+19) apply the saved theme before the first paint so dark mode doesnt flash light. explain why it doesnt flash
+20) use the role from the auth we already have to show the admin link. dont add a new api call
+21) check that every route renders inside the shell and list any page that still has its own header
+22) using the test setup we have write a test that the header links go research, matters, documents, settings, admin
+23) test that admin shows for an admin and is hidden for a normal user
+24) test that the menu button shows at 375px and the full nav at 1280px
+25) test that the theme attribute is on <html> before react hydrates
+26) restyle the home page with only the shared components. no page level button or input styles left
+27) restyle the research form and facts step and keep every validation message
+28) restyle the results page in every state (empty, loading, error, cannot answer, urgency banner) and screenshot each one
+29) restyle the answer page so the citation markers and sources look the same as the source page
+30) fix the sprint 2 defects on the research pages while you restyle them and list what you fixed
+31) compare the restyled research flow to /drafts and list every visual difference. dont change the drafts
+32) find leftover inline styles or one off class names in the research files and swap them for tokens
+33) restyle the matters board and matter page with card, badge and the shared table
+34) restyle the documents list and document page (clauses, explanations, labels, questions) without touching shreys data logic
+35) restyle settings and make sure default jurisdiction and theme still work
+36) restyle the source page and terms page
+37) restyle sign in, sign up and reset password and make sure google sign in still works
+38) after the workspace restyle list any component that got a page specific override and tell me if the shared one should change instead
+39) run the frontend build and lint and only fix the errors from my restyle
+40) restyle the admin pages (statute status, case law status, benchmark, evaluation, feedback, problem reports) with the shared table
+41) write a test that fails if any page has its own button or input styles
+42) write a test that renders every route in the shell and checks empty, loading and error
+43) give me a checklist of every page and whether its done for t-106, t-107 and t-108
+44) add a skip to content link that shows on the first tab and jumps to main
+45) tab through the research form in the browser and tell me the focus order. fix anything thats out of reading order
+46) give every control a visible focus ring from the tokens that works in both themes. keep the glass edges on inputs and cards
+47) find every input without a label or aria-label and fix them
+48) make the phone menu work with tab, enter and esc
+49) check every dialog for focus trapping and esc to close and list the ones that fail
+50) what does a screen reader say when the results page finishes loading and do we need a live region
+51) open every page at 375, 768 and 1280 in the browser pane and list anything that overflows or overlaps
+52) make the admin tables scroll inside their own box at phone width
+53) turn the matters board into stacked cards under 768px
+54) make every button and list link at least 44px tall on a phone and show me which ones were shorter
+55) check aa contrast for body text, muted text, badges and links in both themes and give me the ratios
+56) find any fixed pixel widths that break at 375 and replace them
+57) write a test for the research form focus order
+58) test that esc closes a dialog and focus goes back to the button that opened it
+59) write phone width layout tests for the results page and matter page
+60) look at khues matter and item endpoints and tell me what fields /matters/{id}/export can use. no code yet
+61) build /matters/{id}/export as a print page with the name, description, jurisdiction, status, tags, answers with their sources, cases, statutes, documents and notes
+62) put the research not legal advice disclaimer at the top and bottom of the export
+63) write a print stylesheet that hides the header, menu and buttons and doesnt break pages inside a card
+64) make export as pdf open the print dialog. why print instead of a pdf library
+65) seed a test matter with every item type so i can preview the export
+66) explain bluebook for state statutes, federal statutes and cases with examples like ind. code § 32-31-3-12 and 15 u.s.c. § 1681
+67) write a pure formatCitation function for statutes and opinions from our stored citation fields. just the function no ui
+68) list the citation fields that are sometimes missing and what the formatter should output for each
+69) add copy citation on every source page and next to each source in an answer with a copied confirmation
+70) add copy all sources to the matter page and export view. one per line, statutes first then cases, no duplicates
+71) show no sources to copy when the matter is empty
+72) make copy work when the clipboard api is blocked and tell me which browsers need the fallback
+73) test that the export renders every item type and the disclaimer twice
+74) test that the print stylesheet hides the header and buttons
+75) unit test the bluebook form of a state statute, a federal statute and a case
+76) test the copied list order and de-duplication and the empty matter message
+77) write the agenda for this weeks standup from the sprint 3 doc and who is blocked on whose endpoint
+78) draft my raia section of the cs307 week n page in notion, one line per task i finished this week
+79) compare what i shipped to every ac in my 4 stories. mark each met, partly met or not met with evidence
+80) run frontend coverage and summarize my files for the code coverage report
+81) write the integration check script for 11/05. what pages to click through and in what order
+82) write my sprint 3 retro items. what went well, what didnt, one action item
+83) show me the diff for just t-103 and write a commit message with no co-authored-by line. dont commit yet
+84) merge main into my branch and fix the conflicts in the settings bento and theme files without changing teammates code
+85) write a pr description for us-03-b-02 with the pages restyled, the tests added and the screenshots to attach
+
+***********************************************************************
+
+KHUE:
+(1-60 as recorded in Khue.txt under "Sprint 3:", each prompt in full)
+1) For T-143, which existing models contain private data that needs to be removed when someone deletes their account?
+2) How do the Clerk user ID and local user ID affect the account-deletion queries?
+3) Does my deletion-preview query count only the current user’s records?
+4) What deletion order would avoid foreign-key errors between matters, documents, research requests, and answers?
+5) Which relationships already use database cascades, and which need explicit cleanup?
+6) Could the deletion-preview counts become outdated while the confirmation dialog is open?
+7) How should I handle local database cleanup if Clerk’s delete-user request fails?
+8) What should the UI say if the deletion request loses its connection before receiving a response?
+9) How can I prevent new private records from being created after account deletion starts?
+10) Does this confirmation logic require exactly `DELETE`, including capitalization and whitespace?
+11) For T-144, what private browser state should be cleared before signing the user out?
+12) For T-145, which failure cases should I test besides successful deletion?
+13) For T-146, which required history fields are missing from the current GET /research/queries response?
+14) How should I represent the outcome of a research request that has not finished?
+15) Would cursor pagination fit this history endpoint better than offset pagination?
+16) What secondary sort field should I use when two searches have the same creation time?
+17) Does this query apply the ownership filter before looking up the pagination cursor?
+18) When someone opens a past search, where does the application retrieve its original answer?
+19) Which data must remain unchanged when the user selects Run again?
+20) Should a rerun copy the original confirmed facts or read the current facts again?
+21) Where should rerun validation happen to avoid creating records for an invalid request?
+22) My rerun test finds more research requests than expected. Could setup data or repeated submission explain it?
+23) For T-147, how should the history page show a rerun failure while keeping the original result accessible?
+24) For T-148, what assertions would prove that a rerun preserves the old answer and law snapshot?
+25) For T-149, how can I identify research requests that are saved in matters?
+26) Does my clear-history query preserve every saved request, including requests saved in multiple matters?
+27) Which dependent records should disappear when an individual research request is deleted?
+28) Why should another user’s research request return 404 rather than reveal that it exists?
+29) Where should the `history_paused` setting be read when a new research request starts?
+30) How can paused searches stay out of history without affecting searches recorded before pausing?
+31) At what point should the previous paused request be deleted when the next search starts?
+32) What should happen if a paused request was saved in a matter before the next search?
+33) For T-150, should the clear-history confirmation show all searches or only the searches that will be deleted?
+34) How should the history list update after deleting its last visible item?
+35) Could an older pagination response restore a search that the user just deleted?
+36) For T-151, how can I test that resuming history records new searches again?
+37) For T-152, what constraint would enforce one rating per user and target?
+38) Would updating an existing feedback row preserve the intended behavior better than inserting another row?
+39) How should I validate feedback targets when answers and clause explanations use different models?
+40) Does my reasons list exactly match the five reasons in the Sprint 3 planning document?
+41) How should the API handle an unsupported reason or a comment longer than 500 characters?
+42) Does the frontend count comment characters the same way as the backend when someone enters emoji?
+43) For T-153, should clicking thumbs up submit immediately while thumbs down opens the reason form?
+44) What should happen to the selected thumb when the feedback request fails?
+45) How can I restore the user’s saved rating after reload without briefly highlighting the wrong choice?
+46) For T-154, could joins in the admin feedback query accidentally count the same rating more than once?
+47) How should the administrator’s feedback list label a clause explanation and link to its document?
+48) For T-155, what tests would verify replacement, reason validation, comment limits, totals, and administrator access?
+49) For T-156, which problem-report fields should come from the browser, and which should the server generate?
+50) Why should the captured page address exclude the query string and fragment?
+51) Should I capture the problem context when the dialog opens or when the user presses Send?
+52) How can I keep a failed report submission from replacing the original failure context?
+53) What validation should I use for a description of 10 to 2,000 characters after trimming?
+54) How should I generate report reference numbers without using them as authorization credentials?
+55) Does my My reports query enforce ownership for both the results and the pagination cursor?
+56) How can resolving a report twice preserve its original resolution timestamp?
+57) For T-157, what should happen to the description and captured context after submission fails?
+58) Why do the existing Settings tests need a mock for My reports, and where should that mock go?
+59) Why does the admin authentication test return 405 for the report-resolution endpoint instead of 401 or 403?
+60) For T-158, which tests would demonstrate captured context, description limits, reference confirmation, owner-only reports, and administrator resolution?
+
+***********************************************************************
+
+NOAH:
+(1-156 from the Jurix Main chat, 11/05 after the Sprint 2 list's last prompt to 12/04, as recorded in Noah.txt, each prompt in full; commands run in the terminal pane, system markers, 2 notes sent by a side session of the agent and interrupted re-sends are not counted)
+1) Can you also update the sprint 2 txt with my stuff. Should just be a simple selective copy and paste from noah.txt
+2) Add the ruff format fix. I think what was added was just tests so it shouldn't impact the demo right? Then can you give me the command to see the file locally before I push
+3) Docker is back up if you need to check anything.
+4) No need. Cleanup the branches and worktrees by me for sprint 2 for both local and remote.
+5) Update state doc, then /compact-handoff
+6) /compact
+7) You work with Noah Pien (Purdue CS 30700, Team 8 "Jurix": Shrey owns the repo, its only admin; Khue; Rachel, scrum master) on ~/Development/Jurix (Next 16, FastAPI, Postgres in Docker). Written 2026-11-05 20:55 EST, the eve of the Sprint 2 demo.
+State: nothing in flight. The demo checkout is main at 667f05c (PR #55), untouched and six commits behind origin/main fdd77a4 on purpose (prompt and test files only; CI green). Demo Friday 11/06; script, test runner and records done; both servers stopped.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md. Then §4, §7 items 1 to 3, §8 (the one-command test run, the AI prompts record). Demo docs in ~/Development: jurix-demo-walkthrough-2026-11-06.md ("Before the slot") and jurix-final-check-2026-11-05.md (the demo script).
+
+VERIFY, re-measure, never trust a written count; any other deviation: stop and show me, do not repair it:
+- git -C ~/Development/Jurix status --porcelain → empty; branch main; HEAD = main = 667f05c; after `git fetch --prune` origin/main = fdd77a4, 6 commits ahead; stash 0; `main` the only local branch; one worktree; no Jurix-B or Jurix-prompts folder
+- gh pr list --state open → none; one `gh run list --branch main --limit 1` read: fdd77a4 success (never poll CI)
+- Docker: `jurix-db-1` healthy (if stopped: `docker compose --project-directory ~/Development/Jurix up -d --wait`); image jurix-document-worker:dev present; alembic current → ba09e77a351b (head) (mergepoint); 42 migration files; app.evaluation_runs 2 (fe2f051, 667f05c); app.legal_aid_orgs 3; users 11, matters 7, documents 3 (the rehearsal's rows stay)
+- gates on 667f05c: pytest 1145 (sandbox off), ruff clean (204 files), vitest 362 in 34 files, tsc clean, eslint 0 problems; preview_list: none running (start nothing)
+- the pre-push stamp names 57babbe: spent, expected
+A teammate's push before the demo is reported, not pulled (a pull breaks "Up to date").
+
+CHARTER, on my word only:
+1. Fri 11/06 the demo (STATE §7 item 1): Docker, the container, both servers from the main checkout, no pull; "Before the slot"; screen reports read literally; a fix only on his explicit ask.
+2. After the demo: his pull of main (fdd77a4, no migration), the API restarted; the §6 teammates' items go to the review.
+3. Sun 11/08: the review; the state doc's sprint-end rewrite and cut, loose docs on his pick; the week-6 report is Noah's own (STATE §8).
+NOT unprompted: pulls, pushes, PRs, merges, comments, /pre-push, /verify, servers, live model calls, state doc, deletions, telling teammates, .env; the rest is STATE §3.
+
+RULES THAT BITE FIRST:
+- The sandbox blocks localhost, Docker, github.com and GenAI: dangerouslyDisableSandbox only for those commands.
+- Python: UV_CACHE_DIR="$TMPDIR/uv-cache" uv run --directory ~/Development/Jurix/02_backend --offline …; frontend tools as (cd …/01_frontend && ./node_modules/.bin/…); never a bare `cd` or a top-level `cd X && …` except the push form.
+- Never open, print or edit .env or 01_frontend/.env.local; never write an email, Clerk id, token or key; secret count 0 before every commit (STATE §8).
+- Pushes only as `cd ~/Development/Jurix && git push …` after a fresh /pre-push stamp on my word, then cd back; I merge, pull and delete remote branches myself.
+- Never read the pane tab I sign in on; decisions by AskUserQuestion, recommended option first; label your own suggestions as yours.
+
+FIRST MOVE: verify, a summary of 5 lines at most, then stop and wait for my word.
+8) With the right cd, I can just use these right?
+
+cd /Users/home/Jurix/02_backend
+uv run pytest -q
+
+cd /Users/home/Jurix/01_frontend
+nvm use 22
+npm test
+
+The demo requires us to show the tests. Also, does this command include khue's latest tests.
+9) cd /Users/home/Jurix/02_backend
+uv run pytest -q
+
+cd /Users/home/Jurix/01_frontend
+nvm use 22
+npm test
+
+So do I just run these commands to show the tests work? Obviously with the correct cd.
+10) Can you help me set up the server, have the docker and the backend running on it.
+11) Done, inventory ran in jurix-vm
+12) Done, ran it in jurix-vm. "login" is team8
+13) I don't see anything running
+14) Done
+15) done
+16) Done
+17) Done
+18) done
+19) How do I add it to the password manager. i have it copied on my clipboard and terminal is cleared
+20) Done. read the terminal again
+21) I ran it in the private tab accidentally. I ran cd /srv/jurix && docker compose ps && sudo ufw status verbose in the vm tab
+22) Done
+23) Done
+24) Done
+25) Done
+26) Done
+27) Done
+28) Done
+29) Done
+30) Done
+31) ssh -N -L 8080:127.0.0.1:80 [REDACTED EMAIL]
+
+I type in the password and it stalls
+32) http://localhost/?__clerk_handshake=[REDACTED TOKEN]
+
+Site refused to reach
+33) Can't sign in. There is a create account button but that leads to infinite loading screen
+34) Failed to load resource: the server responded with a status of 404 (Not Found)
+turbopack-3q4_ct9xi7883.js:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+34wvn5zw0a69w.js:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+2i51e627rllld.js:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+0iea-88c3_tfj.js:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+3wjlocnci_s53.js:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+3qhqet7zcqvdd.js:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+40myv5ua63vxp.js:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+3g0-6z0pb3u2z.js:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+3llhdw-5azw02.js:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+sign-up:1 The resource https://assured-grouper-7737.clerk.accounts.dev/npm/@clerk/ui@1/dist/ui.browser.js was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.
+35) Signed in and its working
+36) Done. Will send the messages later. Can I close the three terminals and will everything be working fine and running?
+37) It says update 0
+38) done
+39) Done
+40) I'll do that later. Can I close the terminals?
+41) Got a reply back from Charlie, "I am able to connect to those ports from the VPN. Are you having any issues?"
+42) Connected to vpn
+43) Chrome check works. Signed in and did a successful research request.
+44) Why do we need the encryption? Everything seems to work?
+45) Hi Charlie,
+
+Port 80 works for us from the VPN now and the site is up at http://jurix.cs.purdue.edu. The site is not secure, so we were wondering if we could  get an HTTPS certificate for the host.
+
+Best,
+Noah Pien
+
+Is this good to send
+46) Ok sent.
+47) /model claude-fable-5-2
+48) I got the certificate. Its in my downloads folder as jurix-cert
+49) Done, read the terminal
+50) Chrome check works, padlock shows and research request succeeded. Server is essentially up and done. I think we plan to just update it once at the very end of the sprint before the demo. I also don't plan on doing the ingestion even though we got the compute since it's technically not part of the sprint. I talked about this to my teammates as well. So, what we have left is just sprint 3 work right?
+51) /compact
+52) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres + pgvector, Next 16). Written 2026-11-10, 17:57 EST, day 1 of
+Sprint 3. Nothing is in flight: Sprint 2 is closed, the hosted copy is live, and Sprint 3 work waits for the team's
+planning document, which Rachel has not committed yet.
+
+READ FIRST, top to bottom, before touching anything: /Users/npien/Development/Jurix-STATE.md. Most important now:
+§4 (current situation), §7 (Sprint 3, hosting, loose ends), §3 (locked decisions and the process rules that bind
+you). Also: ~/Development/jurix-sprint-3-planning-draft-2026-11-07.md (the agent's draft; the team's document in
+03_documents will be the record) and ~/Development/jurix-vm-setup-2026-11-06.md (the host's runbook).
+
+VERIFY REALITY (re-measure, never trust a written count; any other deviation: stop and show me, do not repair it):
+- git -C ~/Development/Jurix: main at 6e0d4d1, tree clean, stash 0, one local branch, one worktree.
+- After git fetch origin (sandbox off): main level with origin/main, 28 remote branches, no open PR. New commits
+  on origin are the teammates': report what they hold, never pull.
+- origin/main's 03_documents holds no Sprint 3 planning document.
+- Docker (sandbox off): jurix-db-1 healthy; alembic current ba09e77a351b (head) (mergepoint); 42 migration files.
+- bash ~/Development/jurix-checks/run_all_tests.sh --gates prints ALL PASSED; pytest 1159, vitest 371 in 35 files.
+- Pane servers stopped. Jurix/.env has six names (grep -o '^[A-Z_]*=' only).
+- https://jurix.cs.purdue.edu resolves only on the Purdue VPN; "Could not resolve host" off it is expected.
+
+CHARTER, in order:
+1. Verify, report, wait. Start no Sprint 3 story from the draft.
+2. When Noah says the team's planning document is in: he pulls; read it against the draft and report what changed
+   for his stories (STATE §7, items 1 and 2).
+3. Then one story at a time on his word: plan mode with reviewers, a branch per story, Opus subagents from briefs.
+4. The weekly report (due Sunday 11/15) and anything on the host: only on his ask.
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, commits, servers, live model calls, deletions,
+the state doc, 03_documents, teammates' files, the host. The rest of the rules: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or the certificate key in ~/Downloads/jurix-cert.zip;
+  never write an email address, Clerk id, token or key anywhere.
+- Sandbox off only for localhost, Docker, GitHub, GenAI and the host. uv: UV_CACHE_DIR="$TMPDIR/uv-cache" uv run
+  --directory /Users/npien/Development/Jurix/02_backend --offline …; frontend tools from node_modules/.bin, never npx.
+- No top-level cd: git -C and absolute paths. zsh: quote globs, join grep -c with ';'.
+- Noah pushes, merges and pulls himself, and types every command on the host himself.
+- Course documents (planning documents, criteria, reports) are drafted only on his ask and stay out of the
+  AI-prompts record.
+- His decisions are asked with AskUserQuestion, recommended option first; your own proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, give me a summary of 5 lines at most, then stop and wait for my word.
+53) Sprint 3 stuff has been added. Pull from main. Begin planning for all my work in week 1 of sprint 3 as usual.
+54) Plan is good. But I rejected so we can first compact before starting. /compact-handoff
+55) /compact
+56) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres + pgvector, Next 16). Written 2026-11-11, 00:58 EST, week 1 of
+Sprint 3. PLAN MODE IS ON. The week-1 plan is written and reviewed; Noah said "Plan is good" and declined the
+approval only to compact first. Nothing is built: no branch, no worktree, no migration applied.
+
+READ FIRST, top to bottom: /Users/npien/.claude/plans/warm-sniffing-wreath.md. It is the plan (five tasks, two
+branches built at once); its last section, "Appendix: handoff notes", holds this session's state, because plan mode
+lets no other file be written. Then /Users/npien/Development/Jurix-STATE.md §3 (rules that bind you), §6 (agent
+quirks) and §8 (recipes); its position and §4 are stale since 11/10 17:55 EST, and the appendix says what to change.
+
+VERIFY REALITY, read-only (no fetch, no tests, no container start; any deviation: stop and show me, do not repair):
+- git -C ~/Development/Jurix: main at bf03dd8, tree clean, stash 0, one local branch, one worktree.
+- git ls-remote origin refs/heads/main (sandbox off) starts with bf03dd8; gh pr list --repo ShreyAgarwal71/Jurix
+  shows no open PR. New commits on origin are the teammates': report what they hold, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; alembic current ba09e77a351b (head) (mergepoint); 42 migration files.
+- The plan file ends with the appendix; ~/Development/Jurix-b does not exist; no local branch besides main.
+- Not re-run now: the gates (pytest 1159, vitest 371 in 35 files, ALL PASSED on bf03dd8, 11/10 23:37 EST).
+
+CHARTER, in order:
+1. Verify, tell me the result in 5 lines at most, then call ExitPlanMode (load it with ToolSearch) so I can approve.
+2. After my approval, before any build: move the appendix into the state doc and memory (I asked for that sync;
+   plan mode blocked it), delete the appendix, re-run the gates.
+3. Then the plan's "Order of work: two lanes at once", step by step: you orchestrate, Opus subagents write the code
+   from the plan's briefs, you read every diff, run the gates and commit by path, one commit per task.
+4. Stop for my word at: the live model check, each /pre-push, each push and PR, starting the pane servers.
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host,
+03_documents, teammates' files beyond what the plan names. The rest of the rules: STATE §3.
+
+RULES THAT BITE FIRST:
+- Plan mode: read-only except the plan file; a turn ends only with ExitPlanMode or AskUserQuestion.
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or the certificate key in ~/Downloads/jurix-cert.zip;
+  never write an email address, Clerk id, token or key anywhere.
+- Sandbox off only for localhost, Docker, GitHub, GenAI and the host. uv: UV_CACHE_DIR="$TMPDIR/uv-cache" uv run
+  --directory /Users/npien/Development/Jurix/02_backend --offline …; frontend tools from node_modules/.bin, never npx.
+- No top-level cd: git -C and absolute paths. zsh: quote globs, join grep -c with ';'.
+- Noah pushes, merges and pulls himself. His decisions go through AskUserQuestion, recommended option first; your
+  own proposals are labelled "I suggest".
+- Course documents stay out of the AI-prompts record; the appendix says what the next export must trim.
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then call ExitPlanMode.
+57) I'll do the rest tomorrow since it's late. Let's compact. /compact-handoff
+58) /compact
+59) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres + pgvector, Next 16). Written 2026-11-11, 02:43 EST, week 1 of
+Sprint 3. Week 1's five tasks are built and committed on two local branches; nothing is pushed and no /pre-push
+has run. I stopped for the night; the next step, /pre-push for lane A, waits for my word.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (position, §3 rules, §4 what is left in order,
+§6 quirks, §8 recipes). Then /Users/npien/.claude/plans/warm-sniffing-wreath.md, the approved plan: "Order of
+work" steps 4 to 8 and "For the PR descriptions".
+
+VERIFY REALITY, read-only (no tests; any deviation: stop and show me, do not repair):
+- ~/Development/Jurix: branch feature/US-07-E-clause-questions at d6bd278 (T-127 71d5711, T-129 d6bd278), tree
+  clean, stash 0.
+- Worktree ~/Development/Jurix-b: branch feature/US-03-D-refresh at 6411857 (T-130 a23534a, T-133 part 1 f39b152,
+  T-131 6411857); its status shows only "?? 01_frontend/node_modules", a link.
+- main at bf03dd8; git ls-remote origin refs/heads/main (sandbox off) starts with bf03dd8; gh pr list --repo
+  ShreyAgarwal71/Jurix shows no open PR. New commits on origin are the teammates': report them, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix, jurix_lane_b, postgres; alembic current on the dev
+  database is clause_questions (head).
+- Not re-run now (measured 02:39 EST on these heads): lane A pytest 1202, vitest 371; lane B on jurix_lane_b
+  pytest 1218 passed and 1 skipped, vitest 379; ruff, tsc and eslint clean on both.
+
+CHARTER, in order, each step only on my word:
+1. /pre-push for lane A (high, base main). The live check of 02:28 EST is its runtime proof unless a fix changes
+   code; a new live run needs my go.
+2. Push and open lane A's PR; body: ~/Development/jurix-checks/pr-bodies/pr-body-US-07-E.md, numbers re-checked.
+   I merge and pull.
+3. Lane B after that: STATE §4 lists the steps (main merged in, migration 0021 re-parented, the worktree removed,
+   the dev database upgraded, the case-law step, the page check with me signed in, /pre-push, push, PR).
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host,
+03_documents, teammates' files beyond the plan. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or the certificate key in ~/Downloads/jurix-cert.zip;
+  never write an email address, Clerk id, token or key anywhere.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack. uv:
+  UV_CACHE_DIR="$TMPDIR/uv-cache" uv run --directory /Users/npien/Development/Jurix/02_backend --offline …; lane B's
+  command form is in STATE §8; frontend tools from node_modules/.bin, never npx.
+- No top-level cd: git -C and absolute paths. zsh: quote globs, join grep -c with ';'.
+- A gate run prints failing test names, never only its summary line (STATE §6 says why).
+- I push, merge and pull myself. My decisions go through AskUserQuestion, recommended option first; your own
+  proposals are labelled "I suggest". Course documents stay out of the AI-prompts record.
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+60) Run /pre-push for lane A
+61) push, open pr
+62) /pre-push
+63) Done
+64) Push and open pr
+65) Is there anything else for this week for me? If not, do the full wrapup for this week. Then update statedoc and get ready for compaction.
+66) /compact
+67) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres + pgvector, Next 16). Written 2026-11-11, 06:10 EST, week 1 of
+Sprint 3. Week 1's tasks are merged (PRs #60 and #61) and wrapped up; nothing is in flight.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (position, §3 rules, §4 what was built and what
+is next, §6 known issues, §7 todos, §8 recipes).
+
+VERIFY REALITY, read-only (no tests; any deviation: stop and show me, do not repair):
+- ~/Development/Jurix: branch main at aee05ea, the only local branch, tree clean, stash 0, one worktree (the
+  checkout itself).
+- git ls-remote origin refs/heads/main (sandbox off) starts with aee05ea; gh pr list --repo ShreyAgarwal71/Jurix
+  shows no open PR. New commits on origin are the teammates': report them, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix and postgres only; alembic current on the dev database
+  is corpus_runs_current_through (head).
+- The pane's preview list is empty (both servers stopped).
+- Not re-run now (measured 06:03 EST on aee05ea): pytest 1263, vitest 379; ruff, tsc and eslint clean.
+
+CHARTER, each step only on my word:
+1. Week 2 (11/16 to 11/22) is next: T-128, T-132, T-134, T-135, T-163 (STATE §4 and §7 item 1). I plan a week "as
+   usual": one plan for its tasks in plan mode with reviewers, then Opus subagents build (STATE §8).
+2. The week-7 report (due Sunday 11/15, 11:58 pm) is drafted only if I ask; it is a course document and stays out
+   of the AI-prompts record (STATE §8).
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host,
+03_documents, teammates' files beyond a plan. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or the certificate key in ~/Downloads/jurix-cert.zip;
+  never write an email address, Clerk id, token or key anywhere.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack. uv:
+  UV_CACHE_DIR="$TMPDIR/uv-cache" uv run --directory /Users/npien/Development/Jurix/02_backend --offline …;
+  frontend tools from node_modules/.bin, never npx.
+- No top-level cd: git -C and absolute paths. zsh: quote globs, join grep -c with ';'.
+- A gate run prints failing test names, never only its summary line.
+- I push, merge and pull myself. My decisions go through AskUserQuestion, recommended option first; your own
+  proposals are labelled "I suggest". Course documents stay out of the AI-prompts record.
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+68) What's left for me for this week?
+69) Fetch and pull latest. Lets get ready for week 2 of sprint 3. Don't start planning yet.
+70) Plan week 2 as usual
+71) Looks good. I rejected so we can compact first. /compact-handoff
+72) /compact
+73) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres + pgvector, Next 16). Written 2026-11-16, 11:20 EST, the first
+day of Sprint 3's week 2. The week-2 plan is written and I said "Looks good"; nothing is built, plan mode is on.
+
+READ FIRST, top to bottom:
+1. /Users/npien/Development/Jurix-STATE.md (the position of 09:49 EST, §3 rules, §6 known issues, §8 recipes).
+2. /Users/npien/.claude/plans/warm-sniffing-wreath.md: the week-2 plan and, at its end, the appendix with the
+   handoff notes that plan mode kept out of the state doc and memory.
+
+VERIFY REALITY, read-only (no tests; any deviation: stop and show me, do not repair):
+- ~/Development/Jurix: branch main at c81bc8d, the only local branch, tree clean, stash 0, one worktree.
+- git ls-remote origin refs/heads/main (sandbox off) starts with c81bc8d; gh pr list shows no open PR; the newest
+  CI run on main is green. New commits on origin are the teammates': report them, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix and postgres only; alembic current is
+  account_deletion_143 (head).
+- The pane's preview list has no dev server (one entry named "Browser" without a tab is the pane's own).
+- No ~/Development/Jurix-b or Jurix-c folder yet; the plan file has 806 lines.
+- Not re-run (measured 09:35 EST on c81bc8d): pytest 1308 passed and 25 skipped on the dev database, vitest
+  431; ruff, tsc and eslint clean.
+
+CHARTER, in order:
+1. Present the plan for approval with ExitPlanMode, unchanged (plan mode lets nothing else be written).
+2. On my approval, before any build: sync the state doc and memory from the plan's appendix, and copy the plan
+   to ~/Development/jurix-sprint-3-week-2-plan-2026-11-16.md.
+3. Then the plan's "Order of work" from step 1: three lanes, four Opus subagents from the plan's briefs; you
+   orchestrate, read every diff, show new tests failing first, run the gates and commit by path.
+4. Only on my word each time: the live page check, /pre-push, pushes and PRs. I merge and pull.
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host,
+03_documents, telling teammates anything. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or the certificate key in ~/Downloads/jurix-cert.zip;
+  never write an email address, Clerk id, token or key anywhere.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack. uv:
+  UV_CACHE_DIR="$TMPDIR/uv-cache" uv run --directory /Users/npien/Development/Jurix/02_backend --offline …;
+  frontend tools from node_modules/.bin, never npx.
+- No top-level cd: git -C and absolute paths. zsh: quote globs, join grep -c with ';'.
+- A gate run prints failing test names; the backend suite runs on a fresh database and on the dev database.
+- My decisions go through AskUserQuestion, recommended option first; your own proposals are labelled "I suggest".
+  Course documents stay out of the AI-prompts record.
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then call ExitPlanMode with the plan.
+74) Done.
+75) /verify Lane A
+76) Push and open pr
+77) Let's /compact-handoff first and then compact.
+78) /compact
+79) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres + pgvector, Next 16). Written 2026-11-16, 17:05 EST. Sprint 3's
+week 2 is built: lane A is merged (PR #65); lanes B and C are committed locally and wait for my word.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (the position; §3 rules and decisions; §6 the
+parked findings and the /verify quirk; §7 item 1, what is left and in which order; §8 recipes). The week's plan,
+for a lane's details only: ~/Development/jurix-sprint-3-week-2-plan-2026-11-16.md.
+
+VERIFY REALITY, read-only (no tests; any deviation: stop and show me, do not repair):
+- ~/Development/Jurix: branch feature/US-07-E-clause-question-page at baab1d9 (merged), tree clean; local main at
+  c81bc8d, or 79acf2e once I pulled; 4 local branches, 3 worktrees, stash 0.
+- git fetch origin (sandbox off): origin/main at 79acf2e, CI green; gh pr list: no open PR. Newer commits on
+  origin are the teammates': report them, never pull.
+- ~/Development/Jurix-b: feature/US-03-D-schedule at d2125ce (on 220d4f3), not pushed, not stamped.
+- ~/Development/Jurix-c: feature/US-07-D-cited-passage at 1728c28, 5 commits ahead of origin/main, not pushed.
+  Each worktree shows only its node_modules link as untracked.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix, jurix_lane_b, jurix_lane_c, postgres; alembic
+  current is account_deletion_143 (head). No dev server in the pane's preview list.
+- Not re-run (measured 11/16): lane B vitest 437, pytest 1349 passed and 1 skipped on jurix_lane_b; lane C
+  vitest 468, pytest 1347 and 1 skipped on jurix_lane_c; 3 clause questions in the dev database.
+
+CHARTER, each step only on my word:
+1. Lane B: I type /verify Lane B (you cannot start /verify). You run the wrapper as cron would on a scratch
+   database, read both status pages with me signed in, and stamp d2125ce. Then "push and open the PR", the
+   text shown to me first; I merge.
+2. Lane C: its page check (no model call needed), /pre-push in Jurix-c (fixes are new commits: the branch
+   holds a merge), my /verify Lane C, the stamp, push and PR; merged before 11/23.
+3. The wrap-up (STATE §7, item 1d); T-163 on 11/22; the week-8 report only on my ask.
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host,
+03_documents, telling teammates anything. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never
+  write an email address, Clerk id, token or key anywhere.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack. In a worktree the
+  backend runs with the repo's interpreter and the lane's scratch DATABASE_URL (STATE §8); never npx.
+- No top-level cd except the push form (cd <checkout> && git push …, then cd back). zsh: quote globs.
+- A gate run prints failing test names; a pipeline fix gets its own breaks (jurix-checks/mutate.py).
+- My decisions go through AskUserQuestion, recommended option first; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+80) /verify Lane B
+81) Push and open pr
+82) Merged. Get ready to compact with /compact-handoff
+83) /compact
+84) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres + pgvector, Next 16). Written 2026-11-17, 00:34 EST. Sprint 3's
+week 2: lanes A and B are merged (PRs #65, #66); lane C is committed locally and waits for my word.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (the position; §3 rules and decisions; §6 the
+parked findings and the agent-session quirks; §7 item 1, what is left and in which order; §8 recipes). The week's
+plan, for lane C's details only: ~/Development/jurix-sprint-3-week-2-plan-2026-11-16.md.
+
+VERIFY REALITY, read-only (no tests; any deviation: stop and show me, do not repair):
+- ~/Development/Jurix: branch feature/US-07-E-clause-question-page at baab1d9 (merged), tree clean; local main at
+  c81bc8d, two merges behind origin/main until my pull; 4 local branches, 3 worktrees, stash 0.
+- git fetch origin (sandbox off): origin/main at 75a5a98 (PR #66's merge), CI green; gh pr list: no open PR.
+  Newer commits on origin are the teammates': report them, never pull.
+- ~/Development/Jurix-b: feature/US-03-D-schedule at d2125ce, merged (an ancestor of origin/main).
+- ~/Development/Jurix-c: feature/US-07-D-cited-passage at 1728c28, 5 commits ahead of origin/main and 3 behind,
+  not pushed, not stamped. Each worktree shows only its node_modules link as untracked.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix, jurix_lane_b, jurix_lane_c, postgres; alembic
+  current is account_deletion_143 (head). No dev server in the pane's preview list.
+- Not re-run (measured 11/16): lane C vitest 468, pytest 1347 passed and 1 skipped on jurix_lane_c; 3 clause
+  questions in the dev database.
+
+CHARTER, each step only on my word:
+1. My pull of main (git -C ~/Development/Jurix fetch origin main:main).
+2. Lane C, in Jurix-c: origin/main merged in (the bare git merge; the trial merge is clean), alembic upgrade
+   head on jurix_lane_c, every gate; its page check with me signed in (no model call needed); /pre-push
+   (fixes are new commits: the branch holds merges); my /verify Lane C (you cannot start /verify); the stamp;
+   "push and open the PR", the text shown to me first; I merge, before 11/23.
+3. The wrap-up (STATE §7, item 1c); T-163 on 11/22; the week-8 report only on my ask.
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host,
+03_documents, telling teammates anything. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never
+  write an email address, Clerk id, token or key anywhere; no whole-page screenshot of a signed-in page.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack. In a worktree the
+  backend runs with the repo's interpreter and the lane's scratch DATABASE_URL (STATE §8); never npx.
+- No top-level cd except the push form (cd <checkout> && git push …, then cd back). zsh: quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push.
+- A gate run prints failing test names; a pipeline fix gets its own breaks (jurix-checks/mutate.py).
+- My decisions go through AskUserQuestion, recommended option first; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+85) Pull,  begin lane page check and /pre-push,
+86) /verify lane c
+87) Push and open pr
+88) Merged. Is that everything for week 2 for me?
+89) Done. /compact-handoff
+90) /compact
+91) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres + pgvector, Next 16). Written 2026-11-17, 13:11 EST. Sprint 3's
+week 2 is built, merged (PRs #65, #66, #67) and cleaned up; nothing is in flight.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (the position; §3 rules and decisions; §6 the
+parked findings and the agent-session quirks; §7 item 1, what comes next; §8 recipes). Then, in
+~/.claude/projects/-Users-npien-Development/memory/: jurix-working-style.md (its numbered items) and the newest
+paragraphs of jurix-dev-environment-quirks.md. The memory index holds only pointers now.
+
+VERIFY REALITY, read-only (no tests; any deviation: stop and show me, do not repair):
+- ~/Development/Jurix: branch main at 44aafe6, level with origin/main, tree clean; 1 local branch, 1 worktree,
+  stash 0.
+- git fetch origin (sandbox off): origin/main at 44aafe6 (PR #67's merge), CI green; 32 remote branches;
+  gh pr list: no open PR. Newer commits on origin are the teammates': report them, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix and postgres; alembic current is
+  account_deletion_143 (head). No dev server in the pane's preview list.
+- Not re-run (measured 11/17 on this tree): pytest 1365 passed and 1 skipped on a fresh database, vitest 474;
+  3 clause questions, 23 answers and 72 retrievals in the dev database.
+
+CHARTER, each step only on my word:
+1. Week 3 (11/23 to 11/29) by the Gantt: T-137, T-138 and T-139 (the glossary) and T-140 (the Simple answer
+   style). It begins with my pull and "get ready", then "Plan week 3 as usual" in plan mode (STATE §7, §8).
+2. T-163 is skipped: I folded it into T-164 on 12/03. Do not offer it again.
+3. The week-8 report is drafted (~/Development/jurix-week-8-report.txt, my hand-in by 11/22) and lists my
+   commits through 11/17. Touch it only on my ask.
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host,
+03_documents, telling teammates anything. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never
+  write an email address, Clerk id, token or key anywhere; no whole-page screenshot of a signed-in page.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack; uv runs with
+  UV_CACHE_DIR="$TMPDIR/uv-cache" and --offline; never npx.
+- No top-level cd except the push form (cd <checkout> && git push …, then cd back). zsh: quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push. You cannot start /verify.
+- A gate run prints failing test names; a pipeline fix gets its own breaks (jurix-checks/mutate.py).
+- My decisions go through AskUserQuestion, recommended option first; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+92) Shrey said:
+"Yo I need a small favor,
+	1	Pull the branch I just pushed and run uv run alembic upgrade head.
+	2	Open a contract with flagged clauses and run “Label risky clauses” using Indiana + federal law.
+	3	Check that each flagged clause shows up to 3 relevant sources, or the “No law found” message. Unflagged clauses shouldn’t show law.
+	4	Open a source: confirm its saved passage and “Back to the document” link work.
+	5	Reopen the document: sources should remain without another search.
+	6	Switch to Federal law only and run again: confirm no Indiana sources appear.
+I don’t have the law corpus only you do "
+93) Fix
+94) /pre-push after it gets pushed can I just say to Shrey "All checked and it looks good"
+95) fix the five tests first
+96) /verify
+97) push directly to main
+98) wrap up and /compact-handoff
+99) /compact
+100) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres + pgvector, Next 16). Written 2026-11-20, 15:41 EST. Sprint 3's
+week 2 is on main, with Shrey's PR #68 and our two fix commits on top (pushed straight to main); nothing is in flight.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (the position; §3 rules and the 11/20
+decisions; §6 the parked findings and the agent-session quirks; §7 item 1, what comes next; §8 recipes). Then, in
+~/.claude/projects/-Users-npien-Development/memory/: jurix-working-style.md (its numbered items; 31 is 11/20) and
+the newest paragraphs of jurix-dev-environment-quirks.md.
+
+VERIFY REALITY, read-only (no tests; any deviation: stop and show me, do not repair):
+- ~/Development/Jurix: branch main at 23a9335, level with origin/main, tree clean; 2 local branches (main and
+  fix/US-08-E-law-scope-switch, which is fully in main and mine to delete), 1 worktree, stash 0.
+- git fetch origin (sandbox off): origin/main at 23a9335, CI green; 33 remote branches; gh pr list: no open
+  PR. Newer commits on origin are the teammates': report them, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix and postgres only; alembic current is
+  bbd7acb44d84 (head). No dev server in the pane's preview list; launch.json has 6 entries.
+- Not re-run (measured 11/20 on this tree): pytest 1427 passed and 1 skipped on a fresh database, 1403 and 25
+  on the dev database, vitest 526; 0 risk labels and 0 law lookups in the dev database.
+
+CHARTER, each step only on my word:
+1. Week 3 (11/23 to 11/29) by the Gantt: T-137, T-138 and T-139 (the glossary) and T-140 (the Simple answer
+   style). It begins with my pull and "get ready" (still owed from the pull of 11/20: every route opened once
+   in the pane), then "Plan week 3 as usual" in plan mode (STATE §7, §8).
+2. The week-8 report (~/Development/jurix-week-8-report.txt, my hand-in by 11/22) lacks the two commits of
+   11/20. Touch it only on my ask.
+3. T-163 is skipped (folded into T-164 on 12/03): do not offer it again. What Shrey hears about 11/20 is mine.
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host,
+03_documents, telling teammates anything. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never
+  write an email address, Clerk id, token or key anywhere; no whole-page screenshot of a signed-in page.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack; uv runs with
+  UV_CACHE_DIR="$TMPDIR/uv-cache" and --offline; never npx.
+- No top-level cd except the push form (cd <checkout> && git push …, then cd back). zsh: quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push. You cannot start /verify.
+- Whatever writes during a check runs on a copy of the dev database (STATE §8), never on the dev database.
+- My decisions go through AskUserQuestion, recommended option first; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+101) Pull latest. Week 2 of sprint 3 has completed. Everything should be in now. Now it is time to plan week 3.
+102) i've signed in
+103) Looks good. I rejected so we can compact first. We can get started after that. /compact-handoff
+104) /compact
+105) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres, Next 16). Written 2026-11-23, 00:31 EST. Week 3's plan (the
+glossary, T-137 to T-139; the Simple answer style, T-140) is written and I said "Looks good"; plan mode was still
+on at the compact; nothing of week 3 is built.
+
+READ FIRST, top to bottom: /Users/npien/.claude/plans/warm-sniffing-wreath.md: the plan, its annex and, last, its
+appendix of handoff notes, which is the position. /Users/npien/Development/Jurix-STATE.md was last synced 11/20 and
+is stale where the two differ (its §3, §6 and §8 hold). Then, in
+~/.claude/projects/-Users-npien-Development/memory/: jurix-working-style.md (items 25 to 31) and the newest
+paragraphs of jurix-dev-environment-quirks.md.
+
+VERIFY REALITY, read-only (no tests; any deviation: stop and show me, do not repair):
+- ~/Development/Jurix: main at 121eec1, 2 commits ahead of origin/main (6667e18); 2 local branches (main and
+  fix/US-08-E-law-scope-switch, mine to delete), 1 worktree, stash 0. git status shows one untracked file, in
+  01_frontend/, its name beginning ",findOccurrences(s,T)": expected, removed at the build's first step.
+- git fetch origin (sandbox off): origin/main at 6667e18, its CI red on "ruff format" (expected until I push
+  e3e4921 and 121eec1); 36 remote branches; no open PR. Newer commits on origin are the teammates' (Rachel
+  rewrote main on 11/22): report them, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix and postgres only; alembic current is
+  history_controls_149 (head). No dev server in the pane's preview list; launch.json has 6 entries.
+- The plan file has 1,173 lines and no copy beside the repo yet. Not re-run (measured 11/22 on 121eec1): pytest
+  1424 passed and 25 skipped on the dev database, 1448 and 1 on a fresh one; vitest 543.
+
+CHARTER:
+1. After the verification, present the plan unchanged for my approval (ExitPlanMode).
+2. After my approval, in this order: remove the stray file by its exact name; sync the state doc and memory from
+   the appendix; copy the plan without its appendix to ~/Development/jurix-sprint-3-week-3-plan-2026-11-23.md;
+   then the plan's "Order of work" (fetch first; two lanes).
+3. Each only on my word: the proof run (160 to 200 live model calls), /pre-push, pushes, PRs, the pane's servers.
+NOT unprompted: pulling, pushing, PRs, merges, comments, the host, 03_documents, telling teammates anything. The
+rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never write
+  an email address, Clerk id, token or key anywhere; no whole-page screenshot of a signed-in page.
+- In plan mode only the plan file may be written: no scratch file, no commit.
+- A go for model calls covers only what its question named; a further round needs a new go with its number.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack; uv with
+  UV_CACHE_DIR="$TMPDIR/uv-cache" and --offline; never npx; no top-level cd except the push form; quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push. You cannot start /verify.
+- My decisions go through AskUserQuestion, recommended option first; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then present the plan (ExitPlanMode) and wait.
+
+By the way, I pushed the 2 fix commits.
+106) Let's compact first. /compact-handoff
+107) /compact
+108) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres, Next 16). Written 2026-11-23, 02:15 EST. Sprint 3's week 3
+is built, checked and committed on two unpushed branches; nothing is in flight; /pre-push waits for my word.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (most of all its CURRENT POSITION, §3's last
+two paragraphs, §7 item 1, and in §8 "A week's build and its checks" and "Getting work to GitHub"). Then, in
+~/.claude/projects/-Users-npien-Development/memory/: jurix-working-style.md (items 27 to 33) and the last two
+paragraphs of jurix-dev-environment-quirks.md. The plan is ~/Development/jurix-sprint-3-week-3-plan-2026-11-23.md;
+the two drafted PR texts are in ~/Development/jurix-checks/pr-bodies/.
+
+VERIFY REALITY, read-only (no tests; re-measure, never trust a written count; any deviation: stop and show me,
+do not repair):
+- Lane A, ~/Development/Jurix: branch feature/US-01-I-glossary at 7b389ab, 3 commits ahead of origin/main,
+  tree clean. Lane B, the worktree ~/Development/Jurix-b: feature/US-11-D-answer-style at 2243aa9, 3 ahead;
+  its one untracked entry, 01_frontend/node_modules, is a link and expected.
+- git fetch origin (sandbox off): origin/main and main at 121eec1; 36 remote branches, neither lane among
+  them; no open PR; 4 local branches (fix/US-08-E-law-scope-switch is mine to delete), 2 worktrees, stash 0.
+  Newer commits on origin are the teammates': report them, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix (at history_controls_149, one migration behind
+  lane A's code, expected), jurix_lane_a (glossary_terms), jurix_lane_b (history_controls_149), postgres.
+- No dev server in the pane's preview list; launch.json has 6 entries.
+- Not re-run (measured 11/23 on these heads): lane A pytest 1470 passed and 1 skipped on a fresh database,
+  vitest 591; lane B pytest 1498 and 1, vitest 547.
+
+CHARTER:
+1. After the verification, wait. Each only on my word, one lane after the other (either first): /pre-push,
+   then my own /verify <lane>, then "push and open the PR" with the drafted text shown to me first.
+2. After my merge and pull: the steps of STATE §7 item 1 (the dev database's migration and the glossary
+   seed only on my word).
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host,
+03_documents, telling teammates anything. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never
+  write an email address, Clerk id, token or key anywhere; no whole-page screenshot of a signed-in page.
+- Every backend command on a lane names a scratch database (jurix_lane_a, jurix_lane_b or a fresh copy of
+  dev), never the dev database, which is behind lane A's code.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack; uv with
+  UV_CACHE_DIR="$TMPDIR/uv-cache" and --offline; never npx; no top-level cd except the push form; quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push. You cannot start /verify.
+- A go for model calls covers only what its question named. My decisions go through AskUserQuestion,
+  recommended option first; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+109) Usage limit has reset. Continue
+110) /pre-push lane A
+111) /verify lane A. In parallel, pre-push lane B
+112) Push and open PR for lane A. /verify lane B
+113) push and open pr.
+114) Merged. Pull. Then wrap-up. Is there anything for week 3 of sprint 3 left for me? Finally update state doc and memory.
+115) /compact
+116) /compact
+117) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres, Next 16). Written 2026-11-23, 07:03 EST. Sprint 3's week 3
+is merged (PRs #72, #73) and wrapped up; nothing is in flight; week 4 is next, on my word.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (most of all its CURRENT POSITION, §7 items 1
+to 5, and in §8 "How Noah wants code built", "Planning a week in plan mode" and the note of 11/23 under "Weekly
+individual report"). Then, in ~/.claude/projects/-Users-npien-Development/memory/: jurix-working-style.md (items
+32 to 35) and the last paragraph of jurix-dev-environment-quirks.md.
+
+VERIFY REALITY, read-only (no tests; re-measure, never trust a written count; any deviation: stop and show me,
+do not repair):
+- ~/Development/Jurix: on main at 7a4779f, tree clean; main is the only local branch; 1 worktree, stash 0.
+- git fetch origin (sandbox off): origin/main at 7a4779f; 36 remote branches; no open PR. Newer commits on
+  origin are the teammates': report them and any new migration, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix and postgres only; the dev database at
+  glossary_terms (head), with 44 rows in app.glossary_terms.
+- No dev server in the pane's preview list; launch.json has 6 entries.
+- Not re-run (measured 11/23): pytest 1520 passed and 1 skipped on a fresh database, 1496 and 25 skipped on
+  the dev database; vitest 600.
+
+CHARTER:
+1. Wait for my word. Week 4 is T-141 (11/30), the rest of T-142 (12/1) and T-164 (12/3), planned as usual
+   in plan mode when I say so.
+2. After any pull I ask for: alembic heads first (Khue's T-152 must take glossary_terms as its parent), then
+   STATE §8 "After every pull".
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host, edits
+in 03_documents, a migration or a seed on the dev database, telling teammates anything. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never
+  write an email address, Clerk id, token or key anywhere; no whole-page screenshot of a signed-in page.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack; uv with
+  UV_CACHE_DIR="$TMPDIR/uv-cache" and --offline; never npx; no top-level cd except the push form; quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push. You cannot start /verify.
+- A go for model calls covers only what its question named. My decisions go through AskUserQuestion,
+  recommended option first; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+118) /model claude-fable-5-2
+119) Alright. Last week of sprint 3. Let's finish this weeks work for us first. Plan.
+120) Signed in. Push. Continue checks.
+121) /compact-handoff
+122) /compact
+123) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres, Next 16). Written 2026-11-30, 13:36 EST. Sprint 3's last
+build (T-141, T-142: the "Answer style" setting) is committed and checked on its branch and waits for my word
+for /pre-push; the demo is Friday 12/04.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (most of all its CURRENT POSITION, §7 item 1
+and the last three paragraphs of §4). Then ~/Development/jurix-sprint-3-week-4-plan-2026-11-30.md ("Order of
+work", "The dated steps to the demo", "For the PR description"). Then, in
+~/.claude/projects/-Users-npien-Development/memory/: jurix-working-style.md (items 36, 37) and the last two
+paragraphs of jurix-dev-environment-quirks.md.
+
+VERIFY REALITY, read-only (no tests; re-measure, never trust a written count; any deviation: stop and show me,
+do not repair):
+- ~/Development/Jurix: on feature/US-11-D-answer-setting at e2a9631, tree clean; local branches: that one
+  and main (7b6e534); 1 worktree, stash 0.
+- git fetch origin (sandbox off): origin/main at 7b6e534, CI green; the branch 2 ahead of it and not on the
+  remote; 37 remote branches; no open PR. Newer commits there are the teammates': report them and any new
+  migration, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix, jurix_lane_w4, postgres. The dev database is at
+  feedback_152, one migration behind the branch, so "alembic current" prints no "(head)": expected.
+- No dev server in the pane's preview list; launch.json has 6 entries.
+- Not re-run (measured 11/30): pytest 1554 passed and 1 skipped fresh, 1530 and 25 on a copy; vitest 673.
+
+CHARTER:
+1. Wait for my word. Next by the plan: /pre-push on the branch, my /verify, "push and open the PR" with the
+   text shown first, my merge, the pull, the migration on the dev database, the wrap-up.
+2. Tuesday 12/01 after 03:00 EST, on my word: the December 1 refresh on the dev database, as the plan's
+   dated steps say. Thursday 12/03: T-164.
+3. Mine, open: a line to Khue about the next migration; account deletion (STATE §6).
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, servers, the host, edits
+in 03_documents, a migration, seed or refresh on the dev database, telling teammates anything, drafting a
+weekly report. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never
+  write an email address, Clerk id, token or key anywhere; no whole-page screenshot of a signed-in page.
+- On this branch every backend command names a scratch database in DATABASE_URL (jurix_lane_w4, or a copy
+  from createdb -T jurix): the dev database gets the branch's migration only on my word.
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack; uv with
+  UV_CACHE_DIR="$TMPDIR/uv-cache" and --offline; never npx; no top-level cd except the push form; quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push. You cannot start /verify; a
+  bypass push is mine alone.
+- A go for model calls covers only what its question named. My decisions go through AskUserQuestion,
+  recommended option first, in your own voice; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+124) Prepush go
+125) /verify
+126) Push and open pr
+127) Merged. Pull and update local. What is left for me for this week and for sprint 3 and for final project.
+128) Since the account deletion seems to be a quick fix. Fix it here. For the settings, change it to only apply to reserach answers. Both are quick fixes so fix it now. I talked with the team and we will try to get all code done by wednesday so I can do the integration, then the full pre-push style check for the app and also create the demo script. We will do the rehearsal on thursday and the actual on friday. On thursday, after the code is finalized, I plan to update the remote server to the latest code. Should we present on the website or the local copy? On Friday, I'll add the AI prompts.
+129) pre-push low
+130) /verify
+131) Push and open pr
+132) Merged. Pull and update local. Tell me my schedule for this week. Then,/compact-handoff
+133) /compact
+134) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix
+(github.com/ShreyAgarwal71/Jurix; FastAPI, Postgres, Next 16). Written 2026-11-30, 15:35 EST. Nothing is in
+flight: Sprint 3's last build (PR #76) and two small fixes (PR #77) are on main; the demo is Friday 12/04.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (most of all its CURRENT POSITION, the last
+two paragraphs of §3, §7 item 1). Then ~/Development/jurix-sprint-3-week-4-plan-2026-11-30.md ("The dated
+steps to the demo"). Then, in ~/.claude/projects/-Users-npien-Development/memory/: jurix-working-style.md
+(items 36 to 38) and the last three paragraphs of jurix-dev-environment-quirks.md.
+
+VERIFY REALITY, read-only (no tests; re-measure, never trust a written count; any deviation: stop and show me,
+do not repair):
+- ~/Development/Jurix: on main at 8ca36b9, tree clean, level with origin/main after git fetch origin (sandbox
+  off); 1 worktree, stash 0. The merged fix/account-deletion-key-and-style-hint is still there, locally
+  and on the remote (38 branches), until I run its two deletion commands.
+- GitHub: no open PR; CI on 8ca36b9 (one read). Newer commits on origin/main are the teammates': report them
+  and any new migration, never pull.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix and postgres only; the dev database at
+  answer_style (head), users 13, answers 23, corpus runs 15.
+- No dev server in the pane's preview list; launch.json has 6 entries.
+- Not re-run (measured 11/30 on main's tree): pytest 1558 and 1 skipped fresh, 1534 and 25 on dev; vitest 673.
+
+CHARTER (my schedule of 11/30, STATE §3; each step on my word):
+1. Tuesday 12/01, after 03:00 EST: the December 1 refresh on the dev database, as the plan's dated steps say.
+2. Wednesday 12/02, with the team's code done: the pull and integration, the full check of the app, the demo
+   script, one real deletion of a throwaway account that I make in Chrome.
+3. Thursday 12/03: the rehearsal, and I update the host. Friday 12/04: the demo, the AI prompts on my ask.
+4. Mine, open: whether we present on the website or on the laptop (STATE §7).
+NOT unprompted: pulling, pushing, PRs, merges, comments, /pre-push, live model calls, a request to Clerk,
+servers, the host, edits in 03_documents, a migration, seed or refresh on the dev database, telling teammates
+anything, drafting a weekly report. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never
+  write an email address, Clerk id, token or key anywhere; no whole-page screenshot of a signed-in page.
+- Never print a line that can hold repr(settings) or a secret, and never open the Settings delete dialog
+  while the pane is signed in as me (STATE §6).
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack; uv with
+  UV_CACHE_DIR="$TMPDIR/uv-cache" and --offline; never npx; no top-level cd except the push form; quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push. You cannot start /verify; a
+  bypass push and every branch deletion are mine.
+- A go for model calls covers only what its question named. My decisions go through AskUserQuestion,
+  recommended option first, in your own voice; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then stop and wait for my word.
+135) Sync.
+136) laptop for demo.
+137) It is 12/1 5am. Run the refresh.
+138) Pull. Anything left for today?
+139) I think everyone has pushed. Can you check if all the work has been done? If it has we can begin wednesday work.
+140) /autocompact auto all
+141) While we wait, can you create the sprint 3 script. Same process as before. Creating this shouldn't really need to wait for rachel right?
+142) [image attached]
+Rachel said she's working on fixing AC on this and exact changes will be pushed later. Other than that, I want to pull. Then let's get ready for the check process for the sprint 3. Same as what we did for sprint 2. I want to make sure that all the behaviour works and that all acceptance criterias are met. If it's not, fix it. Before that I want to compact first so /compact-handoff
+143) /compact
+144) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix (github.com/ShreyAgarwal71/Jurix). Written 2026-12-03, 10:47 EST. Every teammate task is on the remote main; nothing since 12/01 is pulled; the demo is Friday 12/04.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (most of all CURRENT POSITION, the end of §3, the last bullet of §6, §7 item 1, §8 "The sprint final check"). Then ~/Development/jurix-demo-script-2026-12-03.md. Then, in ~/.claude/projects/-Users-npien-Development/memory/: jurix-working-style.md (items 20 and 36 to 39) and the last two paragraphs of jurix-dev-environment-quirks.md.
+
+VERIFY REALITY, read-only (no tests; re-measure, never trust a written count; any other deviation: stop and show me, do not repair):
+- ~/Development/Jurix: on main at 3cadc2b, tree clean, 23 behind origin/main (4648313) after git fetch origin (sandbox off); 1 worktree, stash 0; 41 remote branches, none unmerged.
+- GitHub: no open PR; CI on 4648313 green (one read). Newer commits on origin/main: report them and any new migration.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix, jurix_before_refresh (kept) and postgres; the dev database at answer_style (head), users 13, answers 23, corpus runs 18, case-law chunks 2,010.
+- No dev server in the pane's preview list; launch.json has 6 entries.
+- Not re-run (measured 12/01 at 3cadc2b): pytest 1591 and 1 skipped fresh, 1567 and 25 on dev; vitest 694.
+
+CHARTER (my words of 12/03, STATE §3):
+1. Pull. Read the one new migration, problem_reports_156, prove it on a copy, and apply it to the dev database only on my word (a question box that names it). Then every gate (the suite on a copy of dev first).
+2. Get ready for the Sprint 3 final check, the same as Sprint 2's (STATE §8): all behaviour works and all 92 acceptance criteria are met. What is not met gets fixed, teammates' pages included, on one fix branch. Ask my decisions in one question box first.
+3. Then the demo script brought level with PR #83 (steps 12, 15, 17, 20, 22) and the demo's data, with one go for its live calls. The rehearsal and the host's update are mine.
+
+NOT unprompted: pushing, PRs, merges, comments, /pre-push, live model calls, a request to Clerk, servers, the host, edits in 03_documents, a migration or seed on the dev database, telling teammates anything, drafting a weekly report. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key in ~/Downloads; never write an email address, Clerk id, token or key anywhere; no whole-page screenshot of a signed-in page.
+- Never print a line that can hold repr(settings) or a secret, and never open the Settings delete dialog while the pane is signed in as me (STATE §6).
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack; uv with UV_CACHE_DIR="$TMPDIR/uv-cache" and --offline; never npx; no top-level cd except the push form; quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push. You cannot start /verify; a bypass push and every branch deletion are mine.
+- A go for model calls covers only what its question named. My decisions go through AskUserQuestion, recommended option first, in your own voice; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then go on with charter step 1 and stop at its question box.
+145) Fable limit reset continue
+146) Fix the edge cases too.
+147) while doing that can you have a subagent update the script if it needs any changes
+148) /verify
+149) push and open pr. with this, the code base is stable right? if we don't find any bugs during the script then this might be the last push as after the sprint 3 demo, we are not supposed to introduce major changes to the code.
+150) I merged. Pull. Then/compact-handoff
+151) /compact
+152) You work with Noah Pien (Purdue CS 30700, Team 8) on Jurix, a legal-research web app: repo ~/Development/Jurix (github.com/ShreyAgarwal71/Jurix). Written 2026-12-03, 14:08 EST. The Sprint 3 final check is merged (PR #84) and pulled; the demo is Friday 12/04, and after it no major code change.
+
+READ FIRST, top to bottom: /Users/npien/Development/Jurix-STATE.md (most of all CURRENT POSITION, the end of §3, the last five bullets of §6, §7 items 1 and 4). Then ~/Development/jurix-demo-script-2026-12-03.md. Then, in ~/.claude/projects/-Users-npien-Development/memory/: jurix-working-style.md (items 38 to 40) and the last two paragraphs of jurix-dev-environment-quirks.md.
+
+VERIFY REALITY, read-only (no tests; re-measure, never trust a written count; any other deviation: stop and show me, do not repair):
+- ~/Development/Jurix: on main at fe4590e = origin/main after git fetch origin (sandbox off), tree clean; 2 worktrees (~/Development/Jurix-fix on fix/sprint-3-final-check at e227b1c); stash 0; 43 remote branches, none unmerged.
+- GitHub: no open PR; CI on fe4590e green (one read). Newer commits on origin/main: report them and any new migration.
+- Docker (sandbox off): jurix-db-1 healthy; databases jurix, jurix_before_refresh (kept), jurix_check_api, jurix_copy_fc, jurix_fresh_fc, postgres; dev at problem_reports_156 (head), users 13, documents 8, answers 23, clause_risks 0, evaluation_runs 2.
+- No dev server in the pane's preview list; launch.json has 7 entries.
+- Not re-run (12/03 13:45, same tree): pytest 1661 and 1 skipped fresh, 1637 and 25 on a copy; vitest 816.
+
+CHARTER (STATE §7 item 1; each step on my word):
+1. One question box: the wrap-up, step by step (STATE §7 item 1 lists it); the go for the demo's live calls (about 150, about 120 of them the evaluation run); how criterion 28 is shown (STATE §6).
+2. The demo's data on the dev database as the script's "Prepared before the demo" lists it, the API started from main. Then tell me what is ready and what is still mine to prepare.
+3. The rehearsal and the host's update are mine; a bug it finds gets a branch and the usual pipeline. The AI-prompts export waits for my ask.
+NOT unprompted: pushing, PRs, merges, comments, /pre-push, live model calls, a request to Clerk, servers, the host, edits in 03_documents, a migration, seed or dropped database, telling teammates anything, drafting a weekly report. The rest: STATE §3.
+
+RULES THAT BITE FIRST:
+- Never open, print or edit Jurix/.env, 01_frontend/.env.local or a certificate key; never write an email address, Clerk id, token or key; no whole-page screenshot of a signed-in page.
+- Never print a line that can hold repr(settings) or a secret; never open the Settings delete dialog or an /authentication page in the pane; on Past searches pick rows with JavaScript, not find (STATE §6).
+- Sandbox off only for localhost, Docker, GitHub, GenAI, the host and next build --webpack; uv with UV_CACHE_DIR="$TMPDIR/uv-cache" and --offline; never npx; no top-level cd except the push form; quote globs.
+- Read the clock at the start of a turn; fetch again before a stamp or a push. You cannot start /verify; a bypass push and every branch deletion are mine. Subagents run on Opus.
+- A go for model calls covers only what its question named. My decisions go through AskUserQuestion, recommended option first, in your own voice; your proposals are labelled "I suggest".
+
+FIRST MOVE: run the verification, summarize in 5 lines at most, then put charter step 1's question box and stop at it.
+153) Currently working on the demo with the team. I need two things from you. First, there's a new push with a custom landing page. I pulled it but the animations are not working for some reason. Second, I need you to clean up my personal account so that it only contains stuff we need for this demo. For example, the current matters and documents contain stuff from previous demos. Can you set it up so that I can get going immediately for this upcoming demo.
+154) We are currently using this script:
+
+1. Upload a contract (Shrey)
+   * Open Documents from the header and scroll to bottom.
+      * AC 36: Each card shows the document's stage and how many clauses are explained, labelled and flagged.
+   * Scroll back up, under “Upload a document,” choose `synthetic-lease.txt` and click “Upload document.”
+      * AC 32: The button reads “Extracting text…,” then “Document uploaded.” appears, and the new card reads “Ready.”
+2. Explain clauses in the background (Shrey)
+   * Open the new card by clicking “Open”, click “Explain clauses,” and go straight back to Documents.
+      * AC 33: The card reads “Explaining clauses (n of 34)” and counts up without a reload.
+      * AC 34: The job keeps running while you're on another page, and the card shows the current stage.
+   * Wait until the card reads “Ready.”
+      * AC 36: The card reads “34 clauses · 34 explained.”
+3. Interrupted job (Shrey)
+   * Open the interrupted lease's card.
+      * AC 35: The card reads “Failed: Processing stopped because the server restarted. Try again.” and the page offers “Try again.”
+   * Click “Try again.”
+      * AC 35: The job picks up from the clauses already explained and ends at “Ready.”
+      * AC 89: The message says what failed and ends with the next step. A failure that may pass on a retry ends with “Try again.” and shows the button.
+4. Risk labels and the law under a clause (Shrey)
+   * Paste the five-clause text titled “Five clauses,” save it, open it, choose “Indiana + federal law,” and click “Label risky clauses.”
+      * AC 33: The stage reads “Labelling clauses (0 of 5).”
+      * AC 24: “Labelled n of 5 clauses” shows while it runs, then “5 of 5 clauses flagged.”
+      * AC 21: Each clause gets its own category label and no other.
+      * AC 22: Each label is an AI-written badge. Its reason is 25 words or fewer, quotes the clause, and is set apart from the clause text.
+      * AC 27: Each flagged clause lists up to three sources, each with its citation and a one-line excerpt, and each opens its source page.
+5. Federal scope and no law found (Shrey)
+   * Choose “Federal law only” and click “Find law in selected jurisdiction.”
+      * AC 29: Every source is federal, or the “No law found” sentence appears.
+   * Open “Gym membership” (prepared by hand) and choose “Federal law only.” (Doesn’t work)
+      * AC 28: When no source passes, the section reads “No law found in your jurisdiction for this clause type.”
+6. Saved labels and the flagged filter (Shrey)
+   * Open the prepared lease and reload.
+      * AC 26: The labels show right away with no progress line, and the page reads “All 34 clauses checked.”
+      * AC 23: A clause with none of the five risks has no label.
+      * AC 30: An unflagged clause has no law section.
+      * AC 31: The same sources show right away, and no new lookup runs.
+   * Tick “Flagged clauses only,” then untick it.
+      * AC 25: Only flagged clauses show, in document order. Unticking shows every clause again.
+   * Open “What the five risk categories mean.”
+      * AC 26: Each category is explained in one sentence.
+7. Clause questions (Noah)
+   * On Federal law : On clause 4, read “Questions about this clause.”
+      * AC 44: Earlier questions and their answers are listed newest first and stay after a reload.
+      * AC 43: The federal-only question reads “Jurix cannot answer this from federal law alone,” gives the reason, and has no partial answer.
+   * Ask “Why?”
+      * AC 45: A question under 5 characters is refused with “Write a question of 5 to 500 characters. Yours has 4.”
+   * Ask the clause question with “Indiana + federal law” and wait.
+      * AC 40: The clause shows in its own quote block, then an AI-written answer of 150 words or fewer with its word count.
+      * AC 41: Every sentence ends with a citation marker.
+      * AC 42: “Checked” shows the sentences kept, the sentences removed and the citations removed, as on research answers.
+   * Click marker [1], then “Open the full text,” then “← Back to the document.”
+      * AC 41: The marker opens the cited passage, and the full text is a source from the chosen jurisdiction.
+      * AC 55: The source page shows the passage first, under “Cited passage.”
+8. Glossary in explanations and rating (Noah / Khue)
+   * Hover an underlined term in a clause's explanation.
+      * (Noah) AC 57: Legal terms have a dotted underline and show a “Glossary” tooltip. Clause text and quoted statutes are never underlined.
+      * (Noah) AC 58: A term is underlined only where it first appears.
+   * Click “👍 Helpful” under that explanation.
+      * (Khue) AC 79: The rating is saved at once, and “Thanks for the feedback” appears.
+9. Rename and delete a document (Shrey)
+   * Open Parking document and duplicate the tab. In the first tab, go back to the list.
+   * Click “Rename,” clear the title and save, then paste the 121 characters and save.
+      * AC 39: An empty title shows “Title is required.” and 121 characters show “Title must be at most 120 characters.” Nothing changes.
+   * Type “Parking agreement,” save, reload the second tab, and open the deposit matter's documents.
+      * AC 37: The new title shows on the list, on the document page and on the matter.
+   * Click “Delete,” then “Cancel.” Click “Delete” again, then “Delete document.” Reload the second tab and reopen the matter.
+      * AC 38: Delete asks first, and Cancel keeps the document. Confirming removes it from the list, its address shows “Document not found,” and the matter no longer lists it.
+10. Answer style setting (Noah)
+   * In Settings, choose “Simple” under “Answer style,” save and reload.
+      * AC 60: “Simple” is still selected after the reload, and the hint says the style only applies to new answers.
+11. Simple answer (Noah)
+   * Open the “Security deposit” matter, click “Open this request's results and answer,” then click “Get an answer →” and wait.
+      * AC 60: Under “Checked,” the answer names its style: “Style: Simple · n words · longest sentence: m words.”
+      * AC 61: The answer is 120 words or fewer, and no sentence is over 25 words.
+      * AC 62: Every sentence still has a citation marker, and the “Checked” line is there.
+12. Cited passage and copy citation (Noah / Rachel)
+   * Click marker [1].
+      * (Noah) AC 51: A popover shows the exact cited passage under “Cited passage,” with its citation and “Open the full text.”
+   * Click “Open the full text.”
+      * (Noah) AC 52: The source page shows the passage first, then the whole section under “Full text · not AI-generated.”
+      * (Noah) AC 46: Under the title, the page shows when the corpus was last refreshed and what it is current through.
+   * Click “Jump to the passage.”
+      * (Noah) AC 53: The full text scrolls to the passage and highlights it.
+   * Click “Copy citation” and paste it into the address bar.
+      * (Rachel) AC 18: “Copied” appears, and the clipboard holds the Bluebook citation, for example “Ind. Code § 32-31-3-12 (2026).”
+13. Results source line (Noah)
+   * Click “← Back to the answer,” then “Back to results.”
+      * AC 47: Each hit's source line shows the last-refreshed date and the “current through” date.
+   * Click “Open source →” on a hit.
+      * AC 54: The page shows the hit's passage first, in a quote block under “Passage this search matched.”
+14. Glossary in answers (Noah)
+   * Click “← Back to the results,” then “Get an answer →,” and hover an underlined term.
+      * AC 56: Terms have a dotted underline and a “Glossary” tooltip of 40 words or fewer.
+      * AC 58: A repeated term is underlined only where it first appears.
+   * Click “Glossary” in the footer and type “lease” in the search box.
+      * AC 59: Every term is listed alphabetically with its definition, and the search narrows the list as you type: “Showing n of 44 terms.”
+15. Answer citations and feedback (Rachel / Khue)
+   * Go back to the answer and click “Copy citation” on the first source.
+      * (Rachel) AC 19: Each source has “Copy citation,” in the same Bluebook form.
+   * Click “👎 Needs improvement,” pick “Hard to understand,” enter the comment “Too long for me,” and click “Send feedback.”
+      * (Khue) AC 79: There are five reasons and an optional comment of up to 500 characters, and sending shows “Thanks for the feedback.”
+   * Reload, then click “👍 Helpful.”
+      * (Khue) AC 80: Your choice stays highlighted, and the new rating replaces the old one instead of adding a second.
+      * (Khue) AC 81: The answer text, its citations and the “Checked” line don't change.
+16. Past searches and Run again (Khue)
+   * Open Past searches. Click "▾" in the header, then "Past searches." Each row shows the first line of the description, the outcome ("Answered," "No answer" or "Not finished"), the scope and the date (AC 69).
+      * AC 69: Requests are listed newest first, each with its first line, outcome, scope and date.
+   * Open a request that has an answer. Click "Open" on the deposit request: 12/3, 2:21 PM, "Answered." It opens the saved answer (AC 70). Press the browser's Back button.
+   * Open a request that has no answer. Click "Open" on the family-leave request: 12/3, 2:31 PM, "Federal law only," "Not finished." It opens the results, because there's no answer (AC 70). Press Back.
+      * AC 70: “Open” shows the saved answer if there is one, and the results if not.
+   * Run again on the changed search. Click "Run again" on 11/6, 3:23:36 PM, "No answer." The page scrolls to "Original results" and "New results" side by side. Point at moved, appeared, and disappeared portions. This search was first run before the December 1 refresh. Then go back to Past searches.
+      * AC 71: The new run shows beside the original in two columns, with “Moved,” “Appeared” and “Disappeared” marked.
+   * Run again on the unchanged search. Click "Run again" on 11/6, 3:24:27 PM, "Not finished." The page says "Same results as the original run" (AC 72).
+      * AC 72: The page says “Same results as the original run.”
+17. Copy sources and export a matter (Rachel)
+   * On the deposit matter, click “Copy all sources” and paste into the address bar.
+      * AC 20: One citation per line, each source once, statutes first, then cases.
+   * Click “Export.”
+      * AC 16: Everything shows under the matter's name, grouped by type, with “Research, not legal advice.” at the top and bottom.
+   * Click “Export as PDF,” cancel the print dialog, and go back to the matter.
+      * AC 17: The print preview shows only the matter's content, with no header, menu or buttons.
+   * Open the empty matter.
+      * AC 20: The button is disabled and reads “No sources to copy.”
+18. Header, footer and theme (Rachel)
+   * Click each header link, then “Research terms” in the footer, then a source page.
+      * AC 1: Every page has the same header with the same links in the same order, “Admin” for administrators, then your name and “Sign out.”
+      * AC 4: Every footer has “Research, not legal advice.” and a “Research terms” link.
+   * In Settings, save “Light”, open the header pages again, then switch back to “System”. ~~Open the terms page, Admin and a document, then set the theme back to “System.”~~
+      * AC 5: Dark applies on every page from the first paint, with no flash.
+19. Shared page design (Rachel)
+   * On each page, point out the same width, the same heading style, the step bar at the top, and the main action in the same place at the bottom.
+⇒ Click "Research" in the header. The page is "Start your research," and "Describe" is highlighted in the step bar.
+⇒ Click Matters → "Security deposit" → "Research answer." The page is "What the law says," and "Answer" is highlighted. This opens the stored answer, so it doesn't call the model.
+⇒ Go back to the matter and click "Open this request's results and answer." The page is "Research results," and "Results" is highlighted. This runs the search again, which doesn't call the model.
+⇒ Click "Edit facts" at the bottom. "Review facts" is highlighted. Don't save anything here.
+      * AC 9: The research pages share one width, heading style and step bar, and the main action is in the same place.
+   * Point out the same inputs and labels, and that all four main buttons have the same style.
+⇒ Open the research form's "Save research request," the upload box on Documents ("Upload document"), Matters → "New matter" ("Save matter"), and Settings ("Save").
+      * AC 6: The forms share inputs, labels and error texts, and every primary button has the same style.
+   * Click "Jurix" to go home.
+⇒ Point at "Research," "Documents" and "Matters" in the header, then at the tiles "Start research," "Your research results" and "Upload a document.”
+      * AC 7: Research, Documents and Matters are one click away in the header, and the home tiles lead there too.
+   * Open Admin's “Statute status,” a source page, and Matters, none of these pages have a unique look of their own
+      * AC 10: The admin pages and the source page use the same tables, cards and badges as the matter board.
+20. Keyboard (Rachel)
+   * Reload the research form, press Tab once, then Return.
+      * AC 14: The first Tab shows “Skip to content,” and Return moves focus past the header.
+   * Tab through the form, fill it in, then press Return on “Save research request.”
+      * AC 11: Every control shows a visible focus ring in reading order, and Return submits the form so the facts appear.
+   * On the deposit matter, click “Delete” on the note, press Tab three times, then Escape.
+      * AC 12: Focus stays inside the dialog, and Escape closes it without deleting.
+21. Delete a research request (Khue)
+   * In Past searches, open the request from step 20, duplicate the tab and go back. Do the same with an old answered request.
+   * Click “Delete” on each and confirm with “Delete research request,” then reload the two duplicated tabs.
+      * AC 74: Delete asks first, then shows “Research request deleted.” and the request leaves the list. Its address shows “Research request not found,” and its answer shows “Answer not found.”
+22. Phone and tablet widths (Rachel)
+   * In developer tools at 375 px, open the home page, click “Menu,” check the links, and close it.
+      * AC 3: The navigation collapses into “Menu” with every link and “Sign out,” and the header doesn't scroll sideways.
+   * Open the Admin → Scroll Down → Side Scroll
+      * AC 13: No page scrolls sideways, lists become cards, and tables scroll inside their own box.
+   * At 768 px, and everything is readable and doesn’t overlap
+      * AC 15: The pages are readable without zooming, nothing overlaps, and every list button is at least 44 px.
+23. Corpus refresh status (Noah)
+   * Open Admin's “Statute status” and show the line above the table and the first two runs.
+      * AC 49: The page shows the next scheduled refresh, that it runs monthly, and the last successful refresh.
+      * AC 48: The latest run shows its date, its outcome, how many sections were added and removed, and what it is current through.
+      * AC 50: A failed run stays in the history with its step and reason.
+   * Click the "Case-law status" tab. In the first row, the December 1 run added 27, removed 0, and is current through "November 30, 2026, the newest opinion's date." So it shows the same details as the statutes (AC 48).
+      * AC 48: Opinion runs show the same details.
+   * Click "▾" → "Research results" and open the family-leave search: 12/3, 2:31 PM, "Federal law only." It lists U.S. Code sections. Say that this search ran after the failed refresh, so the law from before the failure can still be searched (AC 50).
+      * AC 50: The law from before the failed run can still be searched.
+24. Answer style readability (Noah)
+   * In Admin, open the newest evaluation run and find the style table.
+      * AC 63: Each case shows a Flesch-Kincaid grade for both styles. The averages row comes last, with “The Simple average is lower than the Detailed one.”
+25. Feedback for admins (Khue)
+   * Open the “Feedback” tab.
+      * AC 82: The tab shows rating totals by type, a count for each reason, and the latest 50 ratings with dates and links, and no email addresses.
+   * Click the rating from step 8, then “Back to feedback.”
+      * AC 83: A rating on an explanation names the document's title and the clause number.
+26. Error messages (Shrey)
+   * Open documents and Upload `not-a-pdf.pdf`.
+      * AC 89: An error you can fix says what to change: “Upload failed: unsupported file type. Choose a PDF, DOCX, or TXT file.”
+   * Go to `/sources/999999999`, then `/research/review/does-not-exist`.
+      * AC 91: Missing items show specific messages, “Source not found” and “Research request not found,” not a generic error.
+      * AC 92: Messages are complete sentences with no codes. The code and request ID appear below as a small reference line, and forms state the field and its limit the same way.
+   * Go to Documents, use Inspect tool on Chrome, then in the Network tab set "No throttling" to "Offline," rename a document and click "Save title" to get the "could not be reached" message, set it back to "No throttling," click "Try again," and rename the document back.
+      * AC 90: “Jurix could not be reached. Check your connection and try again.” appears with a “Try again” button.
+27. Another account's document (Noah)
+   * Copy the prepared lease's address in Window A and paste it in Window B.
+      * AC 45: Another account's document shows “Document not found.”
+28. Report a problem (Khue)
+   * In Window B, click “Report a problem” in the footer and read the fields.
+      * AC 84: The form is prefilled with the page address, time, browser, and the last failed request's code and ID, all visible, plus a “Description” box.
+   * Enter “Broken” and click “Send report.”
+      * AC 86: A description under 10 characters is refused, and your text is kept.
+   * Enter the report text, click “Send report,” then “Close.”
+      * AC 85: “Report sent. Reference R-n.” appears.
+   * Open “My reports” in Settings.
+      * AC 87: The report is listed with its reference, date and status, “Open.”
+29. Resolve a report (Khue)
+   * In Window A, open Admin's “Problem reports,” open the newest report, and click “Resolved.”
+      * AC 88: Reports are listed newest first with their context. “Resolved” shows “R-n resolved.” and removes the report from the open list.
+   * Read “My reports” in Window B.
+      * AC 88: The status is now “Resolved.”
+30. Pause history (Khue)
+   * In Window B, turn on “Pause history recording” in Settings. Run pause text 1 through to the search, duplicate the tab, and open Past searches.
+      * AC 76: The form shows “History recording is paused,” and the request isn't in Past searches.
+   * Save pause text 2 and reload the duplicated tab.
+      * AC 77: Once the next request starts, the paused request's address shows “Research request not found.”
+   * Turn recording back on, run pause text 3, and open Past searches.
+      * AC 78: The new request shows in Past searches again.
+31. Clear all history (Khue)
+   * In Past searches, click “Clear all history,” read the dialog, and confirm.
+      * AC 75: The dialog says how many requests will be deleted and how many saved ones are kept. Afterward, every unsaved request is gone, and the saved one stays, marked “Saved in <matter>.”
+32. Delete an account (Khue / Rachel)
+   * In Settings, click “Delete my account” and read the list.
+      * (Khue) AC 64: The dialog lists what will be removed, with counts.
+   * Type lowercase “delete,” then uppercase “DELETE” DON’T DELETE ACCOUNT HERE
+      * (Khue) AC 65: The button stays disabled until exactly “DELETE” is typed.
+   * Click “Cancel”.
+      * (Khue) AC 66: Nothing changes, and you're still signed in with all your data.
+   * Open the dialog again, type “DELETE,” and confirm.
+      * (Khue) AC 67: You're signed out to the landing page, which says “Your account and its data were deleted.”
+   * Open “Research terms” in the footer.
+      * (Rachel) AC 2: Signed out, the header shows “Sign in” and no account links.
+33. Fresh account and empty screens (Khue / Rachel)
+   * Sign in and create account with Google using the same account, accept the terms, and skip the tour.
+      * (Khue) AC 68: The terms page comes first, and the account starts fresh.
+   * Open Matters, Documents and Past searches.
+      * (Khue) AC 68: The account has no matters, documents or past searches.
+      * (Khue) AC 73: Past searches shows “You have no past searches yet.” and “Start a new research request.”
+      * (Rachel) AC 8: Each empty screen has one sentence and one action button, in the same style.
+34. Run all tests `bash ~/Development/jurix-checks/run_all_tests.sh`
+
+CODE COVERAGE REPORT?
+
+I need you to replace only the document/matter/research names with the new ones. I also need you to add the family leave search back into my account. Also, I used the documents/matters/etc again so reset the stuff back for tomorrows demo
+155) Can you check if the account is prepped for the demo. I've started the local backend and frontend on my own terminals.
+156) /export-transcript
+
+***********************************************************************
+
+SHREY:
+(1-132 as recorded in Shrey.txt under "Sprint 3:", each prompt in full)
+1) Let's do what we've been doing in the last two chats, but for Sprint 3. Here is the Sprint 3 planning document.
+
+Attachment: 07 Sprint 3 Planning Document Group 8 • Jurix 4128cc12b8bf80feb323fe338a3ef6c6.md
+2) Let's start with that, then.
+3) I've reviewed it. It looks good; let's push this out.
+4) Undo the whole thing and take your name off the branch and anywhere else you snuck it in.
+5) Okay, let's move on to the rest of our tasks for this week. What's first on the agenda?
+6) Okay, walk me through each step and explain what's going on and how it's being done.
+7) Done. Next.
+8) Attachment: Pasted text.txt
+9) Good. Next.
+10) Done. Next.
+11) Done. Next.
+12) Done.
+13) Done. Next.
+14) Done. Try it.
+15) Let's do it.
+16) Next.
+17) Done. Next.
+18) (jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend % cd /Users/home/Jurix/02_backend
+
+uv run python -m app.services.measure_classification
+
+=== synthetic-lease.txt: 34 clauses ===
+Classifying positions 1–10...
+Position 1: correct; expected=none, actual=none
+Position 2: correct; expected=none, actual=none
+Position 3: correct; expected=none, actual=none
+Position 4: correct; expected=none, actual=none
+Position 5: correct; expected=none, actual=none
+Position 6: correct; expected=none, actual=none
+Position 7: correct; expected=none, actual=none
+Position 8: correct; expected=none, actual=none
+Position 9: correct; expected=none, actual=none
+Position 10: correct; expected=none, actual=none
+Classifying positions 11–20...
+Batch failed: InvalidClassificationReply. These clauses remain unevaluated.
+Classifying positions 21–30...
+Position 21: correct; expected=none, actual=none
+Position 22: correct; expected=none, actual=none
+Position 23: correct; expected=none, actual=none
+Position 24: correct; expected=unilateral_amendment, actual=unilateral_amendment
+Reason: Landlord can change building rules via "the Landlord may change with 30 days' notice"
+Position 25: correct; expected=none, actual=none
+Position 26: correct; expected=none, actual=none
+Position 27: correct; expected=none, actual=none
+Position 28: correct; expected=none, actual=none
+Position 29: correct; expected=none, actual=none
+Position 30: correct; expected=none, actual=none
+Classifying positions 31–34...
+Position 31: correct; expected=none, actual=none
+Position 32: correct; expected=none, actual=none
+Position 33: correct; expected=none, actual=none
+Position 34: correct; expected=none, actual=none
+
+=== synthetic-terms-of-service.txt: 40 clauses ===
+Classifying positions 1–10...
+Position 1: correct; expected=none, actual=none
+Position 2: correct; expected=none, actual=none
+Position 3: correct; expected=none, actual=none
+Position 4: correct; expected=none, actual=none
+Position 5: correct; expected=none, actual=none
+Position 6: correct; expected=none, actual=none
+Position 7: correct; expected=none, actual=none
+Position 8: correct; expected=none, actual=none
+Position 9: correct; expected=none, actual=none
+Position 10: correct; expected=none, actual=none
+Classifying positions 11–20...
+Position 11: correct; expected=none, actual=none
+Position 12: correct; expected=none, actual=none
+Position 13: correct; expected=none, actual=none
+Position 14: correct; expected=none, actual=none
+Position 15: correct; expected=none, actual=none
+Position 16: correct; expected=none, actual=none
+Position 17: correct; expected=none, actual=none
+Position 18: correct; expected=auto_renewal, actual=auto_renewal
+Reason: Subscription "renews automatically" at the end of each billing period.
+Position 19: correct; expected=none, actual=none
+Position 20: correct; expected=none, actual=none
+Classifying positions 21–30...
+Batch failed: InvalidClassificationReply. These clauses remain unevaluated.
+Classifying positions 31–40...
+Position 31: correct; expected=none, actual=none
+Position 32: correct; expected=liability_waiver, actual=liability_waiver
+Reason: excludes liability for "indirect,
+incidental, special or consequential damages"
+Position 33: correct; expected=liability_waiver, actual=liability_waiver
+Reason: caps total liability to "the greater of $100 or the fees you paid us"
+Position 34: correct; expected=none, actual=none
+Position 35: correct; expected=mandatory_arbitration, actual=mandatory_arbitration
+Reason: requires resolving disputes by "binding individual arbitration instead of in court"
+Position 36: correct; expected=none, actual=none
+Position 37: correct; expected=none, actual=none
+Position 38: correct; expected=none, actual=none
+Position 39: correct; expected=none, actual=none
+Position 40: correct; expected=unilateral_amendment, actual=unilateral_amendment
+Reason: allows changes where "We may change these Terms from time to time"
+
+=== Overall results ===
+evaluated: 54
+correct: 54
+missed: 0
+false_labels: 0
+wrong_categories: 0
+failed_clauses: 20
+Accuracy on evaluated clauses: 100.0%
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend %
+19) Make sure I made the right changes, then I'll test the command you gave me.
+20) (jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend % >....
+    batch = [c for c in clauses if start <= c.position <= end]
+    selected.append((filename, batch, expected))
+
+client = dataclasses.replace(
+client_from_settings(),
+timeout_seconds=60.0,
+wait_ceiling=None,
+)
+raise SystemExit(0 if measure(client, selected) else 1)
+PY
+
+=== synthetic-lease.txt: 10 clauses ===
+Classifying positions 11–20...
+Validation detail: Position 18: invalid label (label: value_error).
+Batch failed: InvalidClassificationReply. These clauses remain unevaluated.
+
+=== synthetic-terms-of-service.txt: 10 clauses ===
+Classifying positions 21–30...
+Validation detail: Position 30: invalid label (quote: missing).
+Batch failed: InvalidClassificationReply. These clauses remain unevaluated.
+
+=== Overall results ===
+evaluated: 0
+correct: 0
+missed: 0
+false_labels: 0
+wrong_categories: 0
+failed_clauses: 20
+Accuracy unavailable: no clauses were evaluated.
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend %
+21) Do all that for me this time, please.
+22) (jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend % >....
+    batch = [c for c in clauses if start <= c.position <= end]
+    selected.append((filename, batch, expected))
+
+client = dataclasses.replace(
+client_from_settings(),
+timeout_seconds=60.0,
+wait_ceiling=None,
+)
+raise SystemExit(0 if measure(client, selected) else 1)
+PY
+
+=== synthetic-lease.txt: 10 clauses ===
+Classifying positions 11–20...
+Position 11: correct; expected=none, actual=none
+Position 12: correct; expected=none, actual=none
+Position 13: correct; expected=auto_renewal, actual=auto_renewal
+Reason: The lease "renews for another twelve months" unless notice is given.
+Position 14: correct; expected=none, actual=none
+Position 15: correct; expected=none, actual=none
+Position 16: correct; expected=none, actual=none
+Position 17: correct; expected=none, actual=none
+Position 18: correct; expected=none, actual=none
+Position 19: correct; expected=none, actual=none
+Position 20: correct; expected=none, actual=none
+
+=== synthetic-terms-of-service.txt: 10 clauses ===
+Classifying positions 21–30...
+Validation detail: Position 30: invalid label (label: Value error, A none result must have an empty reason and quote.).
+Batch failed: InvalidClassificationReply. These clauses remain unevaluated.
+
+=== Overall results ===
+evaluated: 10
+correct: 10
+missed: 0
+false_labels: 0
+wrong_categories: 0
+failed_clauses: 10
+Accuracy on evaluated clauses: 100.0%
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend %
+23) Do that, run the test, and then make the right fixes.
+24) Great, let's move forward, then.
+25) Done. Next.
+26) Done. Next.
+27) (jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend % cd /Users/home/Jurix/02_backend
+
+uv run python - <<'PY'
+from app.services.clause_classification import classification_client
+from app.services.measure_classification import load_extra_cases, measure
+
+samples = load_extra_cases()
+client = classification_client()
+raise SystemExit(0 if measure(client, samples) else 1)
+PY
+
+=== extra: non_compete: 1 clauses ===
+Classifying positions 1–1...
+Position 1: correct; expected=non_compete, actual=non_compete
+Reason: The clause states the employee "must not work for" a competing business.
+
+=== extra: confidentiality_only: 1 clauses ===
+Classifying positions 1–1...
+Position 1: correct; expected=none, actual=none
+
+=== extra: property_use_only: 1 clauses ===
+Classifying positions 1–1...
+Position 1: correct; expected=none, actual=none
+
+=== extra: non_compete_negated: 1 clauses ===
+Classifying positions 1–1...
+Position 1: correct; expected=none, actual=none
+
+=== Overall results ===
+evaluated: 4
+correct: 4
+missed: 0
+false_labels: 0
+wrong_categories: 0
+failed_clauses: 0
+Accuracy on evaluated clauses: 100.0%
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend %
+28) Okay, let's get on it. We can take slightly larger steps from now on, by the way.
+29) Shoot, I forgot: get Docker and this project up and running again for me.
+30) (jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend % cd /Users/home/Jurix/02_backend
+
+uv run ruff check --fix app/models/clause_risk.py app/models/**init**.py
+uv run ruff format app/models/clause_risk.py app/models/**init**.py
+
+uv run alembic revision --autogenerate \
+ -m "Add clause classification completion and risk labels"
+All checks passed!
+2 files left unchanged
+INFO [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO [alembic.runtime.migration] Will assume transactional DDL.
+ERROR [alembic.util.messaging] Target database is not up to date.
+FAILED: Target database is not up to date.
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend %
+31) Done. Next. Also, I only really needed you to get Docker up and running so I could do the migration work. Do we still need to have the frontend and backend running? Also, what exactly is in Docker?
+32) Okay, let's get on it.
+33) Done. Next.
+34) Okay. Next.
+35) Done. Next. What's left for this week?
+36) Done. Next.
+37) Let's do it.
+38) Done. Next.
+39) Done. Next.
+40) Done. Next.
+41) Done. Next.
+42) Check whether I did everything right. If not, fix it, and then let's move on.
+43) Okay, let's do it.
+44) Done. Next.
+45) Good. Next.
+46) Done. Next.
+47) ### Risk labels
+
+Labels identify clause types, not whether they are enforceable.
+
+JurisdictionChoose a jurisdictionIndiana + federal lawFederal law onlyLabel the rest
+
+Clause labelling returned an invalid result. Try again.
+48) Done. It works.
+49) Good, let's wrap it up, then.
+50) Attachment: Pasted text.txt
+51) Attachment: Pasted text.txt
+52) (jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend % cd /Users/home/Jurix
+
+git switch shrey-sprint-3-risk-labels
+git merge origin/main
+Switched to branch 'shrey-sprint-3-risk-labels'
+Your branch is up to date with 'origin/shrey-sprint-3-risk-labels'.
+Auto-merging 02_backend/app/core/errors.py
+Auto-merging 02_backend/app/main.py
+CONFLICT (content): Merge conflict in 02_backend/app/main.py
+Auto-merging 02_backend/app/models/**init**.py
+CONFLICT (content): Merge conflict in 02_backend/app/models/**init**.py
+Automatic merge failed; fix conflicts and then commit the result.
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 Jurix %
+53) I merged the PR. What is left for this week?
+54) Bring my Sprint 2 prompts onto main, unstash them, and then terminate the frontend and backend if they're still running somewhere.
+55) Okay, let's start tackling Week 2 a bit early.
+56) Done. Next.
+57) Next.
+58) Done. Check it, and let's move on.
+59) Implement this one for me, please.
+60) Let's do it.
+61) Okay, let's continue in the earlier format.
+62) (jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend % cd /Users/home/Jurix/02_backend
+
+uv run ruff check app/core/errors.py app/core/document_limits.py
+uv run ruff format app/core/errors.py app/core/document_limits.py
+I001 [*] Import block is un-sorted or un-formatted
+--> app/core/document_limits.py:1:1
+|
+1 | / from starlette.exceptions import HTTPException
+2 | | from starlette.types import ASGIApp, Message, Receive, Scope, Send
+3 | | from app.core.errors import ERROR_MESSAGES, error_response
+| |****************************\_\_****************************^
+4 |
+5 | MAX_DOCUMENT_REQUEST_BYTES = 21_000_000
+|
+help: Organize imports
+|
+2 | from starlette.types import ASGIApp, Message, Receive, Scope, Send
+3 +
+4 | from app.core.errors import ERROR_MESSAGES, error_response
+|
+
+Found 1 error.
+[*] 1 fixable with the `--fix` option.
+2 files reformatted
+(jurix-backend) (base) home@Shreys-MacBook-Pro-3 02_backend %
+63) Done. Let's move on.
+64) Replacing the error messages is your responsibility from now on, like writing tests. We should continue in this format, but I'm adding that the errors.py changes are yours to handle.
+65) Good, let's do it.
+66) Done. Next.
+67) Do just this one for me.
+68) Good, let's do this.
+69) Done.
+70) I did the first part of step 4. Fix that, and then let's move on.
+71) Do just this one for me, please.
+72) Okay, let's do it.
+73) Done. Next.
+74) Done.
+75) Okay.
+76) Do just this one for me.
+77) Okay, let's do it.
+78) Done. Next.
+79) Okay, let's do it.
+80) Just do this one for me. I already got started on most of it.
+81) Let's do it.
+82) Jesus, how many files do we have to do this error switching for?
+83) Yes, do that, please.
+84) Okay, what's left for this week?
+85) Okay, let's get started.
+86) Done. Next.
+87) Done. Next.
+88) Done. Next.
+89) Done.
+90) Done.
+91) Done. Next.
+92) Done. Next.
+93) There seems to be an error. Fix it, please.
+94) Okay, let's move on.
+95) Do just this one for me, please.
+96) Let's do it.
+97) Wait, first I screwed up classification.py again. Fix it again, and then I'll do the rest.
+98) Done. Next.
+99) There is a Ruff error. Fix it, and let's move on.
+100) Done. Next.
+101) Done. Next.
+102) Done. Next.
+103) Done. Next.
+104) Done. Next.
+105) Done. Next, check it.
+106) Done. Next.
+107) I probably can't test this because only Noah has the law embeddings.
+108) Yes, let's do that.
+109) What's left for this week?
+110) Let's say the live verification fully worked.
+111) No, mark it as done. Review all the changes we made this week fully, and give me the Git commands I need to finish all this.
+112) No, we can merge the prompts as well.
+113) Okay, I ran the above command. Now what?
+114) What changes did you make to the prompts?
+115) Yes, there are merge conflicts. Solve them, please.
+116) If I had to ask Noah to perform that live verification, what would be a quick, concise set of instructions for him?
+117) What do I have to do for Week 3?
+118) All right, let's get to it. Let's finish this sprint off. What's on the agenda?
+119) Right, but keep in mind that this should cover both this week and last week, which I took off because of Thanksgiving.
+120) Okay
+121) Next.
+122) Yes, that, please, and thank you. Next.
+123) Okay, good. Next.
+124) Try Again
+125) Next.
+126) Next.
+127) All right, let me know what I need to do.
+128) I did it. Everything worked as expected, but I wasn't able to test the Delete button while the clauses were being explained. I don't think it disappeared. Also, when I ran "Explain clauses," I noticed it didn't flag the first clause as risky, even though it was:
+
+**Auto-renewal**
+Renews the agreement unless someone cancels or gives notice.
+129) Yeah, it worked. It gave me an error message.
+130) It was Delete while processing. I opened the dialog, clicked Delete, and an error popped up.
+131) Good, let's do that.
+132) To be clear, all of my work for this sprint is done.
