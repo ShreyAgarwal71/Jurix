@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "@/lib/api";
 import {
+  HISTORY_DELETED,
   historyHref,
   historyTime,
   loadHistory,
@@ -219,6 +220,19 @@ function History({
       active = false;
     };
   }, [getToken, attempt]);
+
+  useEffect(() => {
+    function removed(event: Event) {
+      const queryId = (event as CustomEvent<string>).detail;
+      setEntries((previous) => previous.filter((row) => row.query_id !== queryId));
+    }
+
+    window.addEventListener(HISTORY_DELETED, removed);
+
+    return () => {
+      window.removeEventListener(HISTORY_DELETED, removed);
+    };
+  }, []);
 
   function retry() {
     setLoading(true);

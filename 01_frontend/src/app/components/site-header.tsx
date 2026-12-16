@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { apiRequest } from "@/lib/api";
 import { clearLastFailure } from "@/lib/failure-context";
 import { escapeBelongsToDialog } from "@/lib/modal";
-import { historyHref, loadHistory, type HistoryEntry } from "@/lib/research-history";
+import { HISTORY_DELETED, historyHref, loadHistory, type HistoryEntry } from "@/lib/research-history";
 import { getSettings } from "@/lib/settings";
 import { applyTheme } from "@/lib/theme";
 import { ErrorNotice } from "./error-notice";
@@ -177,6 +177,7 @@ function RecentSearches({ pathname }: { pathname: string }) {
     try {
       await apiRequest(`/research/queries/${encodeURIComponent(deleting.query_id)}`, await getToken(), { method: "DELETE" });
       const viewing = window.location.href.includes(deleting.query_id);
+      window.dispatchEvent(new CustomEvent(HISTORY_DELETED, { detail: deleting.query_id }));
       setDeleting(null);
       setVersion((value) => value + 1);
       if (viewing) window.location.reload();

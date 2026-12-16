@@ -58,6 +58,8 @@ export type HistoryRerun = {
   };
 };
 
+export const HISTORY_DELETED = "jurix:research-history-deleted";
+
 export const OUTCOMES = {
   answered: "Answered",
   no_answer: "No answer",
