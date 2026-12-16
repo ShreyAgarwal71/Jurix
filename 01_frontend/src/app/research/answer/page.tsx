@@ -398,7 +398,7 @@ function AnswerReport({ answer }: { answer: Answer }) {
           label="this answer"
           small={false}
         />
-        <SaveAsMatterButton queryId={answer.query_id} primary />
+        <SaveAsMatterButton queryId={answer.query_id} answerId={answer.answer_id} primary />
       </div>
     </>
   );
