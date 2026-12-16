@@ -10,6 +10,7 @@ import {
   type AvailableSource,
 } from "@/lib/cannot-answer";
 import { apiRequest, ApiError } from "@/lib/api";
+import type { Matter } from "@/lib/matters";
 import { sourceHref } from "@/lib/sources";
 import { AnswerSentences } from "../../components/answer-sentences";
 import { AnswerStyleLine } from "../../components/answer-style-line";
@@ -325,6 +326,7 @@ function sources(answer: Answer): ListedSource[] {
 }
 
 function AnswerReport({ answer }: { answer: Answer }) {
+  const [addedMatter, setAddedMatter] = useState<Matter | null>(null);
   // The "Checked" line, the style line under it (T-141) and what the checks removed. A result
   // without an answer has no words to count, so its line names the style alone.
   const checks = (
@@ -383,6 +385,15 @@ function AnswerReport({ answer }: { answer: Answer }) {
       />
 
       <div className="jx-form-actions">
+        {addedMatter && (
+          <Link
+            className="jx-btn jx-btn-ghost max-w-64"
+            href={`/matters/${encodeURIComponent(addedMatter.id)}`}
+            title={addedMatter.name}
+          >
+            <span className="truncate">Open {addedMatter.name}</span>
+          </Link>
+        )}
         <Link
           className="jx-btn jx-btn-ghost"
           href={`/research/results?query_id=${encodeURIComponent(answer.query_id)}&retrieval_id=${encodeURIComponent(answer.retrieval_id)}`}
@@ -397,6 +408,7 @@ function AnswerReport({ answer }: { answer: Answer }) {
           itemId={answer.answer_id}
           label="this answer"
           small={false}
+          onAdded={setAddedMatter}
         />
         <SaveAsMatterButton queryId={answer.query_id} answerId={answer.answer_id} primary />
       </div>

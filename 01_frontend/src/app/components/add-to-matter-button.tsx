@@ -20,15 +20,17 @@ import {
 // so a page of results sends no extra requests until one is used.
 
 // Without itemType the item is a source, and its type is looked up when it is added. label names
-// the item when a page has several of these buttons.
+// the item when a page has several of these buttons. With onAdded the page is told each matter the
+// item is added to, and the button keeps offering "Add to matter" for another one.
 type Props = {
   itemType?: ItemType;
   itemId: string;
   label?: string;
   small?: boolean;
+  onAdded?: (matter: Matter) => void;
 };
 
-export function AddToMatterButton({ itemType, itemId, label, small = true }: Props) {
+export function AddToMatterButton({ itemType, itemId, label, small = true, onAdded }: Props) {
   const { getToken } = useAuth();
   const nameId = useId();
   const [open, setOpen] = useState(false);
@@ -65,7 +67,8 @@ export function AddToMatterButton({ itemType, itemId, label, small = true }: Pro
     const token = await getToken();
     const type = itemType ?? (await getSourceItemType(token, itemId));
     await addMatterItem(token, matter.id, type, itemId);
-    setAdded(matter.name);
+    if (onAdded) onAdded(matter);
+    else setAdded(matter.name);
     setName("");
     setCreated(null);
     setOpen(false);
@@ -94,7 +97,7 @@ export function AddToMatterButton({ itemType, itemId, label, small = true }: Pro
   }
 
   return (
-    <div className="jx-stack-sm">
+    <div className="jx-stack-sm relative">
       <button
         type="button"
         aria-expanded={open}
@@ -105,7 +108,11 @@ export function AddToMatterButton({ itemType, itemId, label, small = true }: Pro
         {added ? `Added to ${added}` : "Add to matter"}
       </button>
       {open && (
-        <div role="group" aria-label="Add to matter" className="jx-card jx-stack">
+        <div
+          role="group"
+          aria-label="Add to matter"
+          className="jx-card jx-stack [.jx-form-actions_&]:absolute [.jx-form-actions_&]:right-0 [.jx-form-actions_&]:bottom-full [.jx-form-actions_&]:z-20 [.jx-form-actions_&]:mb-2 [.jx-form-actions_&]:w-80 [.jx-form-actions_&]:max-w-[calc(100vw-2rem)] [.jx-form-actions_&]:shadow-(--jx-shadow)"
+        >
           {!matters && !error && <Loading label="Loading your matters…" />}
           {matters && matters.length === 0 && !created && <p className="jx-small jx-muted">You have no matters yet.</p>}
           {matters && matters.length > 0 && !created && (
